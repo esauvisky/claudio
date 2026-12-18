@@ -1,0 +1,12 @@
+[Unit]
+Description=claudio: web and phone UI for Claude Code sessions
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Through the login shell, so PATH and exported variables are the ones a terminal session gets.
+ExecStart=/bin/sh -c 'exec "$SHELL" -lic "exec node %h/Coding/claudio/packages/daemon/dist/cli.js daemon"'
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

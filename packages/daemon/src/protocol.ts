@@ -1,0 +1,152 @@
+import { randomUUID } from 'node:crypto';
+import type { WebSocket } from 'ws';
+import type { ClientMessage, DaemonMessage } from '@claudio/protocol';
+import type { Catalog } from './catalog.js';
+import type { Push } from './push.js';
+import type { Sessions } from './sessions.js';
+import type { Takeover } from './takeover.js';
+import type { TerminalMonitor } from './terminal.js';
+
+type Client = {
+  id: string;
+  socket: WebSocket;
+  watching: Set<string>;
+  visible: Set<string>;
+};
+
+export class ProtocolServer {
+  private clients = new Set<Client>();
+
+  constructor(
+    private catalog: Catalog,
+    private sessions: Sessions,
+    private monitor: TerminalMonitor,
+    private takeover: Takeover,
+    private push: Push,
+  ) {}
+
+  accept(socket: WebSocket): void {
+    const client: Client = { id: randomUUID(), socket, watching: new Set(), visible: new Set() };
+    this.clients.add(client);
+    socket.on('message', (data) => {
+      // A failed action is reported to the client that asked for it, where the user can read it.
+      this.handle(client, JSON.parse(data.toString()) as ClientMessage).catch((error: unknown) => {
+        console.error(error);
+        this.send(client, { type: 'error', message: error instanceof Error ? error.message : String(error) });
+      });
+    });
+    socket.on('close', () => this.disconnect(client));
+  }
+
+  private async handle(client: Client, message: ClientMessage): Promise<void> {
+    switch (message.type) {
+      case 'watch':
+        client.watching.add(message.sessionId);
+        this.attach(client, message.sessionId);
+        return;
+      case 'open':
+        await this.open(message.sessionId);
+        return;
+      case 'create': {
+        const sessionId = this.sessions.create(message.cwd);
+        this.send(client, { type: 'sessionCreated', sessionId });
+        return;
+      }
+      case 'prompt':
+        if (!this.sessions.has(message.sessionId)) await this.open(message.sessionId);
+        this.sessions.send(message.sessionId, message.text, message.attachments);
+        return;
+      case 'answer':
+        this.sessions.answer(message.sessionId, message.requestId, message.result);
+        return;
+      case 'interrupt':
+        await this.sessions.interrupt(message.sessionId);
+        return;
+      case 'setModel':
+        await this.sessions.setModel(message.sessionId, message.model);
+        return;
+      case 'setEffort':
+        await this.sessions.setEffort(message.sessionId, message.effort);
+        return;
+      case 'setPermissionMode':
+        await this.sessions.setPermissionMode(message.sessionId, message.permissionMode);
+        return;
+      case 'release':
+        this.sessions.release(message.sessionId);
+        return;
+      case 'takeOver': {
+        let taken = false;
+        try {
+          const outcome = await this.takeover.request(message.sessionId, () => {
+            this.broadcast(message.sessionId, { type: 'takeOverPending', sessionId: message.sessionId });
+          });
+          taken = outcome === 'taken';
+        } finally {
+          // Cancelled or failed: every watcher drops its pending notice. A finished takeover reports the new owner.
+          if (!taken) this.broadcast(message.sessionId, { type: 'takeOverCancelled', sessionId: message.sessionId });
+        }
+        if (taken) this.attachWatchers(message.sessionId);
+        return;
+      }
+      case 'takeOverCancel':
+        this.takeover.cancel(message.sessionId);
+        return;
+      case 'visibility':
+        if (client.visible.has(message.sessionId) === message.visible) return;
+        if (message.visible) client.visible.add(message.sessionId);
+        else client.visible.delete(message.sessionId);
+        this.push.setVisible(message.sessionId, message.visible);
+        return;
+    }
+  }
+
+  private async open(sessionId: string): Promise<void> {
+    // Two processes resuming one session write diverging transcripts.
+    if (this.catalog.holder(sessionId, undefined).owner === 'terminal') {
+      throw new Error('This session is open in a terminal. Take it over first.');
+    }
+    await this.sessions.open(sessionId);
+    this.monitor.stop(sessionId);
+    this.attachWatchers(sessionId);
+  }
+
+  // Connects a watching client to whatever currently produces the session's stream.
+  private attach(client: Client, sessionId: string): void {
+    const send = (message: DaemonMessage): void => this.send(client, message);
+    const holder = this.catalog.holder(sessionId, this.sessions.state(sessionId));
+    if (holder.owner === 'daemon') {
+      this.sessions.subscribe(sessionId, client.id, send);
+      return;
+    }
+    send({ type: 'sessionState', sessionId, state: holder.state, owner: holder.owner });
+    if (holder.owner === 'terminal' && holder.state !== 'conflict') {
+      this.monitor.subscribe(sessionId, client.id, send);
+      if (this.takeover.isPending(sessionId)) send({ type: 'takeOverPending', sessionId });
+    }
+  }
+
+  private attachWatchers(sessionId: string): void {
+    for (const client of this.clients) {
+      if (client.watching.has(sessionId)) this.attach(client, sessionId);
+    }
+  }
+
+  private broadcast(sessionId: string, message: DaemonMessage): void {
+    for (const client of this.clients) {
+      if (client.watching.has(sessionId)) this.send(client, message);
+    }
+  }
+
+  private send(client: Client, message: DaemonMessage): void {
+    client.socket.send(JSON.stringify(message));
+  }
+
+  private disconnect(client: Client): void {
+    this.clients.delete(client);
+    for (const sessionId of client.watching) {
+      this.sessions.unsubscribe(sessionId, client.id);
+      this.monitor.unsubscribe(sessionId, client.id);
+    }
+    for (const sessionId of client.visible) this.push.setVisible(sessionId, false);
+  }
+}

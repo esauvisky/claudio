@@ -1,0 +1,16 @@
+{
+  "name": "claudio",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm --filter @claudio/daemon test",
+    "daemon": "pnpm --filter @claudio/daemon start"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}
