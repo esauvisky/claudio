@@ -3,7 +3,7 @@ import { api, postJson } from '../api.js';
 
 // iOS only exposes notifications to a web app installed on the home screen.
 export default function Notifications() {
-  if (!('Notification' in window)) return <span className="muted">Install this app to get notifications</span>;
+  if (!('Notification' in window)) return <span className="notice">Install to the home screen for notifications</span>;
   return <NotificationsToggle />;
 }
 
@@ -25,11 +25,17 @@ function NotificationsToggle() {
     }
   };
 
-  if (error.length > 0) return <span className="error">{error}</span>;
-  if (permission === 'granted') return <span className="muted">Notifications on</span>;
-  if (permission === 'denied') return <span className="muted">Notifications blocked in browser settings</span>;
+  if (error.length > 0) {
+    return (
+      <span className="notice failed" role="alert">
+        Notifications failed. {error}
+      </span>
+    );
+  }
+  if (permission === 'granted') return <span className="notice">Notifications on</span>;
+  if (permission === 'denied') return <span className="notice">Notifications blocked in browser settings</span>;
   return (
-    <button className="ghost" onClick={() => void enable()}>
+    <button className="button" onClick={() => void enable()}>
       Enable notifications
     </button>
   );

@@ -20,30 +20,36 @@ export default function Pair() {
   }, []);
 
   return (
-    <div className="pair-shell">
+    <div className="solo">
       <form
-        className="pair-card"
+        className="panel solo-panel"
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
         }}
       >
-        <h1 className="brand-mark">Claudio</h1>
-        <p className="pair-copy">
+        <h1 className="brand">Claudio</h1>
+        <p>
           Run <code>claudio pair</code> on the computer and scan the QR code, or paste the token it prints.
         </p>
         <input
-          className="text-input"
+          className="field"
           value={token}
           onChange={(event) => setToken(event.target.value)}
           placeholder="Pairing token"
           aria-label="Pairing token"
           autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
         />
-        <button className="primary" type="submit" disabled={token.length === 0}>
+        {error.length > 0 && (
+          <p className="notice error" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="button accent" type="submit" disabled={token.length === 0}>
           Pair this device
         </button>
-        {error.length > 0 && <div className="error">{error}</div>}
       </form>
     </div>
   );

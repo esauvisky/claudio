@@ -1,233 +1,124 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import DOMPurify from 'dompurify';
-import { marked } from 'marked';
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
-  AnswerPayload,
-  Attachment,
   ClientMessage,
   DaemonMessage,
   ModelInfo,
+  QueuedPrompt,
   SessionOwner,
   SessionState,
   SessionSummary,
   SlashCommand,
 } from '@claudio/protocol';
-import { api, uploadFile } from '../api.js';
-import { type ChatBlock, type ChatItem, applyStreamEvent, toChatItem, upsertItem } from '../chat.js';
+import { api } from '../api.js';
+import { type ChatItem, type WritingBlock, applyStreamEvent, dropFinished, toChatItem, toSegments, upsertItem } from '../chat.js';
+import { BackIcon, MoreIcon, StarIcon, TerminalIcon } from '../icons.js';
+import { Link } from '../nav.js';
+import { toggleFavorite, useFavorites } from '../prefs.js';
+import { ago, useNow } from '../time.js';
 import { Connection } from '../ws.js';
-import StateBadge from './StateBadge.js';
+import Composer, { type ComposerHandle } from './Composer.js';
+import Conversation, { type Pending } from './Conversation.js';
+import ImageViewer, { type ViewedImage } from './ImageViewer.js';
+import RequestCard, { type Request } from './Requests.js';
+import SessionControls, { type Settings, settingsSummary } from './SessionControls.js';
+import { titleOf } from './Sessions.js';
+import Sheet from './Sheet.js';
 
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-const PERMISSION_MODES = ['default', 'acceptEdits', 'plan', 'bypassPermissions', 'auto', 'dontAsk'];
-const MAX_IMAGES = 5;
-const MAX_FILES = 10;
 const STICK_TO_BOTTOM_PX = 120;
+const CHAT_PADDING_PX = 20;
+// How much of a request has to show before it counts as on screen.
+const REQUEST_PEEK_PX = 40;
+const COPIED_MS = 2000;
 
-type Request = Extract<DaemonMessage, { type: 'request' }> & { status: string };
-
-type Question = {
-  question: string;
-  header: string;
-  multiSelect: boolean;
-  options: Array<{ label: string; description: string }>;
+const STATE_WORDS: Record<SessionState, string> = {
+  stored: 'stored',
+  running: 'working',
+  waiting: 'needs you',
+  idle: 'idle',
+  conflict: 'open in more than one place',
 };
 
-type Permission = {
-  toolName: string;
-  input: unknown;
-  canAlwaysAllow: boolean;
+type Props = {
+  sessionId: string;
+  // Absent for a session created a moment ago: it reaches the list with its first message.
+  summary: SessionSummary | undefined;
+  onStateChange: () => void;
 };
 
-function Markdown({ text }: { text: string }) {
-  const html = DOMPurify.sanitize(marked.parse(text, { async: false }));
-  return <div className="md" dangerouslySetInnerHTML={{ __html: html }} />;
+function placeholderFor(connected: boolean, state: SessionState, owner: SessionOwner, asked: boolean): string {
+  if (!connected) return 'Reconnecting to the computer…';
+  if (state === 'conflict') return 'Close the extra terminal to continue here';
+  if (owner === 'terminal') return 'Take over to message Claude from here';
+  if (asked) return 'Answer above, or message Claude';
+  return 'Message Claude, or type / for commands';
 }
 
-function Block({ block }: { block: ChatBlock }) {
-  switch (block.type) {
-    case 'text':
-      return <Markdown text={block.text} />;
-    case 'thinking':
-      return (
-        <details className="tool">
-          <summary>Thinking</summary>
-          <pre>{block.text}</pre>
-        </details>
-      );
-    case 'tool_use':
-      return (
-        <details className="tool">
-          <summary>
-            {block.name} <span className="tool-preview">{block.preview}</span>
-          </summary>
-          <pre>{block.input}</pre>
-        </details>
-      );
-    case 'tool_result':
-      return (
-        <details className={block.isError ? 'tool failed' : 'tool'}>
-          <summary>{block.isError ? 'Tool error' : 'Tool result'}</summary>
-          <pre>{block.text}</pre>
-        </details>
-      );
-    case 'other':
-      return <div className="muted mono">[{block.label}]</div>;
-  }
-}
-
-function Message({ item }: { item: ChatItem }) {
-  // A user row that only carries tool results is plumbing between Claude's steps, not something the user said.
-  const said = item.role === 'user' && item.blocks.some((block) => block.type === 'text');
-  return (
-    <div className={said ? 'msg user' : 'msg'}>
-      {item.blocks.map((block, index) => (
-        <Block block={block} key={index} />
-      ))}
-    </div>
-  );
-}
-
-function QuestionCard({ request, onAnswer }: { request: Request; onAnswer: (result: AnswerPayload) => void }) {
-  const questions = (request.payload as { questions: Question[] }).questions;
-  const [picked, setPicked] = useState<Record<string, string[]>>({});
-  const [written, setWritten] = useState<Record<string, string>>({});
-  const open = request.status === 'pending';
-
-  const pickedFor = (question: Question): string[] => picked[question.question] ?? [];
-  const writtenFor = (question: Question): string => written[question.question] ?? '';
-  const answerFor = (question: Question): string => writtenFor(question).trim() || pickedFor(question).join(', ');
-
-  const toggle = (question: Question, label: string): void => {
-    const current = pickedFor(question);
-    const next = !question.multiSelect ? [label] : current.includes(label) ? current.filter((other) => other !== label) : [...current, label];
-    setPicked({ ...picked, [question.question]: next });
-  };
-
-  return (
-    <div className="request-card">
-      {questions.map((question) => (
-        <fieldset className="question" key={question.question} disabled={!open}>
-          <legend className="question-text">{question.question}</legend>
-          {question.options.map((option) => (
-            <button
-              type="button"
-              className={pickedFor(question).includes(option.label) ? 'option selected' : 'option'}
-              aria-pressed={pickedFor(question).includes(option.label)}
-              key={option.label}
-              onClick={() => toggle(question, option.label)}
-            >
-              <span className="option-label">{option.label}</span>
-              <span className="option-desc">{option.description}</span>
-            </button>
-          ))}
-          <input
-            className="text-input"
-            value={writtenFor(question)}
-            onChange={(event) => setWritten({ ...written, [question.question]: event.target.value })}
-            placeholder="Or write your own answer"
-            aria-label={`Your own answer to: ${question.question}`}
-          />
-        </fieldset>
-      ))}
-      {open ? (
-        <button
-          className="primary"
-          disabled={questions.some((question) => answerFor(question).length === 0)}
-          onClick={() =>
-            onAnswer({
-              kind: 'question',
-              answers: Object.fromEntries(questions.map((question) => [question.question, answerFor(question)])),
-            })
-          }
-        >
-          Send {questions.length === 1 ? 'answer' : 'answers'}
-        </button>
-      ) : (
-        <div className="muted">{request.status}</div>
-      )}
-    </div>
-  );
-}
-
-function PermissionCard({ request, onAnswer }: { request: Request; onAnswer: (result: AnswerPayload) => void }) {
-  const permission = request.payload as Permission;
-  return (
-    <div className="request-card">
-      <div className="question-text">
-        Claude wants to use <span className="mono">{permission.toolName}</span>
-      </div>
-      <pre className="tool-input">{JSON.stringify(permission.input, null, 2)}</pre>
-      {request.status === 'pending' ? (
-        <div className="request-actions">
-          <button className="primary" onClick={() => onAnswer({ kind: 'permission', behavior: 'allow', alwaysAllow: false })}>
-            Allow once
-          </button>
-          {permission.canAlwaysAllow && (
-            <button className="ghost" onClick={() => onAnswer({ kind: 'permission', behavior: 'allow', alwaysAllow: true })}>
-              Always allow
-            </button>
-          )}
-          <button className="ghost" onClick={() => onAnswer({ kind: 'permission', behavior: 'deny', alwaysAllow: false })}>
-            Deny
-          </button>
-        </div>
-      ) : (
-        <div className="muted">{request.status}</div>
-      )}
-    </div>
-  );
-}
-
-export default function Session({ sessionId, summary }: { sessionId: string; summary: SessionSummary | undefined }) {
+export default function Session({ sessionId, summary, onStateChange }: Props) {
   const [items, setItems] = useState<ChatItem[]>([]);
-  const [writing, setWriting] = useState<ChatBlock[]>([]);
+  const [writing, setWriting] = useState<WritingBlock[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [state, setState] = useState<SessionState>('stored');
   const [owner, setOwner] = useState<SessionOwner>('none');
   const [requests, setRequests] = useState<Request[]>([]);
   const [commands, setCommands] = useState<SlashCommand[]>([]);
   const [models, setModels] = useState<ModelInfo[]>([]);
+  const [settings, setSettings] = useState<Settings>({ model: null, effort: null, permissionMode: null });
   const [takeOverPending, setTakeOverPending] = useState(false);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState('');
-  const [draft, setDraft] = useState('');
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [away, setAway] = useState(false);
+  const [requestOffScreen, setRequestOffScreen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [queued, setQueued] = useState<QueuedPrompt[]>([]);
+  const [image, setImage] = useState<ViewedImage | null>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const favorites = useFavorites();
+  const now = useNow(30_000);
 
   const connection = useRef<Connection>(null);
-  const chat = useRef<HTMLElement>(null);
-  const filePicker = useRef<HTMLInputElement>(null);
+  const composer = useRef<ComposerHandle>(null);
+  const chat = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
 
   const onMessage = (message: DaemonMessage): void => {
     switch (message.type) {
       case 'event': {
-        const payload = message.message as { type: string; subtype?: string; event?: never };
+        const payload = message.message as { type: string; parent_tool_use_id?: string | null; event?: never };
         if (payload.type === 'stream_event') {
-          setWriting((blocks) => applyStreamEvent(blocks, payload.event!));
+          // A subagent streams its own replies; only the main thread's reply is shown being written.
+          if (payload.parent_tool_use_id === null) setWriting((blocks) => applyStreamEvent(blocks, payload.event!));
           return;
         }
         const item = toChatItem(payload);
         if (item === null) return;
         setItems((current) => upsertItem(current, item));
-        if (item.role === 'assistant') setWriting([]);
+        if (item.role === 'assistant') setWriting((blocks) => dropFinished(blocks, item));
         return;
       }
       case 'sessionState':
         setState(message.state);
         setOwner(message.owner);
         if (message.owner !== 'terminal') setTakeOverPending(false);
+        // A queue lives in the daemon's process for the session and ends with it.
+        if (message.owner !== 'daemon') setQueued([]);
         if (message.state === 'idle' || message.state === 'stored') setWriting([]);
+        onStateChange();
         return;
       case 'request':
-        setRequests((current) => [...current.filter((request) => request.requestId !== message.requestId), { ...message, status: 'pending' }]);
+        setRequests((current) => [...current.filter((request) => request.requestId !== message.requestId), message]);
         return;
       case 'requestResolved':
-        setRequests((current) =>
-          current.map((request) => (request.requestId === message.requestId ? { ...request, status: message.status } : request)),
-        );
+        setRequests((current) => current.filter((request) => request.requestId !== message.requestId));
         return;
       case 'commands':
         setCommands(message.commands);
         setModels(message.models);
+        return;
+      case 'queued':
+        setQueued(message.prompts);
+        return;
+      case 'settings':
+        setSettings({ model: message.model, effort: message.effort, permissionMode: message.permissionMode });
         return;
       case 'takeOverPending':
         setTakeOverPending(true);
@@ -248,8 +139,12 @@ export default function Session({ sessionId, summary }: { sessionId: string; sum
       (history) => {
         const stored = history.map(toChatItem).filter((item) => item !== null);
         setItems((current) => current.reduce(upsertItem, stored));
+        setLoaded(true);
       },
-      (caught: unknown) => setError(String(caught)),
+      (caught: unknown) => {
+        setError(`The conversation so far could not be loaded. ${String(caught)}`);
+        setLoaded(true);
+      },
     );
 
     const live = new Connection({
@@ -272,234 +167,307 @@ export default function Session({ sessionId, summary }: { sessionId: string; sum
     };
   }, [sessionId]);
 
+  const folder = summary === undefined ? null : summary.cwd;
+  const segments = useMemo(
+    () =>
+      toSegments(
+        writing.length === 0 ? items : [...items, { id: 'writing', role: 'assistant', blocks: writing.map((entry) => entry.block) }],
+        folder,
+      ),
+    [items, writing, folder],
+  );
+
+  // Records where the view stands relative to the end and to a pending request; returns whether it is at the end.
+  const measure = (): boolean => {
+    const element = chat.current!;
+    const atEnd = element.scrollHeight - element.scrollTop - element.clientHeight < STICK_TO_BOTTOM_PX;
+    setAway(!atEnd);
+    const card = element.querySelector<HTMLElement>('.request');
+    setRequestOffScreen(
+      card !== null &&
+        (card.offsetTop > element.scrollTop + element.clientHeight - REQUEST_PEEK_PX ||
+          card.offsetTop + card.offsetHeight < element.scrollTop + REQUEST_PEEK_PX),
+    );
+    return atEnd;
+  };
+
+  // Shows as much of the conversation above the request as fits, but never at the cost of the request's first line.
+  const showRequest = (): void => {
+    const element = chat.current!;
+    const card = element.querySelector<HTMLElement>('.request')!;
+    element.scrollTop = Math.min(element.scrollHeight - element.clientHeight, card.offsetTop - CHAT_PADDING_PX);
+  };
+
   useLayoutEffect(() => {
-    if (stickToBottom.current) chat.current!.scrollTop = chat.current!.scrollHeight;
-  }, [items, writing, requests]);
+    if (stickToBottom.current) {
+      if (requests.length > 0) showRequest();
+      else chat.current!.scrollTop = chat.current!.scrollHeight;
+    }
+    measure();
+  }, [segments, requests]);
 
   const send = (message: ClientMessage): void => {
     setError('');
     connection.current!.send(message);
   };
 
-  const sendPrompt = (): void => {
-    send({ type: 'prompt', sessionId, text: draft.trim(), attachments });
+  const jumpToLatest = (): void => {
     stickToBottom.current = true;
-    setDraft('');
-    setAttachments([]);
+    chat.current!.scrollTop = chat.current!.scrollHeight;
   };
 
-  const attach = async (files: File[]): Promise<void> => {
-    const added: Attachment[] = [];
-    for (const file of files) {
-      const upload = await uploadFile(sessionId, file);
-      added.push(
-        file.type.startsWith('image/')
-          ? { kind: 'image', path: upload.path, mediaType: upload.mediaType }
-          : { kind: 'file', path: upload.path, name: upload.name },
-      );
-    }
-    const next = [...attachments, ...added];
-    const images = next.filter((attachment) => attachment.kind === 'image').length;
-    if (images > MAX_IMAGES || next.length - images > MAX_FILES) {
-      setError(`A message takes at most ${MAX_IMAGES} images and ${MAX_FILES} files.`);
-      return;
-    }
-    setAttachments(next);
+  const resumeCommand = `claude --resume ${sessionId}`;
+  const copyCommand = async (): Promise<void> => {
+    await navigator.clipboard.writeText(resumeCommand);
+    setCopied(true);
+    setTimeout(() => setCopied(false), COPIED_MS);
   };
 
-  const slashQuery = /^\/(\S*)$/.exec(draft)?.[1];
-  const slashMatches =
-    slashQuery === undefined
-      ? []
-      : commands.filter((command) => [command.name, ...(command.aliases ?? [])].some((name) => name.startsWith(slashQuery)));
+  const pending: Pending = state === 'running' ? 'running' : state === 'waiting' ? 'waiting' : null;
+  const held = owner === 'terminal' ? ' in a terminal' : '';
+  const queueing = owner === 'daemon' && state === 'running';
 
-  const daemonOwned = owner === 'daemon';
-  const canPrompt = connected && owner !== 'terminal' && state !== 'conflict';
-  const busy = state === 'running' || state === 'waiting';
-  const empty = draft.trim().length === 0 && attachments.length === 0;
-
-  return (
-    <div className="session-shell">
-      <header className="session-head">
-        <div className="session-head-top">
-          <a className="back-link" href="/">
-            ← Sessions
-          </a>
-          <StateBadge state={state} owner={owner} />
-        </div>
-        <h1 className="session-title">{summary === undefined ? 'New session' : summary.title}</h1>
-        {summary !== undefined && <div className="session-meta mono">{summary.cwd}</div>}
-        {owner === 'none' && <div className="session-meta mono">claude --resume {sessionId}</div>}
-
-        <div className="session-controls">
-          {daemonOwned && (
-            <>
-              <select aria-label="Model" defaultValue="" onChange={(event) => send({ type: 'setModel', sessionId, model: event.target.value })}>
-                <option value="" disabled>
-                  Model
-                </option>
-                {models.map((model) => (
-                  <option value={model.value} key={model.value}>
-                    {model.displayName}
-                  </option>
-                ))}
-              </select>
-              <select aria-label="Effort" defaultValue="" onChange={(event) => send({ type: 'setEffort', sessionId, effort: event.target.value })}>
-                <option value="" disabled>
-                  Effort
-                </option>
-                {EFFORTS.map((effort) => (
-                  <option key={effort}>{effort}</option>
-                ))}
-              </select>
-              <select
-                aria-label="Permission mode"
-                defaultValue=""
-                onChange={(event) => send({ type: 'setPermissionMode', sessionId, permissionMode: event.target.value })}
-              >
-                <option value="" disabled>
-                  Permissions
-                </option>
-                {PERMISSION_MODES.map((mode) => (
-                  <option key={mode}>{mode}</option>
-                ))}
-              </select>
-              <button className="ghost" onClick={() => send({ type: 'release', sessionId })}>
-                Release to terminal
-              </button>
-            </>
-          )}
-          {owner === 'none' && connected && (
-            <button className="ghost" onClick={() => send({ type: 'open', sessionId })}>
-              Resume here
-            </button>
-          )}
-          {owner === 'terminal' && state !== 'conflict' && !takeOverPending && (
-            <button
-              className="primary"
-              onClick={() => {
-                if (window.confirm('Take over this session? The terminal that has it open will be closed.')) send({ type: 'takeOver', sessionId });
-              }}
-            >
-              {state === 'idle' ? 'Take over' : 'Take over when this turn ends'}
-            </button>
-          )}
-        </div>
-      </header>
-
-      {!connected && <div className="banner">Reconnecting to the computer…</div>}
-      {state === 'conflict' && (
-        <div className="banner">This session is open in more than one place. Close the extra terminal before continuing here.</div>
-      )}
-      {takeOverPending && (
-        <div className="banner">
-          <span>Taking over when the terminal finishes this turn. Its output keeps streaming below.</span>
-          <button className="ghost" onClick={() => send({ type: 'takeOverCancel', sessionId })}>
-            Cancel
-          </button>
-        </div>
-      )}
-      {error.length > 0 && <div className="error">{error}</div>}
-
-      <main
-        className="chat"
-        ref={chat}
-        onScroll={(event) => {
-          const element = event.currentTarget;
-          stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < STICK_TO_BOTTOM_PX;
+  // The handoff actions for whoever holds the session now: inline on a wide screen, in a sheet on a phone.
+  const act = (message: ClientMessage): void => {
+    setActionsOpen(false);
+    send(message);
+  };
+  const actions: ReactNode[] = [];
+  if (owner === 'daemon') {
+    actions.push(
+      <button className="button" key="release" onClick={() => act({ type: 'release', sessionId })} title="Closes the session here so a terminal can resume it">
+        Release to terminal
+      </button>,
+    );
+  }
+  if (owner === 'none') {
+    actions.push(
+      <button className="button" key="open" disabled={!connected} onClick={() => act({ type: 'open', sessionId })}>
+        Resume here
+      </button>,
+      <button
+        className="button with-icon"
+        key="terminal"
+        disabled={!connected}
+        onClick={() => act({ type: 'openInTerminal', sessionId })}
+        title={`Opens a terminal window on the computer running claude --resume ${sessionId}`}
+      >
+        <TerminalIcon />
+        Open in terminal
+      </button>,
+    );
+  }
+  if (owner === 'terminal' && state !== 'conflict' && !takeOverPending) {
+    actions.push(
+      <button
+        className="button accent"
+        key="takeover"
+        disabled={!connected}
+        onClick={() => {
+          if (window.confirm('Take over this session? The terminal that has it open will be closed.')) act({ type: 'takeOver', sessionId });
         }}
       >
-        {items.map((item) => (
-          <Message item={item} key={item.id} />
-        ))}
-        {writing.length > 0 && <Message item={{ id: 'writing', role: 'assistant', blocks: writing }} />}
-        {requests.map((request) =>
-          request.kind === 'question' ? (
-            <QuestionCard
-              request={request}
-              key={request.requestId}
-              onAnswer={(result) => send({ type: 'answer', sessionId, requestId: request.requestId, result })}
-            />
-          ) : (
-            <PermissionCard
-              request={request}
-              key={request.requestId}
-              onAnswer={(result) => send({ type: 'answer', sessionId, requestId: request.requestId, result })}
-            />
-          ),
-        )}
-      </main>
+        Take over{state !== 'idle' && ' when this turn ends'}
+      </button>,
+    );
+  }
+  if (takeOverPending) {
+    actions.push(
+      <button className="button" key="cancel" onClick={() => act({ type: 'takeOverCancel', sessionId })}>
+        Cancel takeover
+      </button>,
+    );
+  }
+  const favorite = favorites.has(sessionId);
+  const title = summary === undefined ? 'New session' : titleOf(summary);
 
-      <footer className="composer">
-        {slashMatches.length > 0 && (
-          <div className="slash-menu">
-            {slashMatches.map((command) => (
-              <button className="slash-row" key={command.name} onClick={() => setDraft(`/${command.name} `)}>
-                <span className="mono">
-                  /{command.name} {command.argumentHint}
+  return (
+    <main className="session">
+      <header className="session-head">
+        <Link to="/" className="back" aria-label="Sessions">
+          <BackIcon />
+        </Link>
+        <div className="session-heading">
+          <h1 className="session-title">{title}</h1>
+          {/* The state and the time always show. The folders above the session's own give way first, then the branch. */}
+          <p className="session-meta">
+            <span className="session-state" data-state={state}>
+              {STATE_WORDS[state]}
+              {state !== 'stored' && state !== 'conflict' && held}
+            </span>
+            {summary !== undefined && state !== 'running' && state !== 'waiting' && <span className="session-time">{ago(summary.lastModified, now)}</span>}
+            {summary !== undefined && summary.cwd.length > 0 && (
+              <>
+                <span className="session-parent" title={summary.cwd}>
+                  <bdi>{summary.cwd.slice(0, summary.cwd.lastIndexOf('/') + 1)}</bdi>
                 </span>
-                <span className="slash-desc">{command.description}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {attachments.length > 0 && (
-          <div className="attachment-tray">
-            {attachments.map((attachment) => (
-              <span className="attachment-chip" key={attachment.path}>
-                {attachment.kind === 'image' ? 'Image' : attachment.name}
-                <button
-                  className="chip-remove"
-                  aria-label="Remove attachment"
-                  onClick={() => setAttachments(attachments.filter((other) => other !== attachment))}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-        <textarea
-          className="composer-input"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            // Enter sends only with a hardware keyboard; on a touch keyboard it has to stay a line break.
-            if (event.key !== 'Enter' || event.shiftKey || window.matchMedia('(pointer: coarse)').matches) return;
-            event.preventDefault();
-            if (canPrompt && !empty) sendPrompt();
-          }}
-          placeholder={owner === 'terminal' ? 'Take over to message Claude from here' : 'Message Claude, or type / for commands'}
-          aria-label="Message"
-          disabled={!canPrompt}
-          rows={2}
-        />
-        <div className="composer-row">
-          <button className="ghost" disabled={!canPrompt} onClick={() => filePicker.current!.click()}>
-            Attach
-          </button>
-          <input
-            ref={filePicker}
-            type="file"
-            multiple
-            hidden
-            onChange={(event) => {
-              attach([...event.target.files!]).catch((caught: unknown) => setError(String(caught)));
-              event.target.value = '';
-            }}
-          />
-          <div className="composer-actions">
-            {daemonOwned && busy && (
-              <button className="ghost" onClick={() => send({ type: 'interrupt', sessionId })}>
-                Stop
-              </button>
+                <span className="session-folder" title={summary.cwd}>
+                  {summary.cwd.slice(summary.cwd.lastIndexOf('/') + 1)}
+                </span>
+              </>
             )}
-            <button className="primary" disabled={!canPrompt || empty} onClick={sendPrompt}>
-              Send
-            </button>
+            {summary !== undefined && summary.gitBranch !== undefined && <span className="session-branch">{summary.gitBranch}</span>}
+          </p>
+        </div>
+        <button
+          className="icon-button star"
+          aria-pressed={favorite}
+          aria-label={favorite ? 'Remove from favorites' : 'Add to favorites'}
+          title={favorite ? 'Remove from favorites' : 'Add to favorites'}
+          onClick={() => toggleFavorite(sessionId)}
+        >
+          <StarIcon filled={favorite} />
+        </button>
+        {actions.length > 0 && <div className="head-actions">{actions}</div>}
+        {actions.length > 0 && (
+          <button className="icon-button head-more" aria-label="Session actions" onClick={() => setActionsOpen(true)}>
+            <MoreIcon />
+          </button>
+        )}
+        <Sheet open={actionsOpen} title={title} className="sheet" onClose={() => setActionsOpen(false)}>
+          <div className="sheet-actions">{actions}</div>
+        </Sheet>
+      </header>
+
+      <div className="chat-wrap">
+        <div
+          className="chat"
+          ref={chat}
+          onScroll={() => {
+            stickToBottom.current = measure();
+          }}
+        >
+          <div className="column">
+            {!connected && (
+              <p className="notice" role="status">
+                Reconnecting to the computer…
+              </p>
+            )}
+            {state === 'conflict' && (
+              <p className="notice error" role="alert">
+                This session is open in more than one place. Close the extra terminal before continuing here.
+              </p>
+            )}
+            {owner === 'terminal' && state !== 'conflict' && (
+              <p className="notice">
+                {takeOverPending
+                  ? 'Taking over when the terminal finishes this turn. Its output keeps streaming here.'
+                  : 'A terminal holds this session. Its output streams here.'}
+              </p>
+            )}
+            {owner === 'none' && loaded && (
+              <div className="notice">
+                <span>
+                  Stored on the computer. Sending a message resumes it here; in a terminal, run <code className="resume">{resumeCommand}</code>
+                </span>
+                <button className="button" onClick={() => void copyCommand()}>
+                  {copied ? 'Copied' : 'Copy command'}
+                </button>
+              </div>
+            )}
+            {error.length > 0 && (
+              <div className="notice error" role="alert">
+                <span>{error}</span>
+                <button className="button" onClick={() => setError('')}>
+                  Dismiss
+                </button>
+              </div>
+            )}
+
+            <Conversation
+              sessionId={sessionId}
+              segments={segments}
+              pending={pending}
+              loaded={loaded}
+              turnStartedAt={summary === undefined ? undefined : summary.turnStartedAt}
+              onOpenImage={(src, name) => setImage({ src, name })}
+            />
+            {requests.map((request) => (
+              <RequestCard
+                request={request}
+                key={request.requestId}
+                onAnswer={(result) => {
+                  stickToBottom.current = true;
+                  send({ type: 'answer', sessionId, requestId: request.requestId, result });
+                }}
+              />
+            ))}
+            {queued.map((prompt) => (
+              <div className="queued" key={prompt.id}>
+                <p className="said">{prompt.text.length > 0 ? prompt.text : `${prompt.attachments.length} attachments`}</p>
+                <p className="queued-meta">
+                  {pending === 'running' ? 'Sends when this turn ends' : 'Held because the turn was stopped'}
+                  <span className="queued-actions">
+                    {pending !== 'running' && (
+                      <button
+                        className="text-button"
+                        onClick={() => {
+                          send({ type: 'dequeue', sessionId, queueId: prompt.id });
+                          send({ type: 'prompt', sessionId, text: prompt.text, attachments: prompt.attachments });
+                        }}
+                      >
+                        Send now
+                      </button>
+                    )}
+                    <button
+                      className="text-button"
+                      onClick={() => {
+                        send({ type: 'dequeue', sessionId, queueId: prompt.id });
+                        composer.current!.fill(prompt.text, prompt.attachments);
+                      }}
+                    >
+                      Edit
+                    </button>
+                    <button className="text-button" onClick={() => send({ type: 'dequeue', sessionId, queueId: prompt.id })}>
+                      Cancel
+                    </button>
+                  </span>
+                </p>
+              </div>
+            ))}
           </div>
         </div>
-      </footer>
-    </div>
+        {requestOffScreen ? (
+          <button className="button accent jump" onClick={showRequest}>
+            Claude is waiting for you. Show the request
+          </button>
+        ) : (
+          // A request on screen is where the owner is working; a control floating over its options would be in the way.
+          away &&
+          requests.length === 0 && (
+            <button className="button jump" onClick={jumpToLatest}>
+              Jump to latest
+            </button>
+          )
+        )}
+      </div>
+
+      <div className="composer-wrap">
+        <Composer
+          ref={composer}
+          sessionId={sessionId}
+          commands={commands}
+          canPrompt={connected && owner !== 'terminal' && state !== 'conflict'}
+          placeholder={placeholderFor(connected, state, owner, requests.length > 0)}
+          canStop={owner === 'daemon' && pending !== null}
+          sendLabel={queueing ? 'Queue' : 'Send'}
+          settings={
+            owner === 'daemon'
+              ? {
+                  pickers: <SessionControls sessionId={sessionId} models={models} settings={settings} send={send} />,
+                  summary: settingsSummary(models, settings),
+                }
+              : null
+          }
+          onSend={(text, attachments) => {
+            stickToBottom.current = true;
+            send({ type: queueing ? 'enqueue' : 'prompt', sessionId, text, attachments });
+          }}
+          onStop={() => send({ type: 'interrupt', sessionId })}
+          onError={setError}
+        />
+      </div>
+      <ImageViewer image={image} onClose={() => setImage(null)} />
+    </main>
   );
 }
