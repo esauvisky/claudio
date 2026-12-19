@@ -1,0 +1,721 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-18T00:00:00Z",
+  "title": "Design System: Claudio",
+  "extensions": {
+    "colorMeta": {
+      "bg": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#ffffff",
+        "oklch": "oklch(100.0% 0.000 90)",
+        "cssProperty": "--bg",
+        "mode": "light",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(62% 0.000 90)",
+          "oklch(74% 0.000 90)",
+          "oklch(85% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "side": {
+        "role": "neutral",
+        "displayName": "Sidebar Zinc",
+        "canonical": "#f4f4f5",
+        "oklch": "oklch(96.7% 0.001 286)",
+        "cssProperty": "--side",
+        "mode": "light",
+        "tonalRamp": [
+          "oklch(15% 0.000 286)",
+          "oklch(27% 0.001 286)",
+          "oklch(38% 0.001 286)",
+          "oklch(50% 0.001 286)",
+          "oklch(62% 0.001 286)",
+          "oklch(74% 0.001 286)",
+          "oklch(85% 0.001 286)",
+          "oklch(95% 0.000 286)"
+        ]
+      },
+      "hover": {
+        "role": "neutral",
+        "displayName": "Hover Zinc",
+        "canonical": "#ececef",
+        "oklch": "oklch(94.4% 0.004 286)",
+        "cssProperty": "--hover",
+        "mode": "light",
+        "tonalRamp": [
+          "oklch(15% 0.000 286)",
+          "oklch(27% 0.002 286)",
+          "oklch(38% 0.003 286)",
+          "oklch(50% 0.004 286)",
+          "oklch(62% 0.004 286)",
+          "oklch(74% 0.003 286)",
+          "oklch(85% 0.002 286)",
+          "oklch(95% 0.000 286)"
+        ]
+      },
+      "active": {
+        "role": "neutral",
+        "displayName": "Selected Zinc",
+        "canonical": "#e4e4e7",
+        "oklch": "oklch(92.0% 0.004 286)",
+        "cssProperty": "--active",
+        "mode": "light",
+        "tonalRamp": [
+          "oklch(15% 0.000 286)",
+          "oklch(27% 0.002 286)",
+          "oklch(38% 0.003 286)",
+          "oklch(50% 0.004 286)",
+          "oklch(62% 0.004 286)",
+          "oklch(74% 0.003 286)",
+          "oklch(85% 0.002 286)",
+          "oklch(95% 0.000 286)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#e4e4e7",
+        "oklch": "oklch(92.0% 0.004 286)",
+        "cssProperty": "--line",
+        "mode": "light",
+        "tonalRamp": [
+          "oklch(15% 0.000 286)",
+          "oklch(27% 0.002 286)",
+          "oklch(38% 0.003 286)",
+          "oklch(50% 0.004 286)",
+          "oklch(62% 0.004 286)",
+          "oklch(74% 0.003 286)",
+          "oklch(85% 0.002 286)",
+          "oklch(95% 0.000 286)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#18181b",
+        "oklch": "oklch(21.0% 0.006 286)",
+        "cssProperty": "--ink",
+        "mode": "light",
+        "tonalRamp": [
+          "oklch(15% 0.001 286)",
+          "oklch(27% 0.003 286)",
+          "oklch(38% 0.005 286)",
+          "oklch(50% 0.006 286)",
+          "oklch(62% 0.006 286)",
+          "oklch(74% 0.005 286)",
+          "oklch(85% 0.003 286)",
+          "oklch(95% 0.001 286)"
+        ]
+      },
+      "soft": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "canonical": "#63636b",
+        "oklch": "oklch(50.2% 0.013 286)",
+        "cssProperty": "--soft",
+        "mode": "light",
+        "tonalRamp": [
+          "oklch(15% 0.002 286)",
+          "oklch(27% 0.007 286)",
+          "oklch(38% 0.011 286)",
+          "oklch(50% 0.012 286)",
+          "oklch(62% 0.012 286)",
+          "oklch(74% 0.010 286)",
+          "oklch(85% 0.006 286)",
+          "oklch(95% 0.002 286)"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Action Blue",
+        "canonical": "#2563eb",
+        "oklch": "oklch(54.6% 0.215 263)",
+        "cssProperty": "--accent",
+        "mode": "light",
+        "tonalRamp": [
+          "oklch(15% 0.026 263)",
+          "oklch(27% 0.122 263)",
+          "oklch(38% 0.181 263)",
+          "oklch(50% 0.212 263)",
+          "oklch(62% 0.209 263)",
+          "oklch(74% 0.172 263)",
+          "oklch(85% 0.109 263)",
+          "oklch(95% 0.026 263)"
+        ]
+      },
+      "on-accent": {
+        "role": "primary",
+        "displayName": "On Action",
+        "canonical": "#ffffff",
+        "oklch": "oklch(100.0% 0.000 90)",
+        "cssProperty": "--on-accent",
+        "mode": "light",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(62% 0.000 90)",
+          "oklch(74% 0.000 90)",
+          "oklch(85% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "accent-text": {
+        "role": "primary",
+        "displayName": "Link Blue",
+        "canonical": "#1d4ed8",
+        "oklch": "oklch(48.8% 0.217 264)",
+        "cssProperty": "--accent-text",
+        "mode": "light",
+        "tonalRamp": [
+          "oklch(15% 0.026 264)",
+          "oklch(27% 0.124 264)",
+          "oklch(38% 0.183 264)",
+          "oklch(50% 0.214 264)",
+          "oklch(62% 0.211 264)",
+          "oklch(74% 0.174 264)",
+          "oklch(85% 0.110 264)",
+          "oklch(95% 0.026 264)"
+        ]
+      },
+      "amber": {
+        "role": "secondary",
+        "displayName": "Needs-You Amber",
+        "canonical": "#d97706",
+        "oklch": "oklch(66.6% 0.157 58)",
+        "cssProperty": "--amber",
+        "mode": "light",
+        "tonalRamp": [
+          "oklch(15% 0.019 58)",
+          "oklch(27% 0.090 58)",
+          "oklch(38% 0.132 58)",
+          "oklch(50% 0.155 58)",
+          "oklch(62% 0.153 58)",
+          "oklch(74% 0.126 58)",
+          "oklch(85% 0.079 58)",
+          "oklch(95% 0.019 58)"
+        ]
+      },
+      "amber-text": {
+        "role": "secondary",
+        "displayName": "Amber Ink",
+        "canonical": "#a14a00",
+        "oklch": "oklch(51.2% 0.135 50)",
+        "cssProperty": "--amber-text",
+        "mode": "light",
+        "tonalRamp": [
+          "oklch(15% 0.016 50)",
+          "oklch(27% 0.077 50)",
+          "oklch(38% 0.113 50)",
+          "oklch(50% 0.133 50)",
+          "oklch(62% 0.131 50)",
+          "oklch(74% 0.108 50)",
+          "oklch(85% 0.068 50)",
+          "oklch(95% 0.016 50)"
+        ]
+      },
+      "red-text": {
+        "role": "tertiary",
+        "displayName": "Failure Red",
+        "canonical": "#b91c1c",
+        "oklch": "oklch(50.5% 0.190 28)",
+        "cssProperty": "--red-text",
+        "mode": "light",
+        "tonalRamp": [
+          "oklch(15% 0.023 28)",
+          "oklch(27% 0.108 28)",
+          "oklch(38% 0.160 28)",
+          "oklch(50% 0.188 28)",
+          "oklch(62% 0.185 28)",
+          "oklch(74% 0.153 28)",
+          "oklch(85% 0.096 28)",
+          "oklch(95% 0.023 28)"
+        ]
+      },
+      "red-line": {
+        "role": "tertiary",
+        "displayName": "Failure Hairline",
+        "canonical": "#fca5a5",
+        "oklch": "oklch(80.8% 0.103 20)",
+        "cssProperty": "--red-line",
+        "mode": "light",
+        "tonalRamp": [
+          "oklch(15% 0.012 20)",
+          "oklch(27% 0.059 20)",
+          "oklch(38% 0.087 20)",
+          "oklch(50% 0.102 20)",
+          "oklch(62% 0.101 20)",
+          "oklch(74% 0.083 20)",
+          "oklch(85% 0.052 20)",
+          "oklch(95% 0.012 20)"
+        ]
+      },
+      "bg-dark": {
+        "role": "neutral",
+        "displayName": "Paper (dark mode)",
+        "canonical": "#18181b",
+        "oklch": "oklch(21.0% 0.006 286)",
+        "cssProperty": "--bg",
+        "mode": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.001 286)",
+          "oklch(27% 0.003 286)",
+          "oklch(38% 0.005 286)",
+          "oklch(50% 0.006 286)",
+          "oklch(62% 0.006 286)",
+          "oklch(74% 0.005 286)",
+          "oklch(85% 0.003 286)",
+          "oklch(95% 0.001 286)"
+        ]
+      },
+      "side-dark": {
+        "role": "neutral",
+        "displayName": "Sidebar Zinc (dark mode)",
+        "canonical": "#111113",
+        "oklch": "oklch(17.9% 0.004 286)",
+        "cssProperty": "--side",
+        "mode": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.000 286)",
+          "oklch(27% 0.002 286)",
+          "oklch(38% 0.003 286)",
+          "oklch(50% 0.004 286)",
+          "oklch(62% 0.004 286)",
+          "oklch(74% 0.003 286)",
+          "oklch(85% 0.002 286)",
+          "oklch(95% 0.000 286)"
+        ]
+      },
+      "hover-dark": {
+        "role": "neutral",
+        "displayName": "Hover Zinc (dark mode)",
+        "canonical": "#232327",
+        "oklch": "oklch(25.8% 0.007 286)",
+        "cssProperty": "--hover",
+        "mode": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.001 286)",
+          "oklch(27% 0.004 286)",
+          "oklch(38% 0.006 286)",
+          "oklch(50% 0.007 286)",
+          "oklch(62% 0.007 286)",
+          "oklch(74% 0.006 286)",
+          "oklch(85% 0.004 286)",
+          "oklch(95% 0.001 286)"
+        ]
+      },
+      "active-dark": {
+        "role": "neutral",
+        "displayName": "Selected Zinc (dark mode)",
+        "canonical": "#2e2e33",
+        "oklch": "oklch(30.3% 0.009 286)",
+        "cssProperty": "--active",
+        "mode": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.001 286)",
+          "oklch(27% 0.005 286)",
+          "oklch(38% 0.007 286)",
+          "oklch(50% 0.009 286)",
+          "oklch(62% 0.009 286)",
+          "oklch(74% 0.007 286)",
+          "oklch(85% 0.005 286)",
+          "oklch(95% 0.001 286)"
+        ]
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Hairline (dark mode)",
+        "canonical": "#2e2e33",
+        "oklch": "oklch(30.3% 0.009 286)",
+        "cssProperty": "--line",
+        "mode": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.001 286)",
+          "oklch(27% 0.005 286)",
+          "oklch(38% 0.007 286)",
+          "oklch(50% 0.009 286)",
+          "oklch(62% 0.009 286)",
+          "oklch(74% 0.007 286)",
+          "oklch(85% 0.005 286)",
+          "oklch(95% 0.001 286)"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Ink (dark mode)",
+        "canonical": "#f4f4f5",
+        "oklch": "oklch(96.7% 0.001 286)",
+        "cssProperty": "--ink",
+        "mode": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.000 286)",
+          "oklch(27% 0.001 286)",
+          "oklch(38% 0.001 286)",
+          "oklch(50% 0.001 286)",
+          "oklch(62% 0.001 286)",
+          "oklch(74% 0.001 286)",
+          "oklch(85% 0.001 286)",
+          "oklch(95% 0.000 286)"
+        ]
+      },
+      "soft-dark": {
+        "role": "neutral",
+        "displayName": "Soft Ink (dark mode)",
+        "canonical": "#a1a1aa",
+        "oklch": "oklch(71.2% 0.013 286)",
+        "cssProperty": "--soft",
+        "mode": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.002 286)",
+          "oklch(27% 0.007 286)",
+          "oklch(38% 0.011 286)",
+          "oklch(50% 0.013 286)",
+          "oklch(62% 0.013 286)",
+          "oklch(74% 0.010 286)",
+          "oklch(85% 0.007 286)",
+          "oklch(95% 0.002 286)"
+        ]
+      },
+      "accent-text-dark": {
+        "role": "primary",
+        "displayName": "Link Blue (dark mode)",
+        "canonical": "#93c5fd",
+        "oklch": "oklch(80.9% 0.096 252)",
+        "cssProperty": "--accent-text",
+        "mode": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.011 252)",
+          "oklch(27% 0.054 252)",
+          "oklch(38% 0.080 252)",
+          "oklch(50% 0.094 252)",
+          "oklch(62% 0.093 252)",
+          "oklch(74% 0.077 252)",
+          "oklch(85% 0.048 252)",
+          "oklch(95% 0.011 252)"
+        ]
+      },
+      "amber-dark": {
+        "role": "secondary",
+        "displayName": "Needs-You Amber (dark mode)",
+        "canonical": "#f59e0b",
+        "oklch": "oklch(76.9% 0.165 70)",
+        "cssProperty": "--amber",
+        "mode": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.020 70)",
+          "oklch(27% 0.094 70)",
+          "oklch(38% 0.138 70)",
+          "oklch(50% 0.162 70)",
+          "oklch(62% 0.160 70)",
+          "oklch(74% 0.132 70)",
+          "oklch(85% 0.083 70)",
+          "oklch(95% 0.020 70)"
+        ]
+      },
+      "amber-text-dark": {
+        "role": "secondary",
+        "displayName": "Amber Ink (dark mode)",
+        "canonical": "#fbbf24",
+        "oklch": "oklch(83.7% 0.164 84)",
+        "cssProperty": "--amber-text",
+        "mode": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.020 84)",
+          "oklch(27% 0.094 84)",
+          "oklch(38% 0.138 84)",
+          "oklch(50% 0.162 84)",
+          "oklch(62% 0.160 84)",
+          "oklch(74% 0.132 84)",
+          "oklch(85% 0.083 84)",
+          "oklch(95% 0.020 84)"
+        ]
+      },
+      "red-text-dark": {
+        "role": "tertiary",
+        "displayName": "Failure Red (dark mode)",
+        "canonical": "#fca5a5",
+        "oklch": "oklch(80.8% 0.103 20)",
+        "cssProperty": "--red-text",
+        "mode": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.012 20)",
+          "oklch(27% 0.059 20)",
+          "oklch(38% 0.087 20)",
+          "oklch(50% 0.102 20)",
+          "oklch(62% 0.101 20)",
+          "oklch(74% 0.083 20)",
+          "oklch(85% 0.052 20)",
+          "oklch(95% 0.012 20)"
+        ]
+      },
+      "red-line-dark": {
+        "role": "tertiary",
+        "displayName": "Failure Hairline (dark mode)",
+        "canonical": "#7f1d1d",
+        "oklch": "oklch(39.6% 0.133 26)",
+        "cssProperty": "--red-line",
+        "mode": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.016 26)",
+          "oklch(27% 0.076 26)",
+          "oklch(38% 0.112 26)",
+          "oklch(50% 0.131 26)",
+          "oklch(62% 0.129 26)",
+          "oklch(74% 0.107 26)",
+          "oklch(85% 0.067 26)",
+          "oklch(95% 0.016 26)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The brand word; one per screen.",
+        "cssProperty": "--t-brand"
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Session title and the question on a request card.",
+        "cssProperty": "--t-title"
+      },
+      "body-read": {
+        "displayName": "Body, reading",
+        "purpose": "Claude's replies and the composer text.",
+        "cssProperty": "--t-read"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Interface default: messages, fields, row titles, empty states.",
+        "cssProperty": "--t-base"
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Button text.",
+        "cssProperty": "--t-sm"
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Meta lines, tool rows, notices, picker values, hints.",
+        "cssProperty": "--t-sm"
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Second line of a session row, folder paths, group labels.",
+        "cssProperty": "--t-xs"
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Code, command names, tool arguments and output, the typed path.",
+        "cssProperty": "--mono"
+      }
+    },
+    "shadows": [
+      {
+        "name": "floating-control",
+        "value": "0 4px 14px rgb(0 0 0 / 0.16)",
+        "purpose": "The pill that hovers over the bottom of the conversation."
+      },
+      {
+        "name": "floating-menu",
+        "value": "0 8px 28px rgb(0 0 0 / 0.14)",
+        "purpose": "The slash-command menu above the composer."
+      },
+      {
+        "name": "option-chosen",
+        "value": "inset 0 0 0 1px var(--accent)",
+        "purpose": "Inner ring that thickens the blue border of a chosen option. Not elevation."
+      }
+    ],
+    "motion": [
+      {
+        "name": "pulse",
+        "value": "pulse 1.4s ease-in-out infinite (opacity to 0.7 at 50%)",
+        "purpose": "Working line, running tool status, loading skeleton. Off under prefers-reduced-motion."
+      },
+      {
+        "name": "chevron-turn",
+        "value": "rotate 150ms ease-out",
+        "purpose": "Tool row chevron turning 90deg when opened. Off under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "max-width: 759px"
+      },
+      {
+        "name": "touch",
+        "value": "pointer: coarse"
+      },
+      {
+        "name": "dark",
+        "value": "prefers-color-scheme: dark"
+      }
+    ],
+    "focus": {
+      "value": "outline: 2px solid var(--accent); outline-offset: 2px",
+      "purpose": "Global focus ring; -1px offset on fields, -2px on session rows, none on the composer field (its container border goes to --soft)."
+    }
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Default pill for every action that is not the primary one, with its disabled state.",
+      "html": "<button class=\"ds-btn\">Attach</button> <button class=\"ds-btn\" disabled>Commands</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 5px 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; color: var(--ink); font: 550 var(--t-sm) var(--sans); white-space: nowrap; cursor: pointer; } .ds-btn:hover:not(:disabled) { background: var(--hover); } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ds-btn:disabled { background: var(--side); border-color: var(--line); color: var(--soft); cursor: not-allowed; } @media (pointer: coarse) { .ds-btn { min-height: 44px; } }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-accent",
+      "description": "The one blue action of a group: Send, Allow once, Take over.",
+      "html": "<button class=\"ds-btn ds-btn-accent\">Send</button> <button class=\"ds-btn ds-btn-accent\" disabled>Send answer</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 5px 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; color: var(--ink); font: 550 var(--t-sm) var(--sans); white-space: nowrap; cursor: pointer; } .ds-btn:hover:not(:disabled) { background: var(--hover); } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ds-btn:disabled { background: var(--side); border-color: var(--line); color: var(--soft); cursor: not-allowed; } @media (pointer: coarse) { .ds-btn { min-height: 44px; } } .ds-btn-accent { background: var(--accent); border-color: var(--accent); color: var(--on-accent); } .ds-btn-accent:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, #000000); }"
+    },
+    {
+      "name": "Dark Button",
+      "kind": "button",
+      "refersTo": "button-dark",
+      "description": "Ink pill used once, for New session in the sidebar.",
+      "html": "<a class=\"ds-btn ds-btn-dark\" href=\"#\">New session</a>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 5px 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; color: var(--ink); font: 550 var(--t-sm) var(--sans); white-space: nowrap; cursor: pointer; } .ds-btn:hover:not(:disabled) { background: var(--hover); } .ds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ds-btn:disabled { background: var(--side); border-color: var(--line); color: var(--soft); cursor: not-allowed; } @media (pointer: coarse) { .ds-btn { min-height: 44px; } } .ds-btn-dark { background: var(--ink); border-color: var(--ink); color: var(--bg); text-decoration: none; } .ds-btn-dark:hover { background: color-mix(in srgb, var(--ink) 85%, var(--bg)); }"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Text field: search, own answer, pairing token.",
+      "html": "<input class=\"ds-field\" placeholder=\"Search sessions\">",
+      "css": ".ds-field { width: 100%; min-height: 36px; padding: 6px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; color: var(--ink); font: var(--t-base) var(--sans); } .ds-field::placeholder { color: var(--soft); } .ds-field:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: -1px; } @media (pointer: coarse) { .ds-field { min-height: 44px; font-size: 1rem; } }"
+    },
+    {
+      "name": "Picker",
+      "kind": "input",
+      "refersTo": "picker",
+      "description": "Native select as a pill, as wide as its value; model, effort and permissions in the composer.",
+      "html": "<select class=\"ds-picker\" aria-label=\"Model\"><option>Opus</option><option>Sonnet</option></select> <select class=\"ds-picker\" aria-label=\"Effort\"><option>Effort: default</option><option>high</option></select>",
+      "css": ".ds-picker { field-sizing: content; max-width: 11rem; min-height: 34px; padding: 5px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; color: var(--ink); font: var(--t-sm) var(--sans); text-overflow: ellipsis; cursor: pointer; } .ds-picker:hover { background: var(--hover); } .ds-picker:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (pointer: coarse) { .ds-picker { min-height: 44px; font-size: 1rem; } }"
+    },
+    {
+      "name": "Session Row",
+      "kind": "nav",
+      "refersTo": "session-row",
+      "description": "One session in the sidebar: state dot, title, folder and state in words.",
+      "html": "<nav class=\"ds-list\"><a class=\"ds-row\" href=\"#\" data-state=\"waiting\" aria-current=\"page\"><span class=\"ds-dot\"></span><span class=\"ds-row-title\">Reorder the sessions list</span><span class=\"ds-row-sub\">claudio<span class=\"ds-row-state\"> · needs you</span></span></a><a class=\"ds-row\" href=\"#\" data-state=\"running\"><span class=\"ds-dot\"></span><span class=\"ds-row-title\">Fix flaky channel test</span><span class=\"ds-row-sub\">claudio · working in a terminal</span></a><a class=\"ds-row\" href=\"#\" data-state=\"idle\"><span class=\"ds-dot\"></span><span class=\"ds-row-title\">Bump zigbee2mqtt config</span><span class=\"ds-row-sub\">homelab · idle</span></a><a class=\"ds-row\" href=\"#\" data-state=\"stored\"><span class=\"ds-dot\"></span><span class=\"ds-row-title\">Write the design spec</span><span class=\"ds-row-sub\">claudio</span></a></nav>",
+      "css": ".ds-list { width: 280px; padding: 10px; background: var(--side); font: var(--t-base)/1.5 var(--sans); } .ds-row { display: grid; grid-template-columns: 8px minmax(0, 1fr); align-items: center; gap: 0 10px; padding: 7px 10px; border-radius: 10px; color: var(--ink); text-decoration: none; } .ds-row:hover { background: var(--hover); } .ds-row[aria-current='page'] { background: var(--active); } .ds-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; } .ds-dot { grid-row: 1 / span 2; width: 8px; height: 8px; border-radius: 50%; } .ds-row[data-state='idle'] .ds-dot { background: var(--soft); } .ds-row[data-state='running'] .ds-dot { background: var(--accent); } .ds-row[data-state='waiting'] .ds-dot { background: var(--amber); } .ds-row-title { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; } .ds-row-sub { grid-column: 2; overflow: hidden; color: var(--soft); font-size: var(--t-xs); text-overflow: ellipsis; white-space: nowrap; } .ds-row[data-state='waiting'] .ds-row-state { color: var(--amber-text); font-weight: 600; } @media (pointer: coarse) { .ds-row { padding-block: 10px; } }"
+    },
+    {
+      "name": "Tool Row",
+      "kind": "custom",
+      "refersTo": "tool-row",
+      "description": "One tool call: name, preview, status only when it is not a plain success; opens to its result.",
+      "html": "<div class=\"ds-tools\"><details class=\"ds-tool\"><summary><span class=\"ds-tool-name\">Read</span><span class=\"ds-tool-preview\">packages/web/src/components/Sessions.tsx</span><svg class=\"ds-tool-chevron\" viewBox=\"0 0 8 12\" width=\"8\" height=\"12\" aria-hidden=\"true\"><path d=\"M1 1l5 5-5 5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg></summary><p class=\"ds-tool-label\">Result</p><pre>import type { SessionSummary } from '@claudio/protocol';</pre></details><details class=\"ds-tool\"><summary><span class=\"ds-tool-name\">Bash</span><span class=\"ds-tool-preview\">pnpm --filter @claudio/web build</span><span class=\"ds-tool-status ds-failed\">failed</span><svg class=\"ds-tool-chevron\" viewBox=\"0 0 8 12\" width=\"8\" height=\"12\" aria-hidden=\"true\"><path d=\"M1 1l5 5-5 5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg></summary></details></div>",
+      "css": ".ds-tools { display: grid; gap: 4px; font: var(--t-sm)/1.5 var(--sans); color: var(--ink); } .ds-tool { border: 1px solid var(--line); border-radius: 10px; } .ds-tool > summary { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 10px; list-style: none; cursor: pointer; } .ds-tool > summary::-webkit-details-marker { display: none; } .ds-tool > summary:hover { background: var(--hover); } .ds-tool > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ds-tool-name { flex: none; font-weight: 600; } .ds-tool-preview { flex: 1; min-width: 0; overflow: hidden; color: var(--soft); text-overflow: ellipsis; white-space: nowrap; } .ds-tool-status { flex: none; color: var(--soft); } .ds-tool-status.ds-failed { color: var(--red-text); font-weight: 600; } .ds-tool-chevron { flex: none; color: var(--soft); transition: rotate 150ms ease-out; } .ds-tool[open] .ds-tool-chevron { rotate: 90deg; } .ds-tool-label { margin: 0; padding: 8px 12px 0; border-top: 1px solid var(--line); color: var(--soft); font-size: var(--t-xs); font-weight: 600; } .ds-tool pre { margin: 0; padding: 4px 12px 10px; font: var(--t-xs)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; } @media (pointer: coarse) { .ds-tool > summary { min-height: 44px; } } @media (prefers-reduced-motion: reduce) { .ds-tool-chevron { transition: none; } }"
+    },
+    {
+      "name": "Request Card",
+      "kind": "card",
+      "refersTo": "request-card",
+      "description": "A question from Claude at the end of the conversation: options, own answer, one blue action.",
+      "html": "<form class=\"ds-request\"><h2 class=\"ds-request-title\">How should sessions be ordered?</h2><label class=\"ds-option\"><input type=\"radio\" name=\"ds-q\" checked><span class=\"ds-option-label\">By what needs you</span><span class=\"ds-option-desc\">Waiting sessions first, then working, idle and stored.</span></label><label class=\"ds-option\"><input type=\"radio\" name=\"ds-q\"><span class=\"ds-option-label\">Most recent first</span><span class=\"ds-option-desc\">One flat list ordered by last activity.</span></label><div class=\"ds-request-actions\"><button class=\"ds-request-send\" type=\"button\">Send answer</button></div></form>",
+      "css": ".ds-request { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--ink); font: var(--t-base)/1.5 var(--sans); accent-color: var(--accent); } .ds-request-title { margin: 0; font-size: var(--t-read); font-weight: 600; } .ds-option { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; } .ds-option:hover { background: var(--hover); } .ds-option:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); } .ds-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; } .ds-option input { grid-row: 1 / span 2; margin: 4px 0 0; } .ds-option input:focus-visible { outline: 0; } .ds-option-label { font-weight: 600; } .ds-option-desc { grid-column: 2; color: var(--soft); font-size: var(--t-sm); } .ds-request-actions { display: flex; gap: 8px 10px; } .ds-request-send { min-height: 34px; padding: 5px 14px; background: var(--accent); border: 1px solid var(--accent); border-radius: 999px; color: var(--on-accent); font: 550 var(--t-sm) var(--sans); cursor: pointer; } .ds-request-send:hover { background: color-mix(in srgb, var(--accent) 88%, #000000); } .ds-request-send:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } @media (pointer: coarse) { .ds-option, .ds-request-send { min-height: 44px; align-content: center; } }"
+    },
+    {
+      "name": "Composer",
+      "kind": "custom",
+      "refersTo": "composer",
+      "description": "The message field inside a 24px hairline container, above one row of controls.",
+      "html": "<div class=\"ds-composer\"><textarea class=\"ds-composer-input\" rows=\"2\" placeholder=\"Message Claude, or type / for commands\" aria-label=\"Message\"></textarea><div class=\"ds-composer-row\"><button class=\"ds-composer-btn\">Attach</button><button class=\"ds-composer-btn\">Commands</button><span class=\"ds-composer-space\"></span><button class=\"ds-composer-btn\">Stop</button><button class=\"ds-composer-btn ds-composer-send\">Send</button></div></div>",
+      "css": ".ds-composer { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 24px; background: var(--bg); color: var(--ink); font-family: var(--sans); } .ds-composer:focus-within { border-color: var(--soft); } .ds-composer-input { display: block; width: 100%; field-sizing: content; min-height: 2.8em; max-height: 40dvh; padding: 4px 6px; background: none; border: 0; color: inherit; font: var(--t-read)/1.5 var(--sans); resize: none; } .ds-composer-input::placeholder { color: var(--soft); } .ds-composer-input:focus-visible { outline: 0; } .ds-composer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .ds-composer-space { flex: 1; } .ds-composer-btn { min-height: 34px; padding: 5px 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; color: var(--ink); font: 550 var(--t-sm) var(--sans); cursor: pointer; } .ds-composer-btn:hover { background: var(--hover); } .ds-composer-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ds-composer-send { background: var(--accent); border-color: var(--accent); color: var(--on-accent); } .ds-composer-send:hover { background: color-mix(in srgb, var(--accent) 88%, #000000); } @media (pointer: coarse) { .ds-composer-btn { min-height: 44px; } }"
+    },
+    {
+      "name": "Notice",
+      "kind": "custom",
+      "refersTo": "notice",
+      "description": "A line of state at the top of the column; as an error, a red hairline with the reason.",
+      "html": "<div class=\"ds-notices\"><p class=\"ds-notice\">A terminal holds this session. Its output streams here.</p><p class=\"ds-notice ds-notice-error\" role=\"alert\">The list is not updating. TypeError: Failed to fetch</p><p class=\"ds-said\">Reorder the list so waiting sessions come first.</p></div>",
+      "css": ".ds-notices { display: flex; flex-direction: column; gap: 14px; font: var(--t-base)/1.5 var(--sans); color: var(--ink); } .ds-notice { margin: 0; padding: 10px 14px; background: var(--side); border-radius: 12px; color: var(--soft); font-size: var(--t-sm); } .ds-notice-error { background: none; border: 1px solid var(--red-line); color: var(--red-text); overflow-wrap: anywhere; } .ds-said { align-self: flex-end; max-width: min(34rem, 88%); margin: 0; padding: 9px 16px; background: var(--side); border-radius: 20px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The App You Already Know",
+    "overview": "Claudio is the category-standard chat app, played straight: a grey sidebar of conversations, a centred reading column, a rounded composer at the bottom. It sits alongside Claude.ai and ChatGPT and takes their craft level as its bar. Nothing in the look asks to be noticed; its job is to disappear behind the sessions, so that the only things that stand out on a screen are the ones the owner has to act on.\n\nThe surface is quiet and soft. A white ground, one step of zinc grey for the sidebar and for anything the owner said or that is merely informational, near-black text, and a single blue for the primary action, selection, links and running work. Amber is reserved for one meaning: this needs you. Structure is drawn with 1px hairlines and rounded corners, never with weight. Density is moderate: small controls (34px on a pointer, 44px under a thumb), a 15px interface size, and a 16px reading size for Claude's replies.\n\nThis system replaced a dense, ruled, black-white-red direction that the owner rejected for its layout and its harsh look. None of that comes back: no ruled modules, no heavy lines, no red as an attention colour.",
+    "keyCharacteristics": [
+      "Sidebar plus one centred column of 46.25rem (740px); one layout breakpoint at 760px.",
+      "One blue, one amber, one red, each with a fixed meaning; everything else is zinc grey.",
+      "Pills for controls, soft rectangles for rows and cards, a 24px composer.",
+      "Hairlines only; two soft shadows, both under layers that float.",
+      "System fonts, sentence case, hierarchy by weight in a 12px to 18px range.",
+      "Light and dark follow the system setting; the same tokens carry both.",
+      "Touch is detected by pointer type, not width: 44px targets and 16px text fields."
+    ],
+    "rules": [
+      {
+        "name": "The Amber Means You Rule",
+        "body": "Amber appears only where the owner has to act, and always as a dot together with words. The dot alone never carries the state.",
+        "section": "colors"
+      },
+      {
+        "name": "The Fill And Ink Rule",
+        "body": "A hue used as a fill and the same hue used as text are two tokens. Coloured text takes `accent-text`, `amber-text` or `red-text`; `accent` and `amber` are for fills, dots, rings and borders.",
+        "section": "colors"
+      },
+      {
+        "name": "The Grey Disabled Rule",
+        "body": "A disabled control is a `side` fill, a `line` border and `soft` text. It is never a faded version of its colour and never uses opacity.",
+        "section": "colors"
+      },
+      {
+        "name": "The Sentence Case Rule",
+        "body": "No uppercase, no letter-spacing, anywhere. A label is quieter because it is smaller and soft, not because it is tracked out.",
+        "section": "typography"
+      },
+      {
+        "name": "The Machine Text Rule",
+        "body": "Mono is for text a machine reads or wrote: code, command names, tool arguments and output, the path being typed, a stack trace. Paths that are only displayed (session header, list rows, folder lists, tool previews) stay in the sans.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Column Rule",
+        "body": "Whatever is said, asked or typed in a session sits in the same 46.25rem column: messages, tool rows, request cards, notices and the composer share its edges.",
+        "section": "layout"
+      },
+      {
+        "name": "The Floating Only Rule",
+        "body": "A shadow means the layer is over other content and will go away. Nothing that is part of the page has one.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep every colour on its meaning: Action Blue for the primary action, selection, focus, links and running work; amber for \"needs you\"; red for a failure and its reason.",
+      "Do pair the amber dot with the words \"needs you\" (or \"open in more than one place\") at weight 600 in Amber Ink, in the list and in the session header.",
+      "Do give each group of actions exactly one blue button and make the rest default pills.",
+      "Do draw structure with 1px `line` borders and the radius that matches the size: 999px controls, 10px rows, 12px blocks, 16px cards, 20px bubble, 24px composer.",
+      "Do disable with a `side` fill, a `line` border and `soft` text, and say beside the control what is missing.",
+      "Do key touch sizes to `pointer: coarse`: 44px targets, 16px text in every field and picker.",
+      "Do put anything new in a session inside the 46.25rem column, and let long titles and paths shorten with an ellipsis instead of wrapping.",
+      "Do show an error as a red-bordered notice carrying the reason as it was given.",
+      "Do define a dark value for any new colour token; dark mode follows the system and has no switch."
+    ],
+    "donts": [
+      "Don't bring back the rejected direction: dense ruled modules, heavy rules, high contrast, black-white-red.",
+      "Don't use red, or any fill colour, to call attention to a question or a permission request; a request card is a plain bordered card and amber in the list is what points to it.",
+      "Don't use amber for decoration, warnings or anything other than a session that needs the owner.",
+      "Don't draw a line heavier than 1px, except the 2px blue of a focus ring or a chosen option.",
+      "Don't add a shadow to anything that is part of the page; only layers that float over content have one.",
+      "Don't fade a control with opacity to disable it.",
+      "Don't set text in uppercase or add letter-spacing.",
+      "Don't load a webfont or set anything larger than the 18px brand word.",
+      "Don't add a second layout breakpoint; the layout changes once, at 760px.",
+      "Don't let the dot be the only sign of a state."
+    ]
+  }
+}

@@ -1,0 +1,395 @@
+---
+name: Claudio
+description: The familiar chat app for the Claude Code sessions on your own computer.
+colors:
+  bg: "#ffffff"
+  side: "#f4f4f5"
+  hover: "#ececef"
+  active: "#e4e4e7"
+  line: "#e4e4e7"
+  ink: "#18181b"
+  soft: "#63636b"
+  accent: "#2563eb"
+  on-accent: "#ffffff"
+  accent-text: "#1d4ed8"
+  amber: "#d97706"
+  amber-text: "#a14a00"
+  red-text: "#b91c1c"
+  red-line: "#fca5a5"
+  bg-dark: "#18181b"
+  side-dark: "#111113"
+  hover-dark: "#232327"
+  active-dark: "#2e2e33"
+  line-dark: "#2e2e33"
+  ink-dark: "#f4f4f5"
+  soft-dark: "#a1a1aa"
+  accent-text-dark: "#93c5fd"
+  amber-dark: "#f59e0b"
+  amber-text-dark: "#fbbf24"
+  red-text-dark: "#fca5a5"
+  red-line-dark: "#7f1d1d"
+typography:
+  headline:
+    fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "1.125rem"
+    fontWeight: 650
+    lineHeight: 1.5
+  title:
+    fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 600
+    lineHeight: 1.5
+  body-read:
+    fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 400
+    lineHeight: 1.6
+  body:
+    fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "0.9375rem"
+    fontWeight: 400
+    lineHeight: 1.5
+  label:
+    fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 550
+    lineHeight: 1.5
+  small:
+    fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+    lineHeight: 1.5
+  caption:
+    fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 400
+    lineHeight: 1.5
+  mono:
+    fontFamily: "ui-monospace, 'SF Mono', Menlo, Consolas, monospace"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+    lineHeight: 1.5
+rounded:
+  row: "10px"
+  block: "12px"
+  card: "16px"
+  bubble: "20px"
+  composer: "20px"
+  pill: "999px"
+spacing:
+  tool-gap: "4px"
+  control-gap: "6px"
+  stack: "8px"
+  row-inset: "10px"
+  card-gap: "12px"
+  turn-gap: "10px"
+  card-pad: "16px"
+  gutter: "20px"
+  gutter-phone: "10px"
+components:
+  button:
+    backgroundColor: "{colors.bg}"
+    textColor: "{colors.ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    padding: "5px 14px"
+    height: "34px"
+  button-hover:
+    backgroundColor: "{colors.hover}"
+  button-accent:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.on-accent}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    padding: "5px 14px"
+    height: "34px"
+  button-accent-hover:
+    backgroundColor: "color-mix(in srgb, #2563eb 88%, #000000)"
+  button-dark:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.bg}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    padding: "5px 14px"
+    height: "34px"
+  button-dark-hover:
+    backgroundColor: "color-mix(in srgb, #18181b 85%, #ffffff)"
+  button-disabled:
+    backgroundColor: "{colors.side}"
+    textColor: "{colors.soft}"
+  field:
+    backgroundColor: "{colors.bg}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.row}"
+    padding: "6px 12px"
+    height: "36px"
+  picker:
+    backgroundColor: "{colors.bg}"
+    textColor: "{colors.ink}"
+    typography: "{typography.small}"
+    rounded: "{rounded.pill}"
+    padding: "5px 10px"
+    height: "34px"
+  picker-hover:
+    backgroundColor: "{colors.hover}"
+  session-row:
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.row}"
+    padding: "5px 8px"
+  session-row-hover:
+    backgroundColor: "{colors.hover}"
+  session-row-current:
+    backgroundColor: "{colors.active}"
+  said-bubble:
+    backgroundColor: "{colors.side}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.bubble}"
+    padding: "6px 13px"
+  tool-row:
+    textColor: "{colors.ink}"
+    typography: "{typography.small}"
+    rounded: "{rounded.row}"
+    padding: "4px 10px"
+  tool-row-hover:
+    backgroundColor: "{colors.hover}"
+  request-card:
+    backgroundColor: "{colors.bg}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.card}"
+    padding: "12px"
+  option:
+    textColor: "{colors.ink}"
+    rounded: "{rounded.block}"
+    padding: "6px 10px"
+  option-hover:
+    backgroundColor: "{colors.hover}"
+  composer:
+    backgroundColor: "{colors.bg}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body-read}"
+    rounded: "{rounded.composer}"
+    padding: "6px 8px"
+  notice:
+    backgroundColor: "{colors.side}"
+    textColor: "{colors.soft}"
+    typography: "{typography.small}"
+    rounded: "{rounded.block}"
+    padding: "7px 12px"
+  notice-error:
+    textColor: "{colors.red-text}"
+    typography: "{typography.small}"
+    rounded: "{rounded.block}"
+    padding: "7px 12px"
+  panel:
+    backgroundColor: "{colors.bg}"
+    rounded: "{rounded.card}"
+    padding: "8px"
+  slash-menu:
+    backgroundColor: "{colors.bg}"
+    rounded: "{rounded.card}"
+    padding: "6px"
+---
+
+# Design System: Claudio
+
+## Overview
+
+**Creative North Star: "The App You Already Know"**
+
+Claudio is the category-standard chat app, played straight: a grey sidebar of conversations, a centred reading column, a rounded composer at the bottom. It sits alongside Claude.ai and ChatGPT and takes their craft level as its bar. Nothing in the look asks to be noticed; its job is to disappear behind the sessions, so that the only things that stand out on a screen are the ones the owner has to act on.
+
+The surface is quiet and soft. A white ground, one step of zinc grey for the sidebar and for anything the owner said or that is merely informational, near-black text, and a single blue for the primary action, selection, links and running work. Amber is reserved for one meaning: this needs you. Structure is drawn with 1px hairlines and rounded corners, never with weight. Density is compact: small controls (34px on a pointer, 40px under a thumb), tight padding, a 15px interface size and a 16px reading size for Claude's replies, all of it scaled by a per-device text size.
+
+This system replaced a dense, ruled, black-white-red direction that the owner rejected for its layout and its harsh look. None of that comes back: no ruled modules, no heavy lines, no red as an attention colour.
+
+**Key Characteristics:**
+- Sidebar plus one centred column of 46.25rem (740px); one layout breakpoint at 760px.
+- One blue, one amber, one red, each with a fixed meaning; everything else is zinc grey.
+- Pills for controls, soft rectangles for rows and cards, a 20px composer.
+- Hairlines only; two soft shadows, both under layers that float.
+- System fonts, sentence case, hierarchy by weight in a 12px to 18px range.
+- Light and dark follow the system setting; the same tokens carry both.
+- Touch is detected by pointer type, not width: 40px targets and text fields never under 16px.
+- Text size is a per-device choice from 13px to 18px at the root; every type size is in rem and follows it.
+
+## Colors
+
+A neutral zinc scale with three signal hues, each tied to one meaning. Every colour is a custom property on `:root`; the `-dark` entries in the frontmatter are the values the same property takes under `prefers-color-scheme: dark`. `accent` and `on-accent` do not change between modes.
+
+### Primary
+- **Action Blue** (`accent`, #2563eb): the fill of the primary button, the text selection, the focus ring, the border of a chosen option, the native accent of radios and checkboxes, and the dot of a running session. White (`on-accent`) is the only text that sits on it.
+- **Link Blue** (`accent-text`, #1d4ed8; dark #93c5fd): blue as text on a neutral ground: links in replies, text buttons, the word "working" in a session header and "running" on a tool row.
+
+### Secondary
+- **Needs-You Amber** (`amber`, #d97706; dark #f59e0b): the dot of a session that is waiting for the owner or is open in more than one place. Used for nothing else.
+- **Amber Ink** (`amber-text`, #a14a00; dark #fbbf24): the words that go with that dot, "needs you" and "open in more than one place", at weight 600, in the list and in the session header.
+
+### Tertiary
+- **Failure Red** (`red-text`, #b91c1c; dark #fca5a5): the text of an error notice, a failed tool row, a failed notification opt-in.
+- **Failure Hairline** (`red-line`, #fca5a5; dark #7f1d1d): the 1px border of an error notice. Errors have no fill.
+
+### Neutral
+- **Paper** (`bg`, #ffffff; dark #18181b): the ground of the session, of cards, fields, buttons and the slash menu.
+- **Sidebar Zinc** (`side`, #f4f4f5; dark #111113): the sidebar, the owner's message bubble, notices, code blocks and inline code, attachment chips, table headers, and the fill of every disabled control. In dark mode it is darker than the ground, not lighter.
+- **Hover Zinc** (`hover`, #ececef; dark #232327): pointer hover on rows, default buttons, pickers, options, tool rows.
+- **Selected Zinc** (`active`, #e4e4e7; dark #2e2e33): the current session row, the pressed folder, the highlighted slash command, skeleton bars, the scrollbar thumb.
+- **Hairline** (`line`, #e4e4e7; dark #2e2e33): every border and divider. Same value as `active` in both modes.
+- **Ink** (`ink`, #18181b; dark #f4f4f5): all primary text, and the fill of the one dark button.
+- **Soft Ink** (`soft`, #63636b; dark #a1a1aa): secondary text, placeholders, group labels, the idle dot, chevrons, and the text of disabled controls. It holds at least 4.5:1 on every neutral fill it lands on.
+
+### Named Rules
+**The Amber Means You Rule.** Amber appears only where the owner has to act, and always as a dot together with words. The dot alone never carries the state.
+
+**The Fill And Ink Rule.** A hue used as a fill and the same hue used as text are two tokens. Coloured text takes `accent-text`, `amber-text` or `red-text`; `accent` and `amber` are for fills, dots, rings and borders.
+
+**The Grey Disabled Rule.** A disabled control is a `side` fill, a `line` border and `soft` text. It is never a faded version of its colour and never uses opacity.
+
+## Typography
+
+**Display Font:** none. The largest text in the app is the 18px brand word.
+**Body Font:** the system sans (`system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`)
+**Label/Mono Font:** the system mono (`ui-monospace, 'SF Mono', Menlo, Consolas, monospace`)
+
+**Character:** Whatever the device already uses, at ordinary sizes. Nothing is loaded. The ramp is narrow on purpose (12px to 18px), so hierarchy comes from weight and from soft ink, not from size.
+
+### Hierarchy
+- **Headline** (650, 1.125rem / 18px, 1.5): the word "Claudio" in the sidebar, on the pairing screen and on the crash screen. One per screen.
+- **Title** (600, 1rem / 16px, 1.5): the session title in the header and the question on a request card.
+- **Body, reading** (400, 1rem / 16px, 1.6): Claude's replies and the composer's text. Replies are capped by the 46.25rem column. Headings inside a reply are 650 at 1.3em, 1.15em and 1em.
+- **Body** (400, 0.9375rem / 15px, 1.5): the interface default: the owner's messages, field text, empty states. Row titles are this size at 500; option labels and panel titles at 600; folder names at 550.
+- **Label** (550, 0.8125rem / 13px): button text.
+- **Small** (400, 0.8125rem / 13px): the meta line under a session title, tool rows, notices, picker values, option descriptions, hints. A state word or a tool name inside it is 600.
+- **Caption** (400, 0.75rem / 12px): the second line of a session row and folder paths. The group labels "Today", "This week", "Earlier" and the "Result" label on an opened tool row are this size at 600 in soft ink.
+- **Mono** (400, 0.8125rem / 13px, 1.5): code blocks, slash command names (600) and the typed folder path. Tool arguments, tool output and the crash stack are mono at 12px; inline code is 0.9em of its surroundings.
+
+### Named Rules
+**The Sentence Case Rule.** No uppercase, no letter-spacing, anywhere. A label is quieter because it is smaller and soft, not because it is tracked out.
+
+**The Machine Text Rule.** Mono is for text a machine reads or wrote: code, command names, tool arguments and output, the path being typed, a stack trace. Paths that are only displayed (session header, list rows, folder lists, tool previews) stay in the sans.
+
+## Layout
+
+A full-height grid (`100dvh`): a 300px sidebar and one session beside it. The sidebar holds the brand and New session, the search field, the sessions grouped by recency, and the notifications state at its foot. The session is three rows: a slim header (10px 20px padding, a hairline under it), a scrolling conversation, and the composer. The conversation and the composer share one centred column of `--column` (46.25rem, 740px) with a 20px gutter. Standalone screens (pairing, loading, crash) centre one 26rem panel in the viewport.
+
+Spacing is written as literal pixel values, not custom properties, and the same few recur: 4px between tool rows, 6px between controls in a cluster, 8px inside small groups, 10px as the inset of rows, 12px between the parts of a card, 14px between turns of the conversation, 16px as card padding, 20px as the page gutter.
+
+There is one layout breakpoint, and the stylesheet is written phone first: the base rules are the phone, and `width >= 760px` adds the sidebar grid. On a phone the sidebar is the home screen and a session is its own screen with a round back control. The gutter is 10px, the session's handoff actions move into a sheet behind a round "more" control, the composer's three pickers become one settings chip that opens them in a sheet, the Commands button is dropped (typing `/` opens the same menu), and the Start button on the new-session screen takes the full width.
+
+Spacing is tight on purpose: 10px between turns, 5px 8px inside a session row, 4px 10px inside a tool row, 6px 13px inside the owner's bubble, a 6px 8px composer.
+
+The home screen is ordered by what needs the owner: needs-you cards first (oldest waiting first), then Working, then Favorites, then every other session under its folder in a collapsible group. A row of filter chips (All, Favorites, Needs you, Working, the six most recent folders) scrolls sideways above them. Each session shows once, in the first group it belongs to.
+
+Touch is a separate axis, keyed to `pointer: coarse` and not to width. On a touch screen buttons, fields, pickers, folder rows, tool rows, options and slash commands are at least 40px tall, filter chips 34px and text buttons 32px, round icon controls are 40px squares, and every text field, picker and the composer is `max(16px, 1rem)` so iOS does not zoom into it at any text size. The composer pads its bottom by `env(safe-area-inset-bottom)`.
+
+Long values give way in a set order instead of wrapping: titles end in an ellipsis; a path is cut at its head, one whole folder at a time, so the last folder or file name survives; in the session header the parent folders give way first, then the branch, and the state and the folder's own name always show.
+
+### Named Rules
+**The One Column Rule.** Whatever is said, asked or typed in a session sits in the same 46.25rem column: messages, tool rows, request cards, notices and the composer share its edges.
+
+## Elevation & Depth
+
+Flat. Depth is one tonal step (the sidebar against the ground) and hairlines. Cards, rows, the composer and panels have a 1px border and no shadow. Two things float over content and are the only things with a shadow; both also keep their hairline, which is what separates them in dark mode, where a black shadow barely shows.
+
+### Shadow Vocabulary
+- **Floating control** (`box-shadow: 0 4px 14px rgb(0 0 0 / 0.16)`): the pill that hovers over the bottom of the conversation, "Jump to latest" or "Claude is waiting for you. Show the request".
+- **Floating menu** (`box-shadow: 0 8px 28px rgb(0 0 0 / 0.14)`): the slash-command menu that opens above the composer, and the sheets.
+- **Scrim** (`rgb(0 0 0 / 0.36)`): the backdrop behind a sheet or the image viewer.
+
+### Named Rules
+**The Floating Only Rule.** A shadow means the layer is over other content and will go away. Nothing that is part of the page has one.
+
+## Shapes
+
+Soft, with the radius growing with the size of the thing. Controls are pills (999px): buttons, pickers, attachment chips. Rows are 10px: session rows, tool rows, fields, folder rows, slash commands. Blocks inside a card or the column are 12px: options, notices, code blocks, the argument table of a permission request. Cards are 16px: request cards, panels, the slash menu. The owner's message is a 20px bubble and the composer is 20px. Dots, the back control and the attachment remove control are circles.
+
+Borders are 1px in `line`. The two places a line is heavier both mean "this one" in blue: the chosen option (its border turns blue and gains a 1px inset ring, 2px in effect) and the focus ring (2px, offset 2px). Icons are three inline SVG strokes at 1.5px in the current text colour: a chevron on tool rows, a back chevron, a cross to remove an attachment.
+
+## Components
+
+### Buttons
+Small, quiet pills; one of them per group is blue.
+- **Shape:** pill (999px), at least 34px tall (40px on touch), 5px 14px padding, 13px text at weight 550, never wrapping.
+- **Default:** paper fill, hairline border, ink text. Used for everything that is not the primary action: Attach, Commands, Stop, Release to terminal, Deny, Dismiss.
+- **Primary:** Action Blue fill and border, white text. One per group: Send, Send answer, Allow once, Take over, Start session, Pair this device.
+- **Dark:** ink fill with paper text. Used once, for New session in the sidebar.
+- **Hover:** default goes to Hover Zinc; primary darkens (12% black mixed in); dark lightens (15% ground mixed in). There is no transition; the change is immediate.
+- **Focus:** the global ring, 2px Action Blue at 2px offset.
+- **Disabled:** Sidebar Zinc fill, hairline border, soft text, `not-allowed` cursor.
+- **Text button:** an underlined Link Blue phrase inside a sentence ("Clear the search"), with no fill or border.
+
+### Pickers
+- **Style:** a native `select` shaped as a pill: paper fill, hairline border, 13px text, 5px 10px padding, 34px tall. It is as wide as its chosen value (`field-sizing: content`), capped at 11rem with an ellipsis.
+- **State:** Hover Zinc on hover. Three sit in the composer (model, effort, permissions); a value not yet reported reads as "Model: default".
+
+### Chips
+- **Style:** an attachment is a Sidebar Zinc pill with 13px text, the name cut at 16rem, and a round remove control (32px by 30px, 40px on touch) that turns Selected Zinc on hover.
+
+### Cards / Containers
+- **Request card:** a question or a permission request at the end of the conversation. Paper ground, hairline border, 16px radius, 16px padding, 12px between parts, no shadow and no colour. The question is a Title; a second question is separated by a hairline and 14px. Actions sit in a row at the bottom, primary first, with a soft hint beside a disabled primary saying what is missing.
+- **Option:** a full-width label wrapping a native radio or checkbox: hairline border, 12px radius, 9px 12px padding, a 600 label over a soft 13px description. Hover Zinc on hover; chosen, the border turns Action Blue with a 1px inset ring.
+- **Panel:** the grouping on the new-session and standalone screens: hairline border, 16px radius, 8px padding, a 600 title, rows inside.
+- **Notice:** a line of state at the top of the column: Sidebar Zinc fill, 12px radius, 10px 14px padding, soft 13px text, an optional default button at its right. As an error it has no fill, a Failure Hairline border and Failure Red text, and it shows the reason as given.
+
+### Inputs / Fields
+- **Style:** paper fill, hairline border, 10px radius, 6px 12px padding, 36px tall (40px and at least 16px text on touch), soft placeholder.
+- **Focus:** the border turns Action Blue and the 2px ring sits on it (offset -1px).
+- **Composer:** the message field has no border of its own; it sits inside a 20px-radius hairline container with 6px 8px padding, above one row of controls (Attach, Commands, the pickers, a spacer, Stop, Send or Queue while a turn runs). It grows with its content up to 40dvh. When the field has focus the container's border darkens to Soft Ink; this is the one focus state that does not use the blue ring.
+- **Slash menu:** opens above the composer at its full width: paper, hairline, 16px radius, 6px padding, the floating-menu shadow. Each command is a 10px-radius row with a mono name over a soft description clamped to two lines; the highlighted one is Selected Zinc.
+
+### Sheets
+- **Sheet:** a native modal `dialog`. On a phone it rises from the bottom edge (240ms, exponential ease-out, none under reduced motion) with a 16px top radius; on a wide screen it is a centred 26rem panel. A title and a round close control head it; a tap on the scrim, Escape or the close control dismiss it. Used for the session's handoff actions and its settings.
+- **Image viewer:** a full-screen dialog on a fixed black ground with white controls in either theme, the image contained in the screen, browser pinch zoom, and one Save button.
+
+### Home screen
+- **Needs-you card:** a 16px card per waiting session: the dot, title and meta line at its head, then the request. A permission shows the tool, its first argument in a 3-line mono block, and Allow once, Always allow and (pushed to the far end) Deny. A single question with one answer shows its options as full-width option buttons. Anything longer, and a request in a terminal, links into the session.
+- **Filter chip:** a 28px pill (34px on touch); the chosen one is Selected Zinc at weight 600.
+- **Folder group:** a `details` with the folder name, its count and a chevron; closed groups are remembered per device. Rows inside it do not repeat the folder.
+- **Row meta:** one line that gives way in order: the folder first, then the activity; the state and the time always show. Times are "just now", "3 min ago", "2 h ago", "yesterday", then a date; a running turn shows a ticking clock in tabular figures, a waiting one "waiting 6 min". The current activity ("Editing bridge.py") is Link Blue.
+- **Favorite:** a star toggle in the session header; a starred row carries a small filled star before its title.
+
+### Navigation
+- **Session row:** a 10px-radius link with 7px 10px padding: an 8px dot column, a 500 title on one line, and a 12px soft line with the folder name and the state in words. Hover Zinc on hover, Selected Zinc when current. The focus ring is inset (offset -2px) so it is not clipped by the list.
+- **State dot:** soft for idle, Action Blue for running, Needs-You Amber for waiting and for a conflict. A stored session has no dot: nothing is running it.
+- **Groups:** "Today", "This week", "Earlier" as 12px 600 soft labels with 12px above.
+- **Session header:** the title, then one 13px line that leads with the state (amber or blue at 600 when it is waiting or running, soft otherwise), then the path and branch separated by a middle dot, and one handoff action at the right.
+- **Phone:** the list is the home screen; a session shows a 34px (40px on touch) round back control at the left of its header.
+
+### Conversation
+- **Owner's message:** a Sidebar Zinc bubble, right-aligned, 20px radius, 9px 16px padding, at most 34rem or 88% of the column.
+- **Claude's reply:** plain text on the ground at the reading size, no bubble and no avatar. Code blocks are Sidebar Zinc with a 12px radius; inline code is a Sidebar Zinc chip; tables are hairline-ruled and scroll sideways; a blockquote is soft text behind a 1px soft line.
+- **Tool row:** one hairline-bordered 10px-radius row per tool call, 4px apart: the tool name at 600, a soft one-line preview, a status only when it is not a plain success ("running" in Link Blue, "failed" in Failure Red, "no result" in soft), and a chevron that turns 90 degrees in 150ms when the row is opened. Opened, it shows its arguments as a key and value list and its result in 12px mono, each scrolling inside a fixed height.
+- **Turn summary:** after each finished turn, one soft 13px line ("2 files changed · 3 commands", failures in Failure Red) that opens to the files and the commands.
+- **Images:** images a tool returned show as 72px thumbnails under its row; an image Claude shows with its show-image tool sits in the column at its own size (up to 60% of the screen height) with a soft caption; images the owner sent sit on the right. Any of them opens the viewer.
+- **Copy:** a pill in the top corner of each code block, and a soft Copy text button under the last reply of each turn.
+- **Queued message:** the owner's bubble with no fill and a dashed Soft Ink outline, under it "Sends when this turn ends" (or "Held because the turn was stopped") and Send now, Edit, Cancel.
+- **Working line:** "Claude is working", then the current activity in Link Blue and the turn's clock, in soft 13px text with a slow opacity pulse (1.4s, down to 0.7). The loading skeleton and a running tool status use the same pulse. All three stop under `prefers-reduced-motion`, and the chevron turns instantly.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** keep every colour on its meaning: Action Blue for the primary action, selection, focus, links and running work; amber for "needs you"; red for a failure and its reason.
+- **Do** pair the amber dot with the words "needs you" (or "open in more than one place") at weight 600 in Amber Ink, in the list and in the session header.
+- **Do** give each group of actions exactly one blue button and make the rest default pills.
+- **Do** draw structure with 1px `line` borders and the radius that matches the size: 999px controls, 10px rows, 12px blocks, 16px cards, 20px bubble, 20px composer.
+- **Do** disable with a `side` fill, a `line` border and `soft` text, and say beside the control what is missing.
+- **Do** key touch sizes to `pointer: coarse`: 40px targets, never under 16px text in a field or picker.
+- **Do** size type in rem, so the per-device text size reaches it.
+- **Do** put anything new in a session inside the 46.25rem column, and let long titles and paths shorten with an ellipsis instead of wrapping.
+- **Do** show an error as a red-bordered notice carrying the reason as it was given.
+- **Do** define a dark value for any new colour token; dark mode follows the system and has no switch.
+
+### Don't:
+- **Don't** bring back the rejected direction: dense ruled modules, heavy rules, high contrast, black-white-red.
+- **Don't** use red, or any fill colour, to call attention to a question or a permission request; a request card is a plain bordered card and amber in the list is what points to it.
+- **Don't** use amber for decoration, warnings or anything other than a session that needs the owner.
+- **Don't** draw a line heavier than 1px, except the 2px blue of a focus ring or a chosen option.
+- **Don't** add a shadow to anything that is part of the page; only layers that float over content have one.
+- **Don't** fade a control with opacity to disable it.
+- **Don't** set text in uppercase or add letter-spacing.
+- **Don't** load a webfont or set anything larger than the 18px brand word.
+- **Don't** add a second layout breakpoint; the layout changes once, at 760px, written phone first.
+- **Don't** add padding back for comfort; density is a choice the owner made.
+- **Don't** let the dot be the only sign of a state.
