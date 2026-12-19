@@ -9,17 +9,16 @@ Design: `docs/superpowers/specs/2026-12-18-claudio-design.md`.
 ```sh
 pnpm install
 pnpm build
-node packages/daemon/dist/cli.js init     # config, pairing token, push keys, TLS certificates
-node packages/daemon/dist/cli.js daemon   # run the server
+node packages/daemon/dist/cli.js init https://claudio.example.com   # config, pairing token, push keys
+node packages/daemon/dist/cli.js daemon                             # run the server
 ```
 
-`init` writes `~/.config/claudio/config.json` and binds to the first LAN IPv4 address it finds. The certificate it creates covers that address and the hostname, so binding to another address needs a new certificate. Running `init` again replaces the pairing token, and every device has to pair again.
+The daemon speaks plain HTTP and expects a reverse proxy in front of it that terminates TLS. `init` takes the URL the proxy serves, writes `~/.config/claudio/config.json`, binds to the first LAN IPv4 address it finds on port 8787, and prints the upstream address for the proxy. The proxy has to pass WebSocket upgrades on `/ws`. Running `init` again replaces the pairing token, and every device has to pair again.
 
 On each device, once:
 
-1. Open `https://<lan-address>:8443/ca.pem` and install it as a trusted CA. The browser warns on this first visit because it does not trust the CA yet. Notifications need a trusted certificate.
-2. Run `node packages/daemon/dist/cli.js pair` on the computer and open the link or scan the QR code.
-3. On a phone, install the page to the home screen and tap "Enable notifications".
+1. Run `node packages/daemon/dist/cli.js pair` on the computer and open the link or scan the QR code.
+2. On a phone, install the page to the home screen and tap "Enable notifications".
 
 ## Notifications from terminal sessions
 
@@ -45,7 +44,7 @@ The unit starts the daemon through the login shell so `PATH` and exported variab
 
 ## Security
 
-The daemon runs Claude Code with the user's permissions, so whoever holds the pairing token has a shell as that user. It binds to one LAN address only and refuses `0.0.0.0`. Do not forward its port.
+The daemon runs Claude Code with the user's permissions, so whoever holds the pairing token has a shell as that user. It binds to one LAN address only and refuses `0.0.0.0`. Keep the proxy's hostname reachable from the LAN only.
 
 ## Development
 

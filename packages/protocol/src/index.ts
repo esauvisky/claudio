@@ -2,6 +2,11 @@ export type SessionState = 'stored' | 'running' | 'waiting' | 'idle' | 'conflict
 
 export type SessionOwner = 'none' | 'daemon' | 'terminal';
 
+// The tool call a running session made last in its current turn, and its first string argument.
+export type SessionActivity = { tool: string; target: string };
+
+export type PendingRequest = Extract<DaemonMessage, { type: 'request' }>;
+
 export type SessionSummary = {
   sessionId: string;
   title: string;
@@ -11,7 +16,31 @@ export type SessionSummary = {
   owner: SessionOwner;
   name?: string;
   gitBranch?: string;
+  // What a session the daemon holds is waiting on the user for: the question's text or the tool that needs permission.
+  waitingFor?: string;
+  // The oldest request a session the daemon holds is waiting on, so it can be answered from the list.
+  request?: PendingRequest;
+  // Set while a session is running or waiting, read from the end of its transcript. Absent when the turn
+  // started further back than the part of the transcript that is read, or has made no tool call yet.
+  activity?: SessionActivity;
+  turnStartedAt?: number;
+  // A name the naming model gave the session; absent until it has been named.
+  autoTitle?: string;
 };
+
+export type NamingModel = 'off' | 'haiku' | 'sonnet' | 'opus';
+
+// Settings kept by the daemon, so they apply on every paired device. GET and POST /api/settings.
+export type DaemonSettings = {
+  namingModel: NamingModel;
+  // When naming was last switched on: only sessions with a prompt after this are named.
+  namingSince: number | null;
+  lastNamingRun: number | null;
+  // The reason the last naming call failed, until a later call succeeds.
+  lastNamingError: string | null;
+};
+
+export type QueuedPrompt ={ id: string; text: string; attachments: Attachment[] };
 
 export type Attachment =
   | { kind: 'image'; path: string; mediaType: string }
@@ -31,6 +60,8 @@ export type SlashCommand = {
 export type ModelInfo = {
   value: string;
   displayName: string;
+  // The model id an alias such as "opus" stands for, when Claude Code reports it.
+  resolvedModel?: string;
 };
 
 export type ClientMessage =
@@ -38,6 +69,10 @@ export type ClientMessage =
   | { type: 'open'; sessionId: string }
   | { type: 'create'; cwd: string }
   | { type: 'prompt'; sessionId: string; text: string; attachments: Attachment[] }
+  // Sent when the running turn ends, unless that turn was interrupted.
+  | { type: 'enqueue'; sessionId: string; text: string; attachments: Attachment[] }
+  | { type: 'dequeue'; sessionId: string; queueId: string }
+  | { type: 'openInTerminal'; sessionId: string }
   | { type: 'answer'; sessionId: string; requestId: string; result: AnswerPayload }
   | { type: 'interrupt'; sessionId: string }
   | { type: 'setModel'; sessionId: string; model: string }
@@ -55,6 +90,10 @@ export type DaemonMessage =
   | { type: 'requestResolved'; sessionId: string; requestId: string; status: string }
   | { type: 'sessionState'; sessionId: string; state: SessionState; owner: SessionOwner }
   | { type: 'commands'; sessionId: string; commands: SlashCommand[]; models: ModelInfo[] }
+  // null means Claude Code has not reported the value yet: model and permission mode arrive when the first
+  // turn starts, and effort is only known once it was set from the web.
+  | { type: 'settings'; sessionId: string; model: string | null; effort: string | null; permissionMode: string | null }
+  | { type: 'queued'; sessionId: string; prompts: QueuedPrompt[] }
   | { type: 'takeOverPending'; sessionId: string }
   | { type: 'takeOverCancelled'; sessionId: string }
   | { type: 'error'; message: string };

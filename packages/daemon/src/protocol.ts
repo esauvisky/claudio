@@ -1,11 +1,17 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { getSessionInfo } from '@anthropic-ai/claude-agent-sdk';
 import type { WebSocket } from 'ws';
 import type { ClientMessage, DaemonMessage } from '@claudio/protocol';
 import type { Catalog } from './catalog.js';
 import type { Push } from './push.js';
 import type { Sessions } from './sessions.js';
 import type { Takeover } from './takeover.js';
-import type { TerminalMonitor } from './terminal.js';
+import { openTerminalWindow, type TerminalMonitor } from './terminal.js';
+
+const KEEP_ALIVE_MS = 30_000;
+const TERMINAL_POLL_MS = 250;
+const TERMINAL_REGISTER_MS = 20_000;
 
 type Client = {
   id: string;
@@ -35,7 +41,12 @@ export class ProtocolServer {
         this.send(client, { type: 'error', message: error instanceof Error ? error.message : String(error) });
       });
     });
-    socket.on('close', () => this.disconnect(client));
+    // The reverse proxy drops a socket that stays silent for 90 seconds, and a session can be quiet for longer.
+    const keepAlive = setInterval(() => socket.ping(), KEEP_ALIVE_MS);
+    socket.on('close', () => {
+      clearInterval(keepAlive);
+      this.disconnect(client);
+    });
   }
 
   private async handle(client: Client, message: ClientMessage): Promise<void> {
@@ -55,6 +66,15 @@ export class ProtocolServer {
       case 'prompt':
         if (!this.sessions.has(message.sessionId)) await this.open(message.sessionId);
         this.sessions.send(message.sessionId, message.text, message.attachments);
+        return;
+      case 'enqueue':
+        this.sessions.enqueue(message.sessionId, message.text, message.attachments);
+        return;
+      case 'dequeue':
+        this.sessions.dequeue(message.sessionId, message.queueId);
+        return;
+      case 'openInTerminal':
+        await this.openInTerminal(message.sessionId);
         return;
       case 'answer':
         this.sessions.answer(message.sessionId, message.requestId, message.result);
@@ -107,6 +127,25 @@ export class ProtocolServer {
     }
     await this.sessions.open(sessionId);
     this.monitor.stop(sessionId);
+    this.attachWatchers(sessionId);
+  }
+
+  private async openInTerminal(sessionId: string): Promise<void> {
+    const holder = this.catalog.holder(sessionId, this.sessions.state(sessionId));
+    if (holder.owner === 'daemon') throw new Error('The web holds this session. Release it first.');
+    if (holder.owner === 'terminal') throw new Error('A terminal already holds this session.');
+    const info = await getSessionInfo(sessionId);
+    if (info === undefined) throw new Error(`session not found: ${sessionId}`);
+    if (info.cwd === undefined) throw new Error(`session ${sessionId} has no recorded folder`);
+    await openTerminalWindow(info.cwd, sessionId);
+    // The window is open once gnome-terminal exits, but Claude registers the session only after it started.
+    const deadline = Date.now() + TERMINAL_REGISTER_MS;
+    while (this.catalog.holder(sessionId, this.sessions.state(sessionId)).owner !== 'terminal') {
+      if (Date.now() > deadline) {
+        throw new Error('claude --resume did not register within 20 seconds in the new terminal window');
+      }
+      await delay(TERMINAL_POLL_MS);
+    }
     this.attachWatchers(sessionId);
   }
 

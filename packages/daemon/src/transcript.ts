@@ -1,7 +1,10 @@
 import { closeSync, openSync, readSync, statSync } from 'node:fs';
+import type { SessionActivity } from '@claudio/protocol';
 import type { SessionChannel } from './channel.js';
 
 const POLL_MS = 500;
+// The session list reads this much of every running transcript on each load; a long session's file is far bigger.
+const ACTIVITY_WINDOW_BYTES = 512 * 1024;
 // The rest of a transcript is bookkeeping, including rows that repeat the whole API request on every call.
 const MESSAGE_TYPES = ['user', 'assistant'];
 
@@ -39,4 +42,58 @@ export class TranscriptTail {
       if (MESSAGE_TYPES.includes(row.type)) this.channel.emit('terminal', row);
     }
   }
+}
+
+export type ContentBlock = { type: string; text: string; name: string; input: Record<string, unknown> };
+
+export type TranscriptRow = {
+  type: string;
+  timestamp: string;
+  isSidechain?: boolean;
+  isMeta?: boolean;
+  message: { content: string | ContentBlock[] };
+};
+
+// A message of the main conversation, not of a subagent and not context Claude Code injected.
+export function isMainMessage(row: TranscriptRow): boolean {
+  return MESSAGE_TYPES.includes(row.type) && row.isSidechain !== true && row.isMeta !== true;
+}
+
+// Tool results come back as user rows too; only a row with text in it is a prompt.
+export function isPrompt(row: TranscriptRow): boolean {
+  return (
+    row.type === 'user' &&
+    (typeof row.message.content === 'string' || row.message.content.some((block) => block.type === 'text'))
+  );
+}
+
+// When the current turn started, and the tool call it made last, read from the end of the transcript.
+export function turnActivity(path: string): { activity?: SessionActivity; turnStartedAt?: number } {
+  const size = statSync(path).size;
+  const start = Math.max(0, size - ACTIVITY_WINDOW_BYTES);
+  const buffer = Buffer.alloc(size - start);
+  const fd = openSync(path, 'r');
+  readSync(fd, buffer, 0, buffer.length, start);
+  closeSync(fd);
+  const lines = buffer.toString('utf8').split('\n');
+  // After the last newline comes nothing, or a row Claude is still writing.
+  lines.pop();
+  // A window that starts inside the file starts inside a row.
+  if (start > 0) lines.shift();
+  const rows = lines
+    .filter((line) => line.length > 0)
+    .map((line) => JSON.parse(line) as TranscriptRow)
+    .filter(isMainMessage);
+  const promptIndex = rows.findLastIndex(isPrompt);
+  if (promptIndex === -1) return {};
+  const turnStartedAt = Date.parse(rows[promptIndex]!.timestamp);
+  const toolUse = rows
+    .slice(promptIndex + 1)
+    .filter((row) => row.type === 'assistant')
+    .flatMap((row) => row.message.content as ContentBlock[])
+    .findLast((block) => block.type === 'tool_use');
+  if (toolUse === undefined) return { turnStartedAt };
+  // Some tools take no string argument, such as TodoWrite with its list.
+  const target = Object.values(toolUse.input).find((value): value is string => typeof value === 'string') ?? '';
+  return { turnStartedAt, activity: { tool: toolUse.name, target } };
 }

@@ -1,10 +1,12 @@
 import { execSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, extname, resolve } from 'node:path';
 import {
+  createSdkMcpServer,
   getSessionInfo,
   query,
+  tool,
   type CanUseTool,
   type EffortLevel,
   type Options,
@@ -16,13 +18,15 @@ import {
   type SDKUserMessage,
   type SlashCommand as SdkSlashCommand,
 } from '@anthropic-ai/claude-agent-sdk';
-import type { AnswerPayload, Attachment, DaemonMessage, SessionState, SlashCommand } from '@claudio/protocol';
+import type { AnswerPayload, Attachment, DaemonMessage, QueuedPrompt, SessionState, SlashCommand } from '@claudio/protocol';
+import { z } from 'zod';
 import { SessionChannel } from './channel.js';
 import type { Config } from './config.js';
 import type { Push } from './push.js';
 
 type PendingRequest = {
   message: DaemonMessage & { type: 'request' };
+  summary: string;
   input: Record<string, unknown>;
   suggestions: PermissionUpdate[];
   resolve: (result: PermissionResult) => void;
@@ -37,9 +41,21 @@ type LiveSession = {
   state: SessionState;
   pending: Map<string, PendingRequest>;
   commands: (DaemonMessage & { type: 'commands' }) | null;
+  settings: DaemonMessage & { type: 'settings' };
   idleTimer: NodeJS.Timeout | null;
   released: boolean;
   lastReply: string;
+  queue: QueuedPrompt[];
+  // An interrupted turn leaves the queue alone: the user stopped Claude, so the next prompt is theirs to send.
+  interrupted: boolean;
+};
+
+const SHOW_IMAGE_TYPES: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
 };
 
 export class InputQueue implements AsyncIterableIterator<SDKUserMessage> {
@@ -123,6 +139,16 @@ export class Sessions {
     return this.live.get(sessionId)?.state;
   }
 
+  waitingFor(sessionId: string): string | undefined {
+    // absent for a session the daemon does not hold, and for one that has nothing pending
+    return this.live.get(sessionId)?.pending.values().next().value?.summary;
+  }
+
+  request(sessionId: string): PendingRequest['message'] | undefined {
+    // absent for a session the daemon does not hold, and for one that has nothing pending
+    return this.live.get(sessionId)?.pending.values().next().value?.message;
+  }
+
   states(): Map<string, SessionState> {
     return new Map([...this.live].map(([sessionId, session]) => [sessionId, session.state]));
   }
@@ -142,6 +168,7 @@ export class Sessions {
 
   send(sessionId: string, text: string, attachments: Attachment[]): void {
     const session = this.get(sessionId);
+    session.interrupted = false;
     const prompt = promptText(text, attachments);
     const images = imageBlocks(attachments);
     // The API rejects an empty text block, so a prompt that is only images carries none.
@@ -158,6 +185,24 @@ export class Sessions {
     // The echo names the images instead of carrying their bytes to every client.
     const imageNotes = images.map((_image, index) => ({ type: 'text', text: `[image ${index + 1}]` }));
     session.channel.emit('sdk', { ...message, message: { role: 'user', content: [...textBlocks, ...imageNotes] } });
+  }
+
+  enqueue(sessionId: string, text: string, attachments: Attachment[]): void {
+    const session = this.get(sessionId);
+    if (session.state === 'idle') {
+      this.send(sessionId, text, attachments);
+      return;
+    }
+    session.queue.push({ id: randomUUID(), text, attachments });
+    this.notifyQueue(session);
+  }
+
+  dequeue(sessionId: string, queueId: string): void {
+    const session = this.get(sessionId);
+    const index = session.queue.findIndex((prompt) => prompt.id === queueId);
+    if (index === -1) throw new Error(`no queued prompt ${queueId}`);
+    session.queue.splice(index, 1);
+    this.notifyQueue(session);
   }
 
   answer(sessionId: string, requestId: string, result: AnswerPayload): void {
@@ -185,19 +230,27 @@ export class Sessions {
   }
 
   async interrupt(sessionId: string): Promise<void> {
-    await this.get(sessionId).query.interrupt();
+    const session = this.get(sessionId);
+    session.interrupted = true;
+    await session.query.interrupt();
   }
 
   async setModel(sessionId: string, model: string): Promise<void> {
-    await this.get(sessionId).query.setModel(model);
+    const session = this.get(sessionId);
+    await session.query.setModel(model);
+    this.setSettings(session, { model });
   }
 
   async setEffort(sessionId: string, effort: string): Promise<void> {
-    await this.get(sessionId).query.applyFlagSettings({ effortLevel: effort as EffortLevel });
+    const session = this.get(sessionId);
+    await session.query.applyFlagSettings({ effortLevel: effort as EffortLevel });
+    this.setSettings(session, { effort });
   }
 
   async setPermissionMode(sessionId: string, mode: string): Promise<void> {
-    await this.get(sessionId).query.setPermissionMode(mode as PermissionMode);
+    const session = this.get(sessionId);
+    await session.query.setPermissionMode(mode as PermissionMode);
+    this.setSettings(session, { permissionMode: mode });
   }
 
   release(sessionId: string): void {
@@ -213,6 +266,8 @@ export class Sessions {
     if (!session.channel.subscribe(clientId, send)) return;
     send({ type: 'sessionState', sessionId, state: session.state, owner: 'daemon' });
     if (session.commands !== null) send(session.commands);
+    send(session.settings);
+    send({ type: 'queued', sessionId, prompts: session.queue });
     for (const pending of session.pending.values()) send(pending.message);
   }
 
@@ -230,6 +285,34 @@ export class Sessions {
   private start(sessionId: string, cwd: string, identity: Pick<Options, 'resume' | 'sessionId'>): void {
     if (this.live.has(sessionId)) throw new Error(`session is already owned by the daemon: ${sessionId}`);
     const input = new InputQueue();
+    const imageServer = createSdkMcpServer({
+      name: 'claudio',
+      version: '1.0.0',
+      tools: [
+        tool(
+          'show_image',
+          'Shows an image file (png, jpg, gif or webp) to the user inline in the claudio web and phone app: screenshots, ' +
+            'charts, generated images. Use it whenever the user should see an image rather than read a description of it.',
+          {
+            path: z.string().describe('Path of the image file, absolute or relative to the session folder'),
+            caption: z.string().optional().describe('Short caption shown under the image'),
+          },
+          async ({ path }) => {
+            const extension = extname(path).slice(1).toLowerCase();
+            const mimeType = SHOW_IMAGE_TYPES[extension];
+            if (mimeType === undefined) throw new Error(`not a png, jpg, gif or webp image: ${path}`);
+            const data = readFileSync(resolve(cwd, path)).toString('base64');
+            return {
+              content: [
+                { type: 'image', data, mimeType },
+                { type: 'text', text: `Shown to the user: ${path}` },
+              ],
+            };
+          },
+          { alwaysLoad: true },
+        ),
+      ],
+    });
     const session: LiveSession = {
       sessionId,
       cwd,
@@ -238,11 +321,14 @@ export class Sessions {
       state: 'idle',
       pending: new Map(),
       commands: null,
+      settings: { type: 'settings', sessionId, model: null, effort: null, permissionMode: null },
       idleTimer: null,
       released: false,
       lastReply: '',
-      // Settings, permission mode, MCP servers, plugins, agents, hooks and env are left out on purpose:
-      // the CLI then loads them exactly as it does in a terminal.
+      queue: [],
+      interrupted: false,
+      // Settings, permission mode, plugins, agents, hooks and env are left out on purpose: the CLI then loads them
+      // exactly as it does in a terminal. The user's own MCP servers still load; claudio adds one of its own.
       query: query({
         prompt: input,
         options: {
@@ -252,6 +338,7 @@ export class Sessions {
           allowDangerouslySkipPermissions: true,
           includePartialMessages: true,
           canUseTool: this.canUseTool(sessionId),
+          mcpServers: { claudio: imageServer },
           ...identity,
         },
       }),
@@ -263,6 +350,8 @@ export class Sessions {
 
   private canUseTool(sessionId: string): CanUseTool {
     return (toolName, input, options) => {
+      // claudio's own tool only reads a file to show it, so it needs no permission card.
+      if (toolName === 'mcp__claudio__show_image') return Promise.resolve({ behavior: 'allow', updatedInput: input });
       const session = this.get(sessionId);
       const requestId = randomUUID();
       const isQuestion = toolName === 'AskUserQuestion';
@@ -273,17 +362,17 @@ export class Sessions {
         kind: isQuestion ? 'question' : 'permission',
         payload: isQuestion ? input : { toolName, input, canAlwaysAllow: options.suggestions !== undefined },
       };
+      const summary = isQuestion ? (input.questions as Array<{ question: string }>)[0]!.question : `Permission needed: ${toolName}`;
       return new Promise<PermissionResult>((resolve) => {
         // suggestions are absent when Claude Code has no "always allow" rule to offer for this call
-        session.pending.set(requestId, { message, input, suggestions: options.suggestions ?? [], resolve });
+        session.pending.set(requestId, { message, summary, input, suggestions: options.suggestions ?? [], resolve });
         options.signal.addEventListener('abort', () => {
           if (session.pending.has(requestId)) {
             this.resolve(session, requestId, 'interrupted', { behavior: 'deny', message: 'Interrupted.' });
           }
         });
         session.channel.notify(message);
-        const body = isQuestion ? (input.questions as Array<{ question: string }>)[0]!.question : `Permission needed: ${toolName}`;
-        this.push.send(sessionId, `Claude needs you in ${basename(session.cwd)}`, body);
+        this.push.send(sessionId, `Claude needs you in ${basename(session.cwd)}`, summary);
       });
     };
   }
@@ -321,6 +410,15 @@ export class Sessions {
       this.setState(session, message.state === 'requires_action' ? 'waiting' : message.state);
       return;
     }
+    if (message.type === 'system' && message.subtype === 'init') {
+      this.setSettings(session, { model: message.model, permissionMode: message.permissionMode });
+      return;
+    }
+    // A status message names the permission mode only when the mode changed.
+    if (message.type === 'system' && message.subtype === 'status' && message.permissionMode !== undefined) {
+      this.setSettings(session, { permissionMode: message.permissionMode });
+      return;
+    }
     if (message.type === 'system' && message.subtype === 'commands_changed') {
       await this.loadCommands(session);
       return;
@@ -341,9 +439,22 @@ export class Sessions {
     session.channel.notify({ type: 'sessionState', sessionId: session.sessionId, state, owner: 'daemon' });
     if (state === 'idle') this.scheduleIdleRelease(session);
     else this.clearIdleTimer(session);
-    if (finishedTurn) {
-      this.push.send(session.sessionId, `Claude finished in ${basename(session.cwd)}`, session.lastReply.trim().split('\n')[0]!);
-    }
+    if (!finishedTurn) return;
+    this.push.send(session.sessionId, `Claude finished in ${basename(session.cwd)}`, session.lastReply.trim().split('\n')[0]!);
+    if (session.interrupted) return;
+    const next = session.queue.shift();
+    if (next === undefined) return;
+    this.notifyQueue(session);
+    this.send(session.sessionId, next.text, next.attachments);
+  }
+
+  private notifyQueue(session: LiveSession): void {
+    session.channel.notify({ type: 'queued', sessionId: session.sessionId, prompts: session.queue });
+  }
+
+  private setSettings(session: LiveSession, change: Partial<Pick<LiveSession['settings'], 'model' | 'effort' | 'permissionMode'>>): void {
+    session.settings = { ...session.settings, ...change };
+    session.channel.notify(session.settings);
   }
 
   private async loadCommands(session: LiveSession): Promise<void> {
@@ -352,7 +463,7 @@ export class Sessions {
       type: 'commands',
       sessionId: session.sessionId,
       commands: mapCommands(commands),
-      models: models.map((model) => ({ value: model.value, displayName: model.displayName })),
+      models: models.map((model) => ({ value: model.value, displayName: model.displayName, resolvedModel: model.resolvedModel })),
     };
     session.channel.notify(session.commands);
   }

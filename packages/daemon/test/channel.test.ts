@@ -46,6 +46,44 @@ describe('SessionChannel', () => {
     expect(payloads(received)[0]).toBe(100);
   });
 
+  it('replays the reply being written from its first streaming event, however long it is', () => {
+    const channel = new SessionChannel('s');
+    const stream = (type: string) => ({ type: 'stream_event', parent_tool_use_id: null, event: { type } });
+    channel.emit('sdk', { type: 'user' });
+    channel.emit('sdk', stream('message_start'));
+    channel.emit('sdk', stream('content_block_start'));
+    for (let index = 0; index < 2000; index += 1) channel.emit('sdk', stream('content_block_delta'));
+    const received: DaemonMessage[] = [];
+    channel.subscribe('client', (message) => received.push(message));
+    const types = payloads(received).map((payload) => (payload as { event?: { type: string } }).event?.type);
+    expect(types.slice(0, 3)).toEqual([undefined, 'message_start', 'content_block_start']);
+    expect(received).toHaveLength(2003);
+  });
+
+  it('drops the streaming events of a reply once it is finished', () => {
+    const channel = new SessionChannel('s');
+    const stream = (type: string) => ({ type: 'stream_event', parent_tool_use_id: null, event: { type } });
+    channel.emit('sdk', stream('message_start'));
+    channel.emit('sdk', stream('content_block_start'));
+    channel.emit('sdk', stream('content_block_delta'));
+    channel.emit('sdk', { type: 'assistant' });
+    channel.emit('sdk', stream('message_stop'));
+    const received: DaemonMessage[] = [];
+    channel.subscribe('client', (message) => received.push(message));
+    expect(payloads(received)).toEqual([{ type: 'assistant' }, stream('message_stop')]);
+  });
+
+  it('delivers a subagent\'s streaming events live but never replays them', () => {
+    const channel = new SessionChannel('s');
+    const live: DaemonMessage[] = [];
+    channel.subscribe('live', (message) => live.push(message));
+    channel.emit('sdk', { type: 'stream_event', parent_tool_use_id: 'toolu_1', event: { type: 'content_block_delta' } });
+    const late: DaemonMessage[] = [];
+    channel.subscribe('late', (message) => late.push(message));
+    expect(live).toHaveLength(1);
+    expect(late).toEqual([]);
+  });
+
   it('stops delivering after unsubscribe', () => {
     const channel = new SessionChannel('s');
     const received: DaemonMessage[] = [];

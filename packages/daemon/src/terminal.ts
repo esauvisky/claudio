@@ -1,9 +1,29 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import type { DaemonMessage } from '@claudio/protocol';
 import type { Catalog } from './catalog.js';
 import { SessionChannel } from './channel.js';
 import { TranscriptTail } from './transcript.js';
 
 const STATE_POLL_MS = 1000;
+
+// Opens a terminal window on the desktop that resumes the session and leaves a shell behind when Claude exits.
+// gnome-terminal's client only asks its server for the window and exits, so its exit code says whether that worked.
+export async function openTerminalWindow(cwd: string, sessionId: string): Promise<void> {
+  const shell = process.env.SHELL!;
+  // The session id travels as a positional argument so the shell never parses it.
+  const child = spawn(
+    'gnome-terminal',
+    ['--working-directory', cwd, '--', shell, '-lic', 'claude --resume "$1"; exec "$SHELL"', shell, sessionId],
+    { stdio: ['ignore', 'ignore', 'pipe'] },
+  );
+  let stderr = '';
+  child.stderr.on('data', (chunk: Buffer) => {
+    stderr += chunk.toString();
+  });
+  const [code] = (await once(child, 'close')) as [number | null];
+  if (code !== 0) throw new Error(`gnome-terminal exited with code ${code}: ${stderr.trim()}`);
+}
 
 type Monitor = {
   tail: TranscriptTail;

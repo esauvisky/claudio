@@ -1,9 +1,11 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
-import { createWriteStream, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, mkdirSync, readdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, extname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { getSessionInfo } from '@anthropic-ai/claude-agent-sdk';
+import type { AnswerPayload, NamingModel } from '@claudio/protocol';
 import fastifyCookie from '@fastify/cookie';
 import fastifyMultipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
@@ -13,15 +15,25 @@ import type { PushSubscription } from 'web-push';
 import { Catalog } from './catalog.js';
 import { type Config, loadToken } from './config.js';
 import { Hooks } from './hooks.js';
+import { Naming } from './naming.js';
 import { ProtocolServer } from './protocol.js';
 import { Push } from './push.js';
 import { Sessions } from './sessions.js';
 import { Takeover } from './takeover.js';
 import { TerminalMonitor } from './terminal.js';
+import { turnActivity } from './transcript.js';
 
 const COOKIE = 'claudio_token';
 const YEAR_SECONDS = 365 * 24 * 60 * 60;
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../web/dist');
+const FILE_TYPES: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  svg: 'image/svg+xml',
+};
 
 export async function startServer(config: Config): Promise<() => Promise<void>> {
   const token = Buffer.from(loadToken());
@@ -32,6 +44,7 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
   const monitor = new TerminalMonitor(catalog);
   const protocol = new ProtocolServer(catalog, sessions, monitor, new Takeover(catalog, sessions, monitor), push);
   const hooks = new Hooks(push, sessions);
+  const naming = new Naming(catalog);
 
   const isToken = (candidate: string | undefined): boolean => {
     if (candidate === undefined) return false;
@@ -39,9 +52,8 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
     return given.length === token.length && timingSafeEqual(given, token);
   };
 
-  const app: FastifyInstance = Fastify({
-    https: { key: readFileSync(config.tlsKey), cert: readFileSync(config.tlsCert) },
-  });
+  // Plain HTTP: the reverse proxy in front of the daemon terminates TLS and serves `publicUrl`.
+  const app: FastifyInstance = Fastify();
   await app.register(fastifyCookie);
   await app.register(fastifyMultipart, { limits: { fileSize: config.uploadMaxBytes } });
   await app.register(fastifyWebsocket);
@@ -71,7 +83,26 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
     return {};
   });
 
-  app.get('/api/sessions', () => catalog.list(sessions.states()));
+  app.get('/api/sessions', async () => {
+    const summaries = await catalog.list(sessions.states());
+    return summaries.map((summary) => ({
+      ...summary,
+      waitingFor: sessions.waitingFor(summary.sessionId),
+      request: sessions.request(summary.sessionId),
+      autoTitle: naming.title(summary.sessionId),
+      ...(summary.state === 'running' || summary.state === 'waiting'
+        ? turnActivity(catalog.transcriptPath(summary.sessionId))
+        : {}),
+    }));
+  });
+
+  app.post(
+    '/api/sessions/:sessionId/answer',
+    (request: FastifyRequest<{ Params: { sessionId: string }; Body: { requestId: string; result: AnswerPayload } }>) => {
+      sessions.answer(request.params.sessionId, request.body.requestId, request.body.result);
+      return {};
+    },
+  );
 
   app.get('/api/sessions/:sessionId/messages', (request: FastifyRequest<{ Params: { sessionId: string } }>) =>
     catalog.history(request.params.sessionId),
@@ -95,6 +126,30 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
     return { path, name: file.filename, mediaType: file.mimetype };
   });
 
+  // Images Claude links in its replies, limited to the session's folder and /tmp, where its screenshots usually land.
+  app.get('/api/files', async (request: FastifyRequest<{ Querystring: { session: string; path: string } }>, reply) => {
+    const info = await getSessionInfo(request.query.session);
+    if (info === undefined) throw new Error(`session not found: ${request.query.session}`);
+    if (info.cwd === undefined) throw new Error(`session ${request.query.session} has no recorded folder`);
+    const real = realpathSync(resolve(info.cwd, request.query.path.replace(/^file:\/\//, '')));
+    const roots = [realpathSync(info.cwd), '/tmp'];
+    if (!roots.some((root) => real === root || real.startsWith(`${root}/`))) {
+      return reply.code(403).send({ error: `${real} is outside the session folder and /tmp` });
+    }
+    const extension = extname(real).slice(1).toLowerCase();
+    const type = FILE_TYPES[extension];
+    if (type === undefined) return reply.code(415).send({ error: `not an image file type: "${extension}"` });
+    // An SVG opened on its own must not run script with this origin's cookie.
+    return reply.type(type).header('content-security-policy', 'sandbox').send(createReadStream(real));
+  });
+
+  app.get('/api/settings', () => naming.settings());
+
+  app.post('/api/settings', (request: FastifyRequest<{ Body: { namingModel: NamingModel } }>) => {
+    naming.setModel(request.body.namingModel);
+    return naming.settings();
+  });
+
   app.get('/api/push/key', () => ({ publicKey: push.publicKey() }));
 
   app.post('/api/push/subscriptions', (request: FastifyRequest<{ Body: PushSubscription }>) => {
@@ -104,18 +159,16 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
 
   app.get('/ws', { websocket: true }, (socket) => protocol.accept(socket));
 
-  // The CA is public material; a device fetches it once, before it trusts this server.
-  app.get('/ca.pem', (_request, reply) =>
-    reply.type('application/x-x509-ca-cert').send(readFileSync(join(dirname(config.tlsCert), 'ca.pem'))),
-  );
-
   // Client-side routes of the web app.
   app.get('/pair', (_request, reply) => reply.sendFile('index.html'));
+  app.get('/new', (_request, reply) => reply.sendFile('index.html'));
+  app.get('/settings', (_request, reply) => reply.sendFile('index.html'));
   app.get('/s/:sessionId', (_request, reply) => reply.sendFile('index.html'));
 
   await app.listen({ host: config.bind, port: config.port });
   return async () => {
     hooks.stop();
+    naming.stop();
     await app.close();
   };
 }

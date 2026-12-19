@@ -4,17 +4,41 @@ type Send = (message: DaemonMessage) => void;
 
 const BUFFER_SIZE = 500;
 
+type StreamPayload = { type?: string; parent_tool_use_id?: string | null; event?: { type: string } };
+
+// Fans a session's events out to its subscribers and replays recent ones to a client that joins late.
+// The replay is always made of whole messages, plus the streaming events of the reply being written
+// from that reply's first event: a replay that starts in the middle of a stream cannot be folded.
 export class SessionChannel {
   private buffer: DaemonMessage[] = [];
+  private streaming = new Set<DaemonMessage>();
+  private wholeCount = 0;
   private subscribers = new Map<string, Send>();
 
   constructor(private sessionId: string) {}
 
   emit(source: 'sdk' | 'terminal', message: unknown): void {
     const event: DaemonMessage = { type: 'event', sessionId: this.sessionId, source, message };
-    this.buffer.push(event);
-    if (this.buffer.length > BUFFER_SIZE) this.buffer.shift();
     this.notify(event);
+    const payload = message as StreamPayload;
+    if (payload.type !== 'stream_event') {
+      this.buffer.push(event);
+      this.wholeCount += 1;
+      if (this.wholeCount > BUFFER_SIZE) {
+        this.buffer.splice(this.buffer.findIndex((buffered) => !this.streaming.has(buffered)), 1);
+        this.wholeCount -= 1;
+      }
+      return;
+    }
+    // A subagent's stream belongs to no reply in this conversation, so a late client has no use for it.
+    if (payload.parent_tool_use_id !== null) return;
+    // A finished reply is in the buffer as whole messages, so its streaming events go.
+    if (payload.event!.type === 'message_start' || payload.event!.type === 'message_stop') {
+      this.buffer = this.buffer.filter((buffered) => !this.streaming.has(buffered));
+      this.streaming.clear();
+    }
+    this.buffer.push(event);
+    this.streaming.add(event);
   }
 
   notify(message: DaemonMessage): void {

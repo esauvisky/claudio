@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import type { DaemonMessage } from '@claudio/protocol';
 import { SessionChannel } from '../src/channel.js';
-import { TranscriptTail } from '../src/transcript.js';
+import { TranscriptTail, turnActivity } from '../src/transcript.js';
 
 describe('TranscriptTail', () => {
   it('emits only message rows appended after it started, and holds back a half-written row', async () => {
@@ -25,5 +25,76 @@ describe('TranscriptTail', () => {
     tail.stop();
 
     expect(received.map((message) => (message as { message: { type: string; n: number } }).message.n)).toEqual([1, 2]);
+  });
+});
+
+describe('turnActivity', () => {
+  const prompt = (timestamp: string, extra: object = {}) => ({
+    type: 'user',
+    timestamp,
+    message: { content: [{ type: 'text', text: 'do it' }] },
+    ...extra,
+  });
+  const toolUse = (name: string, input: object, extra: object = {}) => ({
+    type: 'assistant',
+    timestamp: '2026-12-19T10:00:05.000Z',
+    message: { content: [{ type: 'text', text: 'on it' }, { type: 'tool_use', name, input }] },
+    ...extra,
+  });
+  const toolResult = {
+    type: 'user',
+    timestamp: '2026-12-19T10:00:06.000Z',
+    message: { content: [{ type: 'tool_result', content: 'ok' }] },
+  };
+  const transcript = (rows: object[]): string => {
+    const path = join(mkdtempSync(join(tmpdir(), 'claudio-activity-')), 'session.jsonl');
+    writeFileSync(path, rows.map((row) => `${JSON.stringify(row)}\n`).join(''));
+    return path;
+  };
+
+  it('reports the start of the last prompt and the last tool call after it', () => {
+    const path = transcript([
+      { type: 'user', timestamp: '2026-12-19T09:00:00.000Z', message: { content: 'earlier prompt' } },
+      toolUse('Grep', { pattern: 'old' }),
+      prompt('2026-12-19T10:00:00.000Z'),
+      toolUse('Read', { file_path: '/a.ts', limit: 10 }),
+      toolResult,
+      toolUse('Bash', { timeout: 5, command: 'pnpm test' }),
+    ]);
+    expect(turnActivity(path)).toEqual({
+      turnStartedAt: Date.parse('2026-12-19T10:00:00.000Z'),
+      activity: { tool: 'Bash', target: 'pnpm test' },
+    });
+  });
+
+  it('does not start a turn at a tool result, and has no activity before the first tool call', () => {
+    const path = transcript([prompt('2026-12-19T10:00:00.000Z'), toolUse('TodoWrite', { todos: [] }), toolResult]);
+    expect(turnActivity(path)).toEqual({
+      turnStartedAt: Date.parse('2026-12-19T10:00:00.000Z'),
+      activity: { tool: 'TodoWrite', target: '' },
+    });
+    expect(turnActivity(transcript([prompt('2026-12-19T10:00:00.000Z')]))).toEqual({
+      turnStartedAt: Date.parse('2026-12-19T10:00:00.000Z'),
+    });
+  });
+
+  it('ignores subagent and meta rows', () => {
+    const path = transcript([
+      prompt('2026-12-19T10:00:00.000Z'),
+      toolUse('Task', { description: 'look around' }),
+      prompt('2026-12-19T10:00:01.000Z', { isSidechain: true }),
+      toolUse('Glob', { pattern: '*.ts' }, { isSidechain: true }),
+      prompt('2026-12-19T10:00:02.000Z', { isMeta: true }),
+    ]);
+    expect(turnActivity(path)).toEqual({
+      turnStartedAt: Date.parse('2026-12-19T10:00:00.000Z'),
+      activity: { tool: 'Task', target: 'look around' },
+    });
+  });
+
+  it('reports nothing when the prompt is further back than the part it reads', () => {
+    const filler = toolUse('Read', { file_path: 'x'.repeat(1024) });
+    const path = transcript([prompt('2026-12-19T10:00:00.000Z'), ...Array<object>(600).fill(filler)]);
+    expect(turnActivity(path)).toEqual({});
   });
 });

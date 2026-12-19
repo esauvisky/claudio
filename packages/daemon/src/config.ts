@@ -1,7 +1,6 @@
-import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir, hostname, networkInterfaces } from 'node:os';
+import { homedir, networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import webpush from 'web-push';
 
@@ -9,8 +8,6 @@ export type Config = {
   bind: string;
   port: number;
   publicUrl: string;
-  tlsCert: string;
-  tlsKey: string;
   idleReleaseMinutes: number;
   uploadMaxBytes: number;
 };
@@ -20,7 +17,7 @@ export type VapidKeys = {
   privateKey: string;
 };
 
-const CONFIG_KEYS: Array<keyof Config> = ['bind', 'port', 'publicUrl', 'tlsCert', 'tlsKey', 'idleReleaseMinutes', 'uploadMaxBytes'];
+const CONFIG_KEYS: Array<keyof Config> = ['bind', 'port', 'publicUrl', 'idleReleaseMinutes', 'uploadMaxBytes'];
 
 function configDir(): string {
   return join(homedir(), '.config', 'claudio');
@@ -67,36 +64,16 @@ function lanAddress(): string {
   throw new Error('no LAN IPv4 address found');
 }
 
-// A private CA plus a server certificate signed by it: the phone installs the CA once and then trusts the
-// daemon, which the PWA and Web Push require.
-function createCertificates(tlsDir: string, lan: string): void {
-  const openssl = (...args: string[]): void => {
-    execFileSync('openssl', args, { cwd: tlsDir, stdio: 'pipe' });
-  };
-  writeFileSync(
-    join(tlsDir, 'server.ext'),
-    `basicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:${lan},DNS:${hostname()},DNS:${hostname()}.local\n`,
-  );
-  openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '3650', '-keyout', 'ca-key.pem', '-out', 'ca.pem', '-subj', `/CN=claudio CA (${hostname()})`);
-  openssl('req', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'key.pem', '-out', 'server.csr', '-subj', `/CN=${hostname()}`);
-  openssl('x509', '-req', '-in', 'server.csr', '-CA', 'ca.pem', '-CAkey', 'ca-key.pem', '-CAcreateserial', '-days', '800', '-extfile', 'server.ext', '-out', 'cert.pem');
-}
-
-export function initConfig(): Config {
-  const lan = lanAddress();
-  const tlsDir = join(configDir(), 'tls');
+export function initConfig(publicUrl: string): Config {
   const config: Config = {
-    bind: lan,
-    port: 8443,
-    publicUrl: `https://${lan}:8443`,
-    tlsCert: join(tlsDir, 'cert.pem'),
-    tlsKey: join(tlsDir, 'key.pem'),
+    bind: lanAddress(),
+    port: 8787,
+    publicUrl: new URL(publicUrl).origin,
     idleReleaseMinutes: 15,
     uploadMaxBytes: 25 * 1024 * 1024,
   };
-  mkdirSync(tlsDir, { recursive: true });
+  mkdirSync(configDir(), { recursive: true });
   mkdirSync(stateDir(), { recursive: true, mode: 0o700 });
-  createCertificates(tlsDir, lan);
   writeFileSync(defaultConfigPath(), JSON.stringify(config, null, 2));
   writeFileSync(tokenPath(), randomBytes(32).toString('hex'), { mode: 0o600 });
   writeFileSync(vapidPath(), JSON.stringify(webpush.generateVAPIDKeys(), null, 2), { mode: 0o600 });
