@@ -67,6 +67,12 @@ export default function Composer({ ref, sessionId, commands, canPrompt, placehol
     else localStorage.setItem(draftKey(sessionId), JSON.stringify({ text: draft, attached } satisfies Draft));
   }, [sessionId, draft, attached]);
 
+  // Opening a session or the new-session screen puts the cursor in the field, except on a touch screen, where it
+  // would raise the keyboard over the conversation. A field that is still disabled takes it once it is enabled.
+  useEffect(() => {
+    if (canPrompt && !window.matchMedia('(pointer: coarse)').matches) input.current!.focus();
+  }, [canPrompt]);
+
   useImperativeHandle(ref, () => ({
     fill: (text, attachments) => {
       setDraft(text);
