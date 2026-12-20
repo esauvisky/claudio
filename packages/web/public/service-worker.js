@@ -1,6 +1,6 @@
 self.addEventListener('push', (event) => {
   const { title, body, url } = event.data.json();
-  event.waitUntil(self.registration.showNotification(title, { body, icon: '/icon.svg', data: { url } }));
+  event.waitUntil(self.registration.showNotification(title, { body, icon: '/icon-192.png', data: { url } }));
 });
 
 self.addEventListener('notificationclick', (event) => {

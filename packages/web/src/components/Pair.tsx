@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { postJson } from '../api.js';
+import { LogoMark, Wordmark } from '../icons.js';
 
 // The pairing link carries the token in the URL fragment, which the browser never sends to a server.
 export default function Pair() {
@@ -28,7 +29,10 @@ export default function Pair() {
           void submit();
         }}
       >
-        <h1 className="brand">Claudio</h1>
+        <h1 className="brand">
+          <LogoMark />
+          <Wordmark />
+        </h1>
         <p>
           Run <code>claudio pair</code> on the computer and scan the QR code, or paste the token it prints.
         </p>
