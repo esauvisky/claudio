@@ -1,7 +1,7 @@
 import { memo, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
-import { type Picture, type Segment, type Step, type Task, activityName, activityWords, currentTurnSteps, summarizeTurn } from '../chat.js';
+import { type Picture, type Segment, type Step, type Task, activityName, activityWords, currentTurnSteps } from '../chat.js';
 import { CheckIcon, ChevronIcon, CopyIcon } from '../icons.js';
 import { clock, useNow } from '../time.js';
 
@@ -85,13 +85,15 @@ export type Pending = 'running' | 'waiting' | null;
 
 // A finished step says nothing: only the ones that failed, are running or never answered stand out.
 // A call waiting on the user says nothing either: the request card under it does.
-function StepStatus({ step, pending }: { step: Step; pending: Pending }) {
+// A call that started a task, such as a subagent or a background command, is as far along as its task.
+function StepStatus({ step, task, pending }: { step: Step; task: Task | undefined; pending: Pending }) {
   if (step.kind === 'thinking' || pending === 'waiting') return null;
   if (step.result === null) {
     return <span className={pending === 'running' ? 'tool-status running' : 'tool-status'}>{pending === null ? 'no result' : pending}</span>;
   }
   if (step.result.isError) return <span className="tool-status failed">failed</span>;
-  return null;
+  if (task === undefined || task.status === 'completed') return null;
+  return <span className={`tool-status ${task.status}`}>{task.status}</span>;
 }
 
 // A tool's arguments, one row each: text as text with its line breaks, anything nested as JSON.
@@ -143,49 +145,22 @@ function duration(ms: number): string {
   return clock(0, ms);
 }
 
-// How a task a tool call started is getting on: whether it still runs, what it is doing, how far it got.
-function TaskLine({ task }: { task: Task }) {
-  const doing = task.summary ?? (task.status === 'running' && task.lastTool !== null ? activityName(task.lastTool) : null);
-  return (
-    <p className="task" data-status={task.status}>
-      <span className="task-status">{task.status}</span>
-      <span className="task-text">
-        <span className="task-description">{task.description}</span>
-        {doing !== null && <span className="task-doing"> · {doing}</span>}
-      </span>
-      <span className="task-meta">
-        {task.toolUses} {task.toolUses === 1 ? 'tool' : 'tools'} · {duration(task.durationMs)}
-      </span>
-    </p>
-  );
-}
-
-// The tasks the given steps started, in the order the steps ran.
-function TaskLines({ steps, tasks }: { steps: Step[]; tasks: Map<string, Task> }) {
-  const started = steps.flatMap((step) => {
-    const task = step.toolUseId === null ? undefined : tasks.get(step.toolUseId);
-    return task === undefined ? [] : [{ key: step.key, task }];
-  });
-  if (started.length === 0) return null;
-  return (
-    <div className="tasks">
-      {started.map(({ key, task }) => (
-        <TaskLine task={task} key={key} />
-      ))}
-    </div>
-  );
+// The task a tool call started, if it started one.
+function taskOf(step: Step, tasks: Map<string, Task>): Task | undefined {
+  return step.toolUseId === null ? undefined : tasks.get(step.toolUseId);
 }
 
 // One tool call, or one stretch of thinking: a row that opens to its arguments and its result. Images a
 // tool returned show under the row without opening it.
-function ToolRow({ step, pending, onOpenImage }: { step: Step; pending: Pending; onOpenImage: OpenImage }) {
+function ToolRow({ step, task, pending, onOpenImage }: { step: Step; task: Task | undefined; pending: Pending; onOpenImage: OpenImage }) {
+  const doing = task === undefined ? null : (task.summary ?? (task.status === 'running' && task.lastTool !== null ? activityName(task.lastTool) : null));
   return (
     <div className="step">
       <details className="tool">
         <summary>
           <span className="tool-name">{step.name}</span>
           <StepPreview step={step} />
-          <StepStatus step={step} pending={pending} />
+          <StepStatus step={step} task={task} pending={pending} />
           <ChevronIcon className="tool-chevron" />
         </summary>
         {Object.keys(step.args).length > 0 ? <Fields args={step.args} /> : step.input.length > 0 && <pre>{step.input}</pre>}
@@ -193,6 +168,15 @@ function ToolRow({ step, pending, onOpenImage }: { step: Step; pending: Pending;
           <>
             <p className="tool-label">{step.result.isError ? 'Error' : 'Result'}</p>
             <pre>{step.result.text}</pre>
+          </>
+        )}
+        {task !== undefined && (
+          <>
+            <p className="tool-label">Task</p>
+            <p className="task">
+              {task.status}
+              {doing !== null && ` · ${doing}`} · {task.toolUses} {task.toolUses === 1 ? 'tool' : 'tools'} · {duration(task.durationMs)}
+            </p>
           </>
         )}
       </details>
@@ -225,13 +209,13 @@ function ShownImage({ step, onOpenImage }: { step: Step; onOpenImage: OpenImage 
   );
 }
 
-// A finished run of work, folded into one line: how many steps, which tools, and how many failed. Opens to the rows.
-// The tasks its steps started stay in view under the line, since they can outlast it.
+// A finished run of work, folded into one line: how many steps, which tools, how many failed, and how many
+// tasks its steps started are still running, since those can outlast it. Opens to the rows.
 function WorkGroup({ steps, tasks, onOpenImage }: { steps: Step[]; tasks: Map<string, Task>; onOpenImage: OpenImage }) {
   const byName = Map.groupBy(steps, (step) => step.name);
   const failed = steps.filter((step) => step.result !== null && step.result.isError).length;
+  const running = steps.filter((step) => taskOf(step, tasks)?.status === 'running').length;
   return (
-    <>
     <details className="turn work-group">
       <summary>
         <span>
@@ -239,47 +223,14 @@ function WorkGroup({ steps, tasks, onOpenImage }: { steps: Step[]; tasks: Map<st
         </span>
         <span className="work-tools"> · {[...byName].map(([name, list]) => (list.length === 1 ? name : `${name} ${list.length}`)).join(' · ')}</span>
         {failed > 0 && <span className="turn-failed"> · {failed} failed</span>}
+        {running > 0 && <span className="turn-running"> · {running} running</span>}
         <ChevronIcon className="tool-chevron" />
       </summary>
       <div className="tools">
         {steps.map((step) => (
-          <ToolRow step={step} pending={null} onOpenImage={onOpenImage} key={step.key} />
+          <ToolRow step={step} task={taskOf(step, tasks)} pending={null} onOpenImage={onOpenImage} key={step.key} />
         ))}
       </div>
-    </details>
-    <TaskLines steps={steps} tasks={tasks} />
-    </>
-  );
-}
-
-function TurnSummaryLine({ steps }: { steps: Step[] }) {
-  const { files, commands, failed } = summarizeTurn(steps);
-  if (files.length === 0 && commands.length === 0) return null;
-  const parts = [
-    files.length > 0 && `${files.length} ${files.length === 1 ? 'file' : 'files'} changed`,
-    commands.length > 0 && `${commands.length} ${commands.length === 1 ? 'command' : 'commands'}`,
-  ].filter((part) => part !== false);
-  return (
-    <details className="turn">
-      <summary>
-        <span>{parts.join(' · ')}</span>
-        {failed > 0 && <span className="turn-failed"> · {failed} failed</span>}
-        <ChevronIcon className="tool-chevron" />
-      </summary>
-      {files.length > 0 && (
-        <ul className="turn-list" aria-label="Files changed">
-          {files.map((file) => (
-            <li key={file}>{file}</li>
-          ))}
-        </ul>
-      )}
-      {commands.length > 0 && (
-        <ul className="turn-list mono" aria-label="Commands run">
-          {commands.map((command, index) => (
-            <li key={index}>{command}</li>
-          ))}
-        </ul>
-      )}
     </details>
   );
 }
@@ -329,18 +280,11 @@ export default function Conversation({ sessionId, segments, tasks, pending, load
     );
   }
 
-  // A turn's summary closes it: it goes before the owner's next message, and after the last turn once it is over.
   const shown: React.ReactNode[] = [];
-  let turnSteps: Step[] = [];
-  const closeTurn = (key: string): void => {
-    if (turnSteps.length > 0) shown.push(<TurnSummaryLine steps={turnSteps} key={`turn-${key}`} />);
-    turnSteps = [];
-  };
 
   segments.forEach((segment, index) => {
     switch (segment.kind) {
       case 'said':
-        closeTurn(segment.key);
         shown.push(
           <div className="said-row" key={segment.key}>
             {segment.text.length > 0 && <CopyText text={segment.text} label="Copy your message" />}
@@ -381,12 +325,12 @@ export default function Conversation({ sessionId, segments, tasks, pending, load
         );
         return;
       case 'work': {
-        turnSteps = [...turnSteps, ...segment.steps];
         const own = index === segments.length - 1 ? pending : null;
         // A question still waiting for its answer is shown as the request card, not also as a row above it.
         const steps = segment.steps.filter((step) => !(own === 'waiting' && step.name === 'Question' && step.result === null));
         // Only the run that is happening right now shows its rows. Once a reply follows it, or the turn is over,
-        // it folds into one line; an image Claude showed the owner stays in view.
+        // it folds into one line; an image Claude showed the owner stays in view. While it runs, its thinking
+        // reads in full.
         if (own === null) {
           const rows = steps.filter((step) => step.kind !== 'image');
           if (rows.length > 0) shown.push(<WorkGroup steps={rows} tasks={tasks} onOpenImage={onOpenImage} key={segment.key} />);
@@ -397,20 +341,22 @@ export default function Conversation({ sessionId, segments, tasks, pending, load
         }
         shown.push(
           <div className="tools" key={segment.key}>
-            {steps.map((step) =>
-              step.kind === 'image' ? (
-                <ShownImage step={step} onOpenImage={onOpenImage} key={step.key} />
-              ) : (
-                <ToolRow step={step} pending={own} onOpenImage={onOpenImage} key={step.key} />
-              ),
-            )}
-            <TaskLines steps={steps} tasks={tasks} />
+            {steps.map((step) => {
+              if (step.kind === 'image') return <ShownImage step={step} onOpenImage={onOpenImage} key={step.key} />;
+              if (step.kind === 'thinking') {
+                return (
+                  <p className="thinking" key={step.key}>
+                    {step.input}
+                  </p>
+                );
+              }
+              return <ToolRow step={step} task={taskOf(step, tasks)} pending={own} onOpenImage={onOpenImage} key={step.key} />;
+            })}
           </div>,
         );
       }
     }
   });
-  if (pending === null) closeTurn('last');
 
   return (
     <>

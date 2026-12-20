@@ -335,20 +335,6 @@ export function currentTurnSteps(segments: Segment[]): Step[] {
   return segments.slice(lastSaid + 1).flatMap((segment) => (segment.kind === 'work' ? segment.steps : []));
 }
 
-const EDIT_TOOLS = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'];
-
-export type TurnSummary = { files: string[]; commands: string[]; failed: number };
-
-// What one turn did to the computer: the files it changed, the commands it ran and how many calls failed.
-export function summarizeTurn(steps: Step[]): TurnSummary {
-  const tools = steps.filter((step) => step.kind === 'tool');
-  return {
-    files: [...new Set(tools.filter((step) => EDIT_TOOLS.includes(step.tool)).map((step) => step.preview))],
-    commands: tools.filter((step) => step.tool === 'Bash').map((step) => step.preview),
-    failed: tools.filter((step) => step.result !== null && step.result.isError).length,
-  };
-}
-
 // A task a tool call started, such as a subagent or a background command, as the SDK reports its progress.
 export type Task = {
   description: string;

@@ -1000,7 +1000,7 @@ textarea:disabled {
   gap: 14px;
 }
 
-/* What a finished turn did, in one line that opens to the files and commands. */
+/* A finished run of work, in one line that opens to its rows. */
 .turn {
   color: var(--soft);
   font-size: var(--t-sm);
@@ -1042,14 +1042,17 @@ textarea:disabled {
   overflow-wrap: anywhere;
 }
 
-.turn-list {
-  padding: 4px 0 2px 18px;
-  overflow-wrap: anywhere;
+.turn-running {
+  color: var(--accent-text);
+  font-weight: 600;
 }
 
-.turn-list.mono {
-  font-family: var(--mono);
-  font-size: var(--t-xs);
+/* Thinking in the run that is happening right now, in full; it folds into the run once a reply follows. */
+.thinking {
+  color: var(--soft);
+  font-style: italic;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* Images: what a tool returned, what Claude showed, and what the owner sent. */
@@ -2294,55 +2297,8 @@ textarea:disabled {
   }
 }
 
-/* The tasks a run of work started, such as subagents: one line each, in view while the run is folded. */
-.tasks {
-  display: grid;
-  gap: 2px;
-  margin: 4px 0 8px;
-}
-
 .task {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  min-width: 0;
   color: var(--soft);
   font-size: var(--t-xs);
-}
-
-.task-status {
-  flex: none;
-  font-weight: 600;
-}
-
-.task[data-status='running'] .task-status {
-  color: var(--accent-text);
-  animation: pulse 1.4s ease-in-out infinite;
-}
-
-.task[data-status='failed'] .task-status {
-  color: var(--red-text);
-}
-
-.task-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.task-description {
-  color: var(--ink);
-}
-
-.task-meta {
-  flex: none;
   font-variant-numeric: tabular-nums;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .task[data-status='running'] .task-status {
-    animation: none;
-  }
 }
