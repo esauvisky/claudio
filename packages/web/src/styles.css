@@ -1921,7 +1921,7 @@ textarea:disabled {
 /* The folder a new session starts in, picked in a sheet; shaped like the session pickers. */
 .folder-chip {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   min-width: 0;
   max-width: 100%;
