@@ -925,6 +925,31 @@ textarea:disabled {
   overflow-wrap: anywhere;
 }
 
+/* The attachments of the owner's message, as boxes inside its bubble under the text. */
+.said-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 6px -6px 1px;
+  white-space: normal;
+}
+
+.said-attachments:first-child {
+  margin-top: 1px;
+}
+
+.said-file {
+  max-width: 16rem;
+  padding: 4px 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: var(--t-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .reply .md {
   font-size: var(--t-read);
   line-height: 1.5;
@@ -1041,7 +1066,6 @@ textarea:disabled {
 }
 
 .thumb,
-.said-picture,
 .shown-image {
   display: block;
   padding: 0;
@@ -1065,16 +1089,6 @@ textarea:disabled {
   object-fit: cover;
 }
 
-.said-attached {
-  align-self: flex-end;
-}
-
-.said-picture {
-  align-self: flex-end;
-  max-width: min(14rem, 60%);
-}
-
-.said-picture img,
 .shown-image img {
   display: block;
   max-width: 100%;

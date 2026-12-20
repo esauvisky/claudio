@@ -234,11 +234,11 @@ export type Step = {
 };
 
 // The conversation as it is read: what the user said, what Claude said, and the work in between as one run.
+// An attachment of the user's message: the name it goes by, and the image itself when it is one.
+export type SaidAttachment = { name: string; picture: Picture | null };
+
 export type Segment =
-  | { kind: 'said'; key: string; text: string }
-  // The token the daemon labels an attachment of the user's message with, as the composer wrote it into the text.
-  | { kind: 'attached'; key: string; label: string }
-  | { kind: 'picture'; key: string; picture: Picture }
+  | { kind: 'said'; key: string; text: string; attachments: SaidAttachment[] }
   | { kind: 'reply'; key: string; text: string }
   | { kind: 'note'; key: string; label: string }
   | { kind: 'work'; key: string; steps: Step[] };
@@ -256,19 +256,41 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
   };
 
   for (const item of items) {
+    // The user's message the attachments of this item go into. The daemon writes them after its text, each
+    // under the token the composer wrote for it, an image's token right before the image.
+    let said: Extract<Segment, { kind: 'said' }> | null = null;
+    const saidFor = (key: string): Extract<Segment, { kind: 'said' }> => {
+      if (said === null) {
+        said = { kind: 'said', key, text: '', attachments: [] };
+        segments.push(said);
+      }
+      return said;
+    };
     item.blocks.forEach((block, index) => {
       const key = `${item.id}:${index}`;
       switch (block.type) {
         case 'text': {
+          if (item.role !== 'user') {
+            segments.push({ kind: 'reply', key, text: block.text });
+            return;
+          }
           // A file's label carries its path for Claude; the owner knows the file by its name.
-          const label = item.role === 'user' ? /^(\[Image #\d+\](?=$)|\[File #\d+: .+\](?= \/))/.exec(block.text) : null;
-          if (label !== null) segments.push({ kind: 'attached', key, label: label[1]! });
-          else segments.push({ kind: item.role === 'user' ? 'said' : 'reply', key, text: block.text });
+          const label = /^(?:(\[Image #\d+\])$|\[File #\d+: (.+)\] \/)/.exec(block.text);
+          if (label !== null) {
+            saidFor(key).attachments.push({ name: label[1] ?? label[2]!, picture: null });
+            return;
+          }
+          said = { kind: 'said', key, text: block.text, attachments: [] };
+          segments.push(said);
           return;
         }
-        case 'image':
-          segments.push({ kind: 'picture', key, picture: block.picture });
+        case 'image': {
+          const attachments = saidFor(key).attachments;
+          const last = attachments.at(-1);
+          if (last !== undefined && last.picture === null && last.name.startsWith('[Image #')) last.picture = block.picture;
+          else attachments.push({ name: 'Image', picture: block.picture });
           return;
+        }
         case 'thinking':
           // Stored transcripts keep only the signature of a thinking block, so its text is empty there.
           if (block.text.length > 0) {
@@ -309,7 +331,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
 
 // The steps since the user last spoke: the work of the turn in progress, or of the last one.
 export function currentTurnSteps(segments: Segment[]): Step[] {
-  const lastSaid = segments.findLastIndex((segment) => segment.kind === 'said' || segment.kind === 'attached');
+  const lastSaid = segments.findLastIndex((segment) => segment.kind === 'said');
   return segments.slice(lastSaid + 1).flatMap((segment) => (segment.kind === 'work' ? segment.steps : []));
 }
 

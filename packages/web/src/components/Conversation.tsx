@@ -343,24 +343,26 @@ export default function Conversation({ sessionId, segments, tasks, pending, load
         closeTurn(segment.key);
         shown.push(
           <div className="said-row" key={segment.key}>
-            <CopyText text={segment.text} label="Copy your message" />
-            <p className="said">{segment.text}</p>
+            {segment.text.length > 0 && <CopyText text={segment.text} label="Copy your message" />}
+            <div className="said">
+              {segment.text.length > 0 && <p>{segment.text}</p>}
+              {segment.attachments.length > 0 && (
+                <div className="said-attachments">
+                  {segment.attachments.map(({ name, picture }, index) =>
+                    picture === null ? (
+                      <span className="said-file" key={index}>
+                        {name}
+                      </span>
+                    ) : (
+                      <button className="thumb" key={index} title={name} onClick={() => onOpenImage(picture.src, name)} aria-label={`Open ${name}`}>
+                        <img src={picture.src} alt="" />
+                      </button>
+                    ),
+                  )}
+                </div>
+              )}
+            </div>
           </div>,
-        );
-        return;
-      case 'attached':
-        closeTurn(segment.key);
-        shown.push(
-          <p className="said-attached attachment quiet" key={segment.key}>
-            {segment.label}
-          </p>,
-        );
-        return;
-      case 'picture':
-        shown.push(
-          <button className="said-picture" key={segment.key} onClick={() => onOpenImage(segment.picture.src, 'Your image')} aria-label="Open your image">
-            <img src={segment.picture.src} alt="" />
-          </button>,
         );
         return;
       case 'reply':
