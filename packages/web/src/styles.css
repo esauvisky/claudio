@@ -12,6 +12,7 @@
   --on-accent: #ffffff;
   --accent-text: #1d4ed8;
   --amber: #d97706;
+  --green: #16a34a;
   --amber-text: #a14a00;
   --red-text: #b91c1c;
   --red-line: #fca5a5;
@@ -40,6 +41,7 @@
     --soft: #a1a1aa;
     --accent-text: #93c5fd;
     --amber: #f59e0b;
+    --green: #4ade80;
     --amber-text: #fbbf24;
     --red-text: #fca5a5;
     --red-line: #7f1d1d;
@@ -278,6 +280,7 @@ textarea:disabled {
 }
 
 .side {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -294,60 +297,104 @@ textarea:disabled {
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: inherit;
   font-size: var(--t-brand);
   font-weight: 650;
+  letter-spacing: -0.01em;
   text-decoration: none;
+}
+
+.logo-mark {
+  flex: none;
+  width: 1.5em;
+  height: 1.5em;
+}
+
+.wordmark {
+  flex: none;
+  height: 0.95em;
 }
 
 .list {
   flex: 1;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
+}
+
+.list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
 }
 
-.list > .field {
+/* The search field, with the favorites filter inside its right end. */
+.search {
+  position: relative;
   margin-bottom: 6px;
 }
 
+.search .field {
+  padding-right: 70px;
+}
+
+.search-star,
+.search-unread {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  translate: 0 -50%;
+  width: 30px;
+  height: 30px;
+}
+
+.search-unread {
+  right: 34px;
+}
+
+.search-star[aria-pressed='true'],
+.row-favorite[aria-pressed='true'] {
+  color: var(--amber);
+}
+
+.button.deep {
+  width: 100%;
+  margin-bottom: 6px;
+}
+
+.deep-back {
+  margin: 8px;
+}
+
+.list > .notice {
+  margin-bottom: 6px;
+}
+
+/* The edge of the sessions panel, dragged to resize it. Only wide screens show it. */
+.resizer {
+  display: none;
+  position: absolute;
+  top: 0;
+  right: -4px;
+  bottom: 0;
+  z-index: 5;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.resizer:hover,
+.resizer:focus-visible,
+.resizer:active {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: 0;
+}
+
 /* One line of filters that scrolls sideways instead of wrapping. */
-.chips {
-  display: flex;
-  gap: 6px;
-  padding-bottom: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: none;
-  min-height: 28px;
-  padding: 3px 11px;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  font-size: var(--t-sm);
-  white-space: nowrap;
-}
-
-.chip svg {
-  width: 13px;
-  height: 13px;
-}
-
-.chip:hover {
-  background: var(--hover);
-}
-
-.chip[aria-pressed='true'] {
-  background: var(--active);
-  border-color: var(--active);
-  font-weight: 600;
-}
-
 .all-clear {
   padding: 8px 8px 0;
   color: var(--soft);
@@ -384,9 +431,7 @@ textarea:disabled {
 
 .folder-label {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .folder-count {
@@ -416,7 +461,15 @@ textarea:disabled {
   border-radius: 16px;
 }
 
+.card-top {
+  display: flex;
+  align-items: start;
+  gap: 2px;
+}
+
 .card-head {
+  flex: 1;
+  min-width: 0;
   display: grid;
   grid-template-columns: 8px minmax(0, 1fr);
   align-items: center;
@@ -431,10 +484,8 @@ textarea:disabled {
 }
 
 .card-title {
-  overflow: hidden;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .card-ask {
@@ -504,27 +555,48 @@ textarea:disabled {
   grid-column: auto;
 }
 
+/* A session: the link that opens it, and its favorite star at the right. */
 .row {
-  display: grid;
-  grid-template-columns: 8px minmax(0, 1fr);
+  display: flex;
   align-items: center;
-  gap: 0 9px;
-  padding: 5px 8px;
+  gap: 2px;
+  padding-right: 2px;
   border-radius: 10px;
-  color: inherit;
-  text-decoration: none;
 }
 
 .row:hover {
   background: var(--hover);
 }
 
-.row[aria-current='page'] {
+.row:has([aria-current='page']) {
   background: var(--active);
 }
 
-.row:focus-visible {
+.row-link {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 9px;
+  padding: 5px 0 5px 8px;
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.row-link:focus-visible {
   outline-offset: -2px;
+}
+
+.row-favorite {
+  width: 28px;
+  height: 28px;
+}
+
+.row-favorite svg {
+  width: 14px;
+  height: 14px;
 }
 
 /* A stored session has no dot: nothing is running it. */
@@ -535,8 +607,23 @@ textarea:disabled {
   border-radius: 50%;
 }
 
-.row[data-state='idle'] .dot,
-.dot[data-state='idle'] {
+/* Unread: it answered since it was last opened. A green dot, and a heavier title. */
+.row[data-unread] .dot,
+.unread-dot {
+  background: var(--green);
+}
+
+.row[data-unread] .row-title {
+  font-weight: 700;
+}
+
+.unread-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.icon-button:not([aria-pressed='true']) .unread-dot {
   background: var(--soft);
 }
 
@@ -553,32 +640,20 @@ textarea:disabled {
 }
 
 .row-title {
-  overflow: hidden;
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
-.row-star {
-  display: inline-block;
-  margin-right: 5px;
-  vertical-align: -1px;
-}
-
-.row-star svg {
-  width: 12px;
-  height: 12px;
-}
-
-/* The folder gives way first, then the activity; the state and the time always show. */
+/* Nothing here is cut: what does not fit the line goes to the next one. */
 .row-sub {
   grid-column: 2;
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
   color: var(--soft);
   font-size: var(--t-xs);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .row-sub > * + :not(.meta-icon)::before {
@@ -588,11 +663,9 @@ textarea:disabled {
   font-weight: 400;
 }
 
-.meta-folder {
-  flex: 0 100 auto;
-  min-width: 2ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.meta-folder,
+.meta-activity {
+  min-width: 0;
 }
 
 /* Under its folder's heading a row does not repeat the folder. */
@@ -605,22 +678,12 @@ textarea:disabled {
 }
 
 .meta-activity {
-  flex: 0 1 auto;
-  min-width: 4ch;
-  overflow: hidden;
   color: var(--accent-text);
-  text-overflow: ellipsis;
 }
 
 .meta-state {
-  flex: none;
   color: var(--amber-text);
   font-weight: 600;
-}
-
-.meta-time,
-.meta-plain {
-  flex: none;
 }
 
 .meta-icon {
@@ -754,19 +817,17 @@ textarea:disabled {
 }
 
 .session-title {
-  overflow: hidden;
   font-size: var(--t-title);
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .session-meta {
   display: flex;
-  overflow: hidden;
+  flex-wrap: wrap;
   color: var(--soft);
   font-size: var(--t-sm);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .session-meta.plain {
@@ -774,32 +835,15 @@ textarea:disabled {
   white-space: normal;
 }
 
-.session-state,
-.session-time,
-.session-folder {
-  flex: none;
-}
 
 .session-time:not(:last-child)::after {
   content: '·';
   margin: 0 0.4em;
 }
 
-/* The folders above the session's own give way long before the branch does. Right-to-left only so the
-   overflow, and with it the ellipsis, falls on the head of the path. */
-.session-parent {
-  flex: 0 100 auto;
-  min-width: 0;
-  overflow: hidden;
-  direction: rtl;
-  text-overflow: ellipsis;
-}
-
+.session-parent,
 .session-branch {
-  flex: 0 1 auto;
-  min-width: 3rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .session-state:not(:last-child)::after,
@@ -848,8 +892,18 @@ textarea:disabled {
   flex: none;
 }
 
-.said {
+/* The owner's message at the right, with its copy control in the free space to its left. */
+.said-row {
   align-self: flex-end;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.said {
+  min-width: 0;
   max-width: min(34rem, 88%);
   padding: 6px 13px;
   background: var(--side);
@@ -935,8 +989,19 @@ textarea:disabled {
   font-weight: 600;
 }
 
-.turn[open] .tool-chevron {
+.turn[open] > summary .tool-chevron {
   rotate: 90deg;
+}
+
+/* The rows of a folded run of work, once it is opened. */
+.work-group .tools {
+  margin-top: 6px;
+  color: var(--ink);
+}
+
+.work-tools {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .turn-list {
@@ -1012,21 +1077,51 @@ textarea:disabled {
 }
 
 .reply {
+  position: relative;
+}
+
+/* A copy control: one icon, shown while the pointer is over what it copies or focus is inside it. */
+.copy {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
-}
-
-.reply-copy {
-  justify-self: start;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
   color: var(--soft);
-  font-size: var(--t-sm);
-  text-decoration: none;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
 }
 
-.reply-copy:hover {
+.copy:hover {
+  background: var(--hover);
   color: var(--ink);
-  text-decoration: underline;
+}
+
+.reply:hover > .copy,
+.said-row:hover > .copy,
+.code:hover > .copy,
+.copy:focus-visible,
+.copy[data-copied] {
+  opacity: 1;
+}
+
+.reply > .message-copy {
+  position: absolute;
+  top: -4px;
+  right: 0;
+}
+
+.copy-done,
+.copy[data-copied] .copy-idle {
+  display: none;
+}
+
+.copy[data-copied] .copy-done {
+  display: block;
 }
 
 .skeleton {
@@ -1141,25 +1236,12 @@ textarea:disabled {
 
 .md .code pre {
   margin: 0;
-  padding-right: 70px;
 }
 
 .code-copy {
   position: absolute;
   top: 6px;
   right: 6px;
-  min-height: 26px;
-  padding: 2px 10px;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  font-family: var(--sans);
-  font-size: var(--t-xs);
-  font-weight: 550;
-}
-
-.code-copy:hover {
-  background: var(--hover);
 }
 
 .md img {
@@ -1404,6 +1486,24 @@ textarea:disabled {
   outline: 0;
 }
 
+/* The owner's own answer: the choice mark, and the field it is typed in. */
+.option.own {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 3px 3px 10px;
+}
+
+.option.own input {
+  margin: 0;
+}
+
+.option.own .field {
+  flex: 1;
+  min-width: 0;
+  border-color: transparent;
+}
+
 .option-label {
   font-weight: 600;
 }
@@ -1436,12 +1536,15 @@ textarea:disabled {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
+  gap: 2px;
   width: min(var(--column), 100%);
   margin: 0 auto;
-  padding: 6px 8px;
+  padding: 8px 8px 6px;
+  background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: 22px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  transition: border-color 150ms ease-out;
 }
 
 .composer:focus-within {
@@ -1453,7 +1556,7 @@ textarea:disabled {
   field-sizing: content;
   min-height: 1.6em;
   max-height: 40dvh;
-  padding: 4px 6px;
+  padding: 4px 8px;
   background: none;
   border: 0;
   font-size: var(--t-read);
@@ -1464,19 +1567,80 @@ textarea:disabled {
   outline: 0;
 }
 
+/* One row under the text: what goes with the message at the left, quiet; what sends it at the right. */
 .composer-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
+}
+
+/* The one filled control of the composer. */
+.send {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  margin-left: 4px;
+  padding: 0;
+  background: var(--accent);
+  border: 0;
+  border-radius: 50%;
+  color: var(--on-accent);
+}
+
+.send:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, #000000);
+}
+
+.send:disabled {
+  background: var(--active);
+  color: var(--soft);
+}
+
+.icon-button.stop {
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+
+/* A text button with no outline, for the action that is second to the one beside it. */
+.button.plain {
+  border-color: transparent;
+  background: none;
+  color: var(--soft);
+}
+
+.button.plain:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.button.plain:disabled {
+  background: none;
+  border-color: transparent;
+  opacity: 0.55;
 }
 
 /* On a wide screen the pickers sit in the row; on a phone one chip names them and opens them in a sheet. */
 .composer-pickers {
   display: none;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 0;
   min-width: 0;
+}
+
+/* In the composer the pickers read as text until the pointer is on them. */
+.composer-pickers .picker {
+  padding: 5px 6px;
+  background: none;
+  border-color: transparent;
+  color: var(--soft);
+}
+
+.composer-pickers .picker:hover,
+.composer-pickers .picker:focus-visible {
+  background: var(--hover);
+  color: var(--ink);
 }
 
 .composer-pickers .control-name {
@@ -1494,9 +1658,9 @@ textarea:disabled {
   flex: 1 1 0;
   min-width: 0;
   min-height: 34px;
-  padding: 5px 12px;
-  background: var(--bg);
-  border: 1px solid var(--line);
+  padding: 5px 8px;
+  background: none;
+  border: 1px solid transparent;
   border-radius: 999px;
   color: var(--soft);
   font-size: var(--t-sm);
@@ -1510,7 +1674,6 @@ textarea:disabled {
 .settings-chip-text {
   min-width: 0;
   overflow: hidden;
-  color: var(--ink);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1656,14 +1819,6 @@ textarea:disabled {
 
 .panel-row .text-size {
   margin-left: 0;
-}
-
-.choices {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-  padding: 4px 4px 6px;
-  border: 0;
 }
 
 .panel .notice.error {
@@ -1904,17 +2059,17 @@ textarea:disabled {
     display: none;
   }
 
-  /* Typing / opens the same menu, as the placeholder says; the row's width goes to the settings chip. */
-  .commands-button {
-    display: none;
-  }
 }
 
 /* Wide: the list stays beside the session, and the session's controls come out of their sheets */
 
 @media (width >= 760px) {
   .app {
-    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-columns: min(var(--side-width), 70vw) minmax(0, 1fr);
+  }
+
+  .resizer {
+    display: block;
   }
 
   .side {
@@ -1980,9 +2135,6 @@ textarea:disabled {
     min-height: 40px;
   }
 
-  .chip {
-    min-height: 34px;
-  }
 
   .text-button {
     min-height: 32px;
@@ -1992,10 +2144,6 @@ textarea:disabled {
   .icon-button {
     width: 40px;
     height: 40px;
-  }
-
-  .code-copy {
-    min-height: 32px;
   }
 
   .folder-summary {
@@ -2017,7 +2165,16 @@ textarea:disabled {
     font-size: max(16px, 1rem);
   }
 
-  .row {
+  /* Two 40px filters inside the search field. */
+  .search .field {
+    padding-right: 88px;
+  }
+
+  .search-unread {
+    right: 44px;
+  }
+
+  .row-link {
     padding-block: 7px;
   }
 
@@ -2031,6 +2188,18 @@ textarea:disabled {
   .attachment-remove {
     width: 40px;
     min-height: 40px;
+  }
+}
+
+/* No hover to reveal them: the copy controls stay in view, faint. A reply's sits under it, in the gap before what follows. */
+@media (hover: none) {
+  .copy {
+    opacity: 0.7;
+  }
+
+  .reply > .message-copy {
+    position: static;
+    margin: 2px 0 -10px auto;
   }
 }
 

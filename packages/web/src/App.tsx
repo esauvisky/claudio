@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { SessionSummary } from '@claudio/protocol';
+import { type CSSProperties, useCallback, useEffect, useState } from 'react';
+import type { DaemonSettings, SessionSummary } from '@claudio/protocol';
 import { ApiError, api } from './api.js';
 import NewSession from './components/NewSession.js';
 import Pair from './components/Pair.js';
 import Session from './components/Session.js';
 import Sessions from './components/Sessions.js';
 import Settings from './components/Settings.js';
-import { GearIcon } from './icons.js';
+import { GearIcon, LogoMark, Wordmark } from './icons.js';
 import { Link, usePath } from './nav.js';
+import { SIDE_WIDTH, setSideWidth, useSideWidth } from './prefs.js';
 
 const REFRESH_MS = 5000;
 
@@ -16,6 +17,8 @@ export default function App() {
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [paired, setPaired] = useState(true);
   const [listError, setListError] = useState('');
+  const [searchModel, setSearchModel] = useState<string | null>(null);
+  const sideWidth = useSideWidth();
 
   const refresh = useCallback(async (): Promise<void> => {
     if (document.visibilityState !== 'visible') return;
@@ -44,6 +47,16 @@ export default function App() {
     };
   }, [paired, refresh]);
 
+  const onSettings = path === '/settings';
+  useEffect(() => {
+    // Read again on leaving the settings screen, where the Deep search model is picked.
+    if (!paired || onSettings) return;
+    api<DaemonSettings>('/api/settings').then(
+      (settings) => setSearchModel(settings.searchModel),
+      (caught: unknown) => setListError(`Cannot load the settings. ${String(caught)}`),
+    );
+  }, [paired, onSettings]);
+
   if (!paired || path === '/pair') return <Pair />;
   if (sessions === null) {
     return (
@@ -63,11 +76,12 @@ export default function App() {
   const view = sessionId !== null ? 'session' : path === '/new' ? 'new' : path === '/settings' ? 'settings' : 'list';
 
   return (
-    <div className="app" data-view={view}>
+    <div className="app" data-view={view} style={{ '--side-width': `${sideWidth}px` } as CSSProperties}>
       <aside className="side">
         <div className="side-head">
           <Link to="/" className="brand">
-            Claudio
+            <LogoMark />
+            <Wordmark />
           </Link>
           <Link to="/new" className="button dark">
             New session
@@ -78,13 +92,34 @@ export default function App() {
             The list is not updating. {listError}
           </p>
         )}
-        <Sessions sessions={sessions} activeId={sessionId} onChanged={refresh} />
+        <Sessions sessions={sessions} activeId={sessionId} searchModel={searchModel} onChanged={refresh} />
         <div className="side-foot">
           <Link to="/settings" className="foot-link" aria-current={view === 'settings' ? 'page' : undefined}>
             <GearIcon />
             Settings
           </Link>
         </div>
+        <div
+          className="resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Width of the sessions panel"
+          aria-valuemin={SIDE_WIDTH.min}
+          aria-valuemax={SIDE_WIDTH.max}
+          aria-valuenow={sideWidth}
+          tabIndex={0}
+          title="Drag to resize. Double-click to reset."
+          onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+          onPointerMove={(event) => {
+            // The panel starts at the left edge of the window, so the pointer's position is its width.
+            if (event.currentTarget.hasPointerCapture(event.pointerId)) setSideWidth(event.clientX);
+          }}
+          onDoubleClick={() => setSideWidth(SIDE_WIDTH.initial)}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowLeft') setSideWidth(sideWidth - 16);
+            if (event.key === 'ArrowRight') setSideWidth(sideWidth + 16);
+          }}
+        />
       </aside>
 
       {sessionId !== null && (

@@ -26,13 +26,25 @@ function toggleIn(key: string, value: string): void {
 }
 
 const FAVORITES = 'claudio.favorites';
-const COLLAPSED = 'claudio.collapsedFolders';
 
 export const useFavorites = (): Set<string> => useStoredSet(FAVORITES);
 export const toggleFavorite = (sessionId: string): void => toggleIn(FAVORITES, sessionId);
 
-export const useCollapsedFolders = (): Set<string> => useStoredSet(COLLAPSED);
-export const toggleFolder = (cwd: string): void => toggleIn(COLLAPSED, cwd);
+// The width of the sessions panel beside a session, in px. Only wide screens show the two side by side.
+export const SIDE_WIDTH = { min: 220, max: 640, initial: 300 };
+const SIDE_WIDTH_KEY = 'claudio.sideWidth';
+
+function readSideWidth(): number {
+  const stored = localStorage.getItem(SIDE_WIDTH_KEY);
+  return stored === null ? SIDE_WIDTH.initial : Number(stored);
+}
+
+export const useSideWidth = (): number => useSyncExternalStore(subscribe, readSideWidth);
+
+export function setSideWidth(width: number): void {
+  localStorage.setItem(SIDE_WIDTH_KEY, String(Math.round(Math.min(SIDE_WIDTH.max, Math.max(SIDE_WIDTH.min, width)))));
+  for (const listener of listeners) listener();
+}
 
 // The root font size in px. Every text size in the app is in rem, so this scales all of it at once.
 export const TEXT_SIZES = [13, 14, 15, 16, 17, 18];

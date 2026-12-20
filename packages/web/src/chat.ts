@@ -65,6 +65,36 @@ function baseName(path: string): string {
 }
 
 // What a session is doing, in words, from the tool it called last and that call's first string argument.
+// What a running session is doing, in two or three words, for the sessions list: the tool, never its arguments.
+export function activityName(tool: string): string {
+  switch (tool) {
+    case 'Edit':
+    case 'MultiEdit':
+    case 'Write':
+    case 'NotebookEdit':
+      return 'Editing';
+    case 'Read':
+      return 'Reading';
+    case 'Grep':
+    case 'Glob':
+      return 'Searching';
+    case 'WebFetch':
+      return 'Fetching a page';
+    case 'WebSearch':
+      return 'Searching the web';
+    case 'Task':
+    case 'Agent':
+      return 'Running an agent';
+    case 'TodoWrite':
+      return 'Updating its plan';
+    case 'AskUserQuestion':
+      return 'Asking you';
+    case SHOW_IMAGE_TOOL:
+      return 'Showing you an image';
+  }
+  return `Running ${toolLabel(tool)}`;
+}
+
 export function activityWords(tool: string, target: string): string {
   switch (tool) {
     case 'Edit':

@@ -1,15 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AnswerPayload, PendingRequest, SessionSummary } from '@claudio/protocol';
 import { postJson } from '../api.js';
-import { activityWords } from '../chat.js';
+import { activityName } from '../chat.js';
 import { ChevronIcon, StarIcon, TerminalIcon } from '../icons.js';
 import { Link } from '../nav.js';
-import { toggleFolder, useCollapsedFolders, useFavorites } from '../prefs.js';
+import { toggleFavorite, useFavorites } from '../prefs.js';
 import { ago, clock, span, useNow } from '../time.js';
-
-const FOLDER_CHIPS = 6;
-
-type Filter = { kind: 'all' } | { kind: 'favorites' } | { kind: 'waiting' } | { kind: 'running' } | { kind: 'folder'; cwd: string };
 
 function folderName(cwd: string): string {
   // cwd is empty for transcripts written before Claude Code recorded it
@@ -22,22 +18,19 @@ export const titleOf = (session: SessionSummary): string => session.autoTitle ??
 
 const needsYou = (session: SessionSummary): boolean => session.state === 'waiting' || session.state === 'conflict';
 
-function matches(filter: Filter, session: SessionSummary, favorites: Set<string>): boolean {
-  switch (filter.kind) {
-    case 'all':
-      return true;
-    case 'favorites':
-      return favorites.has(session.sessionId);
-    case 'waiting':
-      return needsYou(session);
-    case 'running':
-      return session.state === 'running';
-    case 'folder':
-      return session.cwd === filter.cwd;
-  }
+function FavoriteButton({ sessionId, favorite }: { sessionId: string; favorite: boolean }) {
+  return (
+    <button
+      className="icon-button row-favorite"
+      aria-pressed={favorite}
+      aria-label={favorite ? 'Remove from favorites' : 'Add to favorites'}
+      title={favorite ? 'Remove from favorites' : 'Add to favorites'}
+      onClick={() => toggleFavorite(sessionId)}
+    >
+      <StarIcon filled={favorite} />
+    </button>
+  );
 }
-
-const sameFilter = (a: Filter, b: Filter): boolean => a.kind === b.kind && (a.kind !== 'folder' || a.cwd === (b as { cwd: string }).cwd);
 
 // The second line of a row: the folder gives way first, then the activity; the state and the time always show.
 function RowMeta({ session, now }: { session: SessionSummary; now: number }) {
@@ -48,10 +41,11 @@ function RowMeta({ session, now }: { session: SessionSummary; now: number }) {
       <span className="row-sub">
         {folder}
         <span className="meta-activity">
-          {session.activity === undefined ? `working${terminal ? ' in a terminal' : ''}` : activityWords(session.activity.tool, session.activity.target)}
+          {/* No tool call yet in this turn: Claude is still thinking or writing. */}
+          {session.activity === undefined ? 'Thinking…' : activityName(session.activity.tool)}
         </span>
         {session.turnStartedAt !== undefined && <span className="meta-time">{clock(session.turnStartedAt, now)}</span>}
-        {terminal && session.activity !== undefined && (
+        {terminal && (
           <span className="meta-icon" title="In a terminal">
             <TerminalIcon />
             <span className="visually-hidden">in a terminal</span>
@@ -80,24 +74,19 @@ function RowMeta({ session, now }: { session: SessionSummary; now: number }) {
 
 function Row({ session, active, favorite, now }: { session: SessionSummary; active: boolean; favorite: boolean; now: number }) {
   return (
-    <Link
-      to={`/s/${session.sessionId}`}
-      className="row"
-      data-state={session.state}
-      aria-current={active ? 'page' : undefined}
-      title={new Date(session.lastModified).toLocaleString()}
-    >
-      <span className="dot" />
-      <span className="row-title">
-        {favorite && (
-          <span className="row-star" aria-label="Favorite">
-            <StarIcon filled />
-          </span>
-        )}
-        {titleOf(session)}
-      </span>
-      <RowMeta session={session} now={now} />
-    </Link>
+    <div className="row" data-state={session.state} data-unread={session.unread === true && !active ? '' : undefined}>
+      <Link
+        to={`/s/${session.sessionId}`}
+        className="row-link"
+        aria-current={active ? 'page' : undefined}
+        title={new Date(session.lastModified).toLocaleString()}
+      >
+        <span className="dot" />
+        <span className="row-title">{titleOf(session)}</span>
+        <RowMeta session={session} now={now} />
+      </Link>
+      <FavoriteButton sessionId={session.sessionId} favorite={favorite} />
+    </div>
   );
 }
 
@@ -157,7 +146,7 @@ function InlineAnswer({ request, busy, onAnswer }: { request: PendingRequest; bu
   );
 }
 
-function NeedsYouCard({ session, now, onChanged }: { session: SessionSummary; now: number; onChanged: () => void }) {
+function NeedsYouCard({ session, favorite, now, onChanged }: { session: SessionSummary; favorite: boolean; now: number; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -175,15 +164,17 @@ function NeedsYouCard({ session, now, onChanged }: { session: SessionSummary; no
 
   return (
     <article className="card" aria-labelledby={`card-${session.sessionId}`}>
-      <Link to={open} className="card-head">
-        <span className="dot" data-state={session.state} />
-        <span className="card-title" id={`card-${session.sessionId}`}>
-          {titleOf(session)}
-        </span>
-        <RowMeta session={session} now={now} />
-      </Link>
+      <div className="card-top">
+        <Link to={open} className="card-head">
+          <span className="dot" data-state={session.state} />
+          <span className="card-title" id={`card-${session.sessionId}`}>
+            {titleOf(session)}
+          </span>
+          <RowMeta session={session} now={now} />
+        </Link>
+        <FavoriteButton sessionId={session.sessionId} favorite={favorite} />
+      </div>
       {session.state === 'conflict' && <p className="card-note">Close the extra terminal, then continue here.</p>}
-      {session.state === 'waiting' && session.owner === 'terminal' && <p className="card-note">Answer it in the terminal, or take the session over.</p>}
       {inline && <InlineAnswer request={session.request!} busy={busy} onAnswer={answer} />}
       {session.state === 'waiting' && session.owner === 'daemon' && !inline && (
         <Link to={open} className="text-button card-open">
@@ -207,128 +198,218 @@ function NeedsYouCard({ session, now, onChanged }: { session: SessionSummary; no
 type Props = {
   sessions: SessionSummary[];
   activeId: string | null;
+  // The model Deep search asks; null while it is off in Settings.
+  searchModel: string | null;
   onChanged: () => void;
 };
 
-export default function Sessions({ sessions, activeId, onChanged }: Props) {
+type Deep =
+  | { status: 'idle' }
+  | { status: 'running' }
+  | { status: 'done'; description: string; sessionIds: string[] }
+  | { status: 'failed'; message: string };
+
+export default function Sessions({ sessions, activeId, searchModel, onChanged }: Props) {
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>({ kind: 'all' });
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [onlyUnread, setOnlyUnread] = useState(false);
+  const [deep, setDeep] = useState<Deep>({ status: 'idle' });
+  // Folders the owner opened or closed by hand, until another session is opened.
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const favorites = useFavorites();
-  const collapsed = useCollapsedFolders();
   const now = useNow(1000);
+
+  useEffect(() => setToggled({}), [activeId]);
 
   const text = query.trim().toLowerCase();
   const visible = sessions.filter(
     (session) =>
-      matches(filter, session, favorites) &&
+      (!onlyFavorites || favorites.has(session.sessionId)) &&
+      (!onlyUnread || isUnread(session)) &&
       [titleOf(session), session.title, session.cwd].some((field) => field.toLowerCase().includes(text)),
   );
 
   // Sessions arrive newest first. A session shows once, in the first group it belongs to.
   const waiting = visible.filter(needsYou).toReversed();
   const working = visible.filter((session) => session.state === 'running');
-  const rest = visible.filter((session) => !needsYou(session) && session.state !== 'running');
+  const unread = visible.filter(isUnread);
+  const rest = visible.filter((session) => !needsYou(session) && session.state !== 'running' && !isUnread(session));
   const starred = rest.filter((session) => favorites.has(session.sessionId));
   const folders = Map.groupBy(
     rest.filter((session) => !favorites.has(session.sessionId)),
     (session) => session.cwd,
   );
 
-  const folderChips = [...new Set(sessions.map((session) => session.cwd))].filter((cwd) => cwd.length > 0).slice(0, FOLDER_CHIPS);
-  const chips: Array<{ label: string; filter: Filter }> = [
-    { label: 'All', filter: { kind: 'all' } },
-    { label: 'Favorites', filter: { kind: 'favorites' } },
-    { label: 'Needs you', filter: { kind: 'waiting' } },
-    { label: 'Working', filter: { kind: 'running' } },
-    ...folderChips.map((cwd) => ({ label: folderName(cwd), filter: { kind: 'folder', cwd } as Filter })),
-  ];
+  // The open session is being read, whatever the list last heard from the computer.
+  function isUnread(session: SessionSummary): boolean {
+    return session.unread === true && session.sessionId !== activeId;
+  }
 
   const row = (session: SessionSummary) => (
     <Row session={session} active={session.sessionId === activeId} favorite={favorites.has(session.sessionId)} now={now} key={session.sessionId} />
   );
 
+  const write = (value: string): void => {
+    setQuery(value);
+    setDeep({ status: 'idle' });
+  };
+
+  const runDeep = (): void => {
+    const description = query.trim();
+    setDeep({ status: 'running' });
+    postJson<{ sessionIds: string[] }>('/api/search', { description }).then(
+      (found) => setDeep({ status: 'done', description, sessionIds: found.sessionIds }),
+      (caught: unknown) => setDeep({ status: 'failed', message: `Deep search failed. ${String(caught)}` }),
+    );
+  };
+
+  const canDeep = searchModel !== null && text.length > 0 && deep.status !== 'running';
+  // A session the search found can be gone from the list by the time the answer arrives.
+  const found = deep.status === 'done' ? deep.sessionIds.map((id) => sessions.find((session) => session.sessionId === id)).filter((session) => session !== undefined) : [];
+
   return (
     <nav className="list" aria-label="Sessions">
-      <input
-        className="field"
-        type="search"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        placeholder="Search sessions"
-        aria-label="Search sessions by title or folder"
-      />
-      <div className="chips" role="group" aria-label="Show">
-        {chips.map((chip) => (
-          <button className="chip" aria-pressed={sameFilter(chip.filter, filter)} key={chip.label + JSON.stringify(chip.filter)} onClick={() => setFilter(chip.filter)}>
-            {chip.filter.kind === 'favorites' && <StarIcon filled={false} />}
-            {chip.label}
-          </button>
-        ))}
-      </div>
-
-      {sessions.length === 0 && (
-        <p className="empty">
-          No sessions yet. Start one with New session, or run <code>claude</code> in a terminal on the computer and it appears here.
-        </p>
-      )}
-      {sessions.length > 0 && visible.length === 0 && (
-        <p className="empty">
-          Nothing to show{text.length > 0 ? ` for “${query.trim()}”` : ' here'}.{' '}
-          <button
-            className="text-button"
-            onClick={() => {
-              setQuery('');
-              setFilter({ kind: 'all' });
-            }}
-          >
-            Show all sessions
-          </button>
-        </p>
-      )}
-      {sessions.length > 0 && filter.kind === 'all' && text.length === 0 && waiting.length === 0 && (
-        <p className="all-clear">Nothing needs you right now.</p>
-      )}
-
-      {waiting.length > 0 && (
-        <section className="section" aria-label="Needs you">
-          <h2 className="group needs">Needs you · {waiting.length}</h2>
-          {waiting.map((session) => (
-            <NeedsYouCard session={session} now={now} onChanged={onChanged} key={session.sessionId} />
-          ))}
-        </section>
-      )}
-      {working.length > 0 && (
-        <section className="section">
-          <h2 className="group">Working · {working.length}</h2>
-          {working.map(row)}
-        </section>
-      )}
-      {starred.length > 0 && (
-        <section className="section">
-          <h2 className="group">Favorites</h2>
-          {starred.map(row)}
-        </section>
-      )}
-      {[...folders].map(([cwd, list]) => (
-        <details
-          className="folder-group"
-          open={!collapsed.has(cwd)}
-          key={cwd}
-          // Fires for the open state set from storage too; only a change the user made is stored.
-          onToggle={(event) => {
-            if (event.currentTarget.open === collapsed.has(cwd)) toggleFolder(cwd);
+      <div className="search">
+        <input
+          className="field"
+          type="search"
+          value={query}
+          onChange={(event) => write(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && canDeep) runDeep();
           }}
+          placeholder={searchModel === null ? 'Search sessions' : 'Search, or describe a session'}
+          aria-label="Search sessions by title or folder"
+        />
+        <button
+          className="icon-button search-unread"
+          aria-pressed={onlyUnread}
+          aria-label="Show only unread"
+          title={onlyUnread ? 'Showing only unread' : 'Show only unread: sessions that answered since you last opened them'}
+          onClick={() => setOnlyUnread(!onlyUnread)}
         >
-          <summary className="group folder-summary">
-            <span className="folder-label" title={cwd}>
-              {folderName(cwd)}
-            </span>
-            <span className="folder-count">{list.length}</span>
-            <ChevronIcon className="folder-chevron" />
-          </summary>
-          {list.map(row)}
-        </details>
-      ))}
+          <span className="unread-dot" />
+        </button>
+        <button
+          className="icon-button search-star"
+          aria-pressed={onlyFavorites}
+          aria-label="Show only favorites"
+          title={onlyFavorites ? 'Showing only favorites' : 'Show only favorites'}
+          onClick={() => setOnlyFavorites(!onlyFavorites)}
+        >
+          <StarIcon filled={onlyFavorites} />
+        </button>
+      </div>
+      {searchModel !== null && text.length > 0 && deep.status !== 'done' && (
+        <button className="button deep" disabled={!canDeep} onClick={runDeep} title="Asks the model picked in Settings to find the session you describe">
+          {deep.status === 'running' ? 'Searching…' : 'Deep search'}
+        </button>
+      )}
+      {deep.status === 'failed' && (
+        <p className="notice error" role="alert">
+          {deep.message}
+        </p>
+      )}
+
+      {/* Only the sessions scroll, so the scrollbar never narrows the search field above them. */}
+      <div className="list-scroll">
+        {deep.status === 'done' && (
+          <section className="section" aria-label="Deep search results">
+            <h2 className="group">
+              Deep search · {found.length} {found.length === 1 ? 'match' : 'matches'}, most likely first
+            </h2>
+            {found.length === 0 && <p className="empty">No session fits “{deep.description}”.</p>}
+            {found.map(row)}
+            <button className="text-button deep-back" onClick={() => write('')}>
+              Back to all sessions
+            </button>
+          </section>
+        )}
+
+        {deep.status !== 'done' && (
+          <>
+            {sessions.length === 0 && (
+              <p className="empty">
+                No sessions yet. Start one with New session, or run <code>claude</code> in a terminal on the computer and it appears here.
+              </p>
+            )}
+            {sessions.length > 0 && visible.length === 0 && (
+              <p className="empty">
+                {text.length > 0
+                  ? `Nothing to show for “${query.trim()}”.`
+                  : onlyUnread
+                    ? 'Nothing unread. Every answer has been opened.'
+                    : 'No favorites yet. The star on a session adds it.'}{' '}
+                <button
+                  className="text-button"
+                  onClick={() => {
+                    write('');
+                    setOnlyFavorites(false);
+                    setOnlyUnread(false);
+                  }}
+                >
+                  Show all sessions
+                </button>
+              </p>
+            )}
+            {sessions.length > 0 && !onlyFavorites && !onlyUnread && text.length === 0 && waiting.length === 0 && (
+              <p className="all-clear">Nothing needs you right now.</p>
+            )}
+
+            {waiting.length > 0 && (
+              <section className="section" aria-label="Needs you">
+                <h2 className="group needs">Needs you · {waiting.length}</h2>
+                {waiting.map((session) => (
+                  <NeedsYouCard session={session} favorite={favorites.has(session.sessionId)} now={now} onChanged={onChanged} key={session.sessionId} />
+                ))}
+              </section>
+            )}
+            {working.length > 0 && (
+              <section className="section">
+                <h2 className="group">Working · {working.length}</h2>
+                {working.map(row)}
+              </section>
+            )}
+            {unread.length > 0 && (
+              <section className="section">
+                <h2 className="group">Unread · {unread.length}</h2>
+                {unread.map(row)}
+              </section>
+            )}
+            {starred.length > 0 && (
+              <section className="section">
+                <h2 className="group">Favorites</h2>
+                {starred.map(row)}
+              </section>
+            )}
+            {[...folders].map(([cwd, list]) => {
+              // Closed unless the open session is one of its rows or a search is narrowing the list; a click overrides either.
+              // A favorite, working or waiting session is listed above, not here, so it does not open its folder.
+              const open = toggled[cwd] ?? (list.some((session) => session.sessionId === activeId) || text.length > 0);
+              return (
+                <details
+                  className="folder-group"
+                  open={open}
+                  key={cwd}
+                  // Fires for the open state React sets too; only a change the owner made is kept.
+                  onToggle={(event) => {
+                    if (event.currentTarget.open !== open) setToggled({ ...toggled, [cwd]: event.currentTarget.open });
+                  }}
+                >
+                  <summary className="group folder-summary">
+                    <span className="folder-label" title={cwd}>
+                      {folderName(cwd)}
+                    </span>
+                    <span className="folder-count">{list.length}</span>
+                    <ChevronIcon className="folder-chevron" />
+                  </summary>
+                  {list.map(row)}
+                </details>
+              );
+            })}
+          </>
+        )}
+      </div>
     </nav>
   );
 }
