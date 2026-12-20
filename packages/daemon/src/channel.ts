@@ -4,7 +4,7 @@ type Send = (message: DaemonMessage) => void;
 
 const BUFFER_SIZE = 500;
 
-type StreamPayload = { type?: string; parent_tool_use_id?: string | null; event?: { type: string } };
+type StreamPayload = { type?: string; subtype?: string; task_id?: string; parent_tool_use_id?: string | null; event?: { type: string } };
 
 // Fans a session's events out to its subscribers and replays recent ones to a client that joins late.
 // The replay is always made of whole messages, plus the streaming events of the reply being written
@@ -22,6 +22,19 @@ export class SessionChannel {
     this.notify(event);
     const payload = message as StreamPayload;
     if (payload.type !== 'stream_event') {
+      // A task reports progress after every tool it uses, and each report holds the whole of it, so a late client
+      // needs only the last one. Kept, they would push the conversation out of the buffer.
+      if (payload.type === 'system' && payload.subtype === 'task_progress') {
+        // The buffer holds only events.
+        const earlier = this.buffer.findIndex((buffered) => {
+          const old = (buffered as Extract<DaemonMessage, { type: 'event' }>).message as StreamPayload;
+          return old.subtype === 'task_progress' && old.task_id === payload.task_id;
+        });
+        if (earlier !== -1) {
+          this.buffer.splice(earlier, 1);
+          this.wholeCount -= 1;
+        }
+      }
       this.buffer.push(event);
       this.wholeCount += 1;
       if (this.wholeCount > BUFFER_SIZE) {

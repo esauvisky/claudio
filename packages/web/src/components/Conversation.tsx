@@ -1,7 +1,7 @@
 import { memo, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
-import { type Picture, type Segment, type Step, activityWords, currentTurnSteps, summarizeTurn } from '../chat.js';
+import { type Picture, type Segment, type Step, type Task, activityName, activityWords, currentTurnSteps, summarizeTurn } from '../chat.js';
 import { CheckIcon, ChevronIcon, CopyIcon } from '../icons.js';
 import { clock, useNow } from '../time.js';
 
@@ -141,6 +141,43 @@ function Thumbs({ pictures, name, onOpenImage }: { pictures: Picture[]; name: st
   );
 }
 
+function duration(ms: number): string {
+  return clock(0, ms);
+}
+
+// How a task a tool call started is getting on: whether it still runs, what it is doing, how far it got.
+function TaskLine({ task }: { task: Task }) {
+  const doing = task.summary ?? (task.status === 'running' && task.lastTool !== null ? activityName(task.lastTool) : null);
+  return (
+    <p className="task" data-status={task.status}>
+      <span className="task-status">{task.status}</span>
+      <span className="task-text">
+        <span className="task-description">{task.description}</span>
+        {doing !== null && <span className="task-doing"> · {doing}</span>}
+      </span>
+      <span className="task-meta">
+        {task.toolUses} {task.toolUses === 1 ? 'tool' : 'tools'} · {duration(task.durationMs)}
+      </span>
+    </p>
+  );
+}
+
+// The tasks the given steps started, in the order the steps ran.
+function TaskLines({ steps, tasks }: { steps: Step[]; tasks: Map<string, Task> }) {
+  const started = steps.flatMap((step) => {
+    const task = step.toolUseId === null ? undefined : tasks.get(step.toolUseId);
+    return task === undefined ? [] : [{ key: step.key, task }];
+  });
+  if (started.length === 0) return null;
+  return (
+    <div className="tasks">
+      {started.map(({ key, task }) => (
+        <TaskLine task={task} key={key} />
+      ))}
+    </div>
+  );
+}
+
 // One tool call, or one stretch of thinking: a row that opens to its arguments and its result. Images a
 // tool returned show under the row without opening it.
 function ToolRow({ step, pending, onOpenImage }: { step: Step; pending: Pending; onOpenImage: OpenImage }) {
@@ -191,10 +228,12 @@ function ShownImage({ step, onOpenImage }: { step: Step; onOpenImage: OpenImage 
 }
 
 // A finished run of work, folded into one line: how many steps, which tools, and how many failed. Opens to the rows.
-function WorkGroup({ steps, onOpenImage }: { steps: Step[]; onOpenImage: OpenImage }) {
+// The tasks its steps started stay in view under the line, since they can outlast it.
+function WorkGroup({ steps, tasks, onOpenImage }: { steps: Step[]; tasks: Map<string, Task>; onOpenImage: OpenImage }) {
   const byName = Map.groupBy(steps, (step) => step.name);
   const failed = steps.filter((step) => step.result !== null && step.result.isError).length;
   return (
+    <>
     <details className="turn work-group">
       <summary>
         <span>
@@ -210,6 +249,8 @@ function WorkGroup({ steps, onOpenImage }: { steps: Step[]; onOpenImage: OpenIma
         ))}
       </div>
     </details>
+    <TaskLines steps={steps} tasks={tasks} />
+    </>
   );
 }
 
@@ -262,6 +303,8 @@ function WorkingLine({ segments, turnStartedAt }: { segments: Segment[]; turnSta
 type Props = {
   sessionId: string;
   segments: Segment[];
+  // The tasks tool calls started, keyed by the id of the call.
+  tasks: Map<string, Task>;
   // The state of the turn in progress, here or in the terminal that holds the session.
   pending: Pending;
   loaded: boolean;
@@ -269,7 +312,7 @@ type Props = {
   onOpenImage: OpenImage;
 };
 
-export default function Conversation({ sessionId, segments, pending, loaded, turnStartedAt, onOpenImage }: Props) {
+export default function Conversation({ sessionId, segments, tasks, pending, loaded, turnStartedAt, onOpenImage }: Props) {
   if (segments.length === 0 && !loaded) {
     return (
       <div className="skeleton" aria-label="Loading the conversation">
@@ -346,7 +389,7 @@ export default function Conversation({ sessionId, segments, pending, loaded, tur
         // it folds into one line; an image Claude showed the owner stays in view.
         if (own === null) {
           const rows = steps.filter((step) => step.kind !== 'image');
-          if (rows.length > 0) shown.push(<WorkGroup steps={rows} onOpenImage={onOpenImage} key={segment.key} />);
+          if (rows.length > 0) shown.push(<WorkGroup steps={rows} tasks={tasks} onOpenImage={onOpenImage} key={segment.key} />);
           for (const step of steps.filter((step) => step.kind === 'image')) {
             shown.push(<ShownImage step={step} onOpenImage={onOpenImage} key={step.key} />);
           }
@@ -361,6 +404,7 @@ export default function Conversation({ sessionId, segments, pending, loaded, tur
                 <ToolRow step={step} pending={own} onOpenImage={onOpenImage} key={step.key} />
               ),
             )}
+            <TaskLines steps={steps} tasks={tasks} />
           </div>,
         );
       }

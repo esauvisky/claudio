@@ -334,6 +334,7 @@ export class Sessions {
           systemPrompt: { type: 'preset', preset: 'claude_code' },
           allowDangerouslySkipPermissions: true,
           includePartialMessages: true,
+          agentProgressSummaries: true,
           canUseTool: this.canUseTool(sessionId),
           mcpServers: { claudio: imageServer },
           ...identity,

@@ -2245,3 +2245,56 @@ textarea:disabled {
     transition: none;
   }
 }
+
+/* The tasks a run of work started, such as subagents: one line each, in view while the run is folded. */
+.tasks {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 8px;
+}
+
+.task {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+  color: var(--soft);
+  font-size: var(--t-xs);
+}
+
+.task-status {
+  flex: none;
+  font-weight: 600;
+}
+
+.task[data-status='running'] .task-status {
+  color: var(--accent-text);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.task[data-status='failed'] .task-status {
+  color: var(--red-text);
+}
+
+.task-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-description {
+  color: var(--ink);
+}
+
+.task-meta {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task[data-status='running'] .task-status {
+    animation: none;
+  }
+}

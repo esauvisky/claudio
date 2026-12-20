@@ -10,7 +10,7 @@ import type {
   SlashCommand,
 } from '@claudio/protocol';
 import { api } from '../api.js';
-import { type ChatItem, type WritingBlock, applyStreamEvent, dropFinished, toChatItem, toSegments, upsertItem } from '../chat.js';
+import { type ChatItem, type Task, type WritingBlock, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, toChatItem, toSegments, upsertItem } from '../chat.js';
 import { BackIcon, MoreIcon, StarIcon, TerminalIcon } from '../icons.js';
 import { Link } from '../nav.js';
 import { toggleFavorite, useFavorites } from '../prefs.js';
@@ -56,6 +56,7 @@ function placeholderFor(connected: boolean, state: SessionState, owner: SessionO
 export default function Session({ sessionId, summary, onStateChange }: Props) {
   const [items, setItems] = useState<ChatItem[]>([]);
   const [writing, setWriting] = useState<WritingBlock[]>([]);
+  const [tasks, setTasks] = useState<Map<string, Task>>(new Map());
   const [loaded, setLoaded] = useState(false);
   const [state, setState] = useState<SessionState>('stored');
   const [owner, setOwner] = useState<SessionOwner>('none');
@@ -83,7 +84,11 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
   const onMessage = (message: DaemonMessage): void => {
     switch (message.type) {
       case 'event': {
-        const payload = message.message as { type: string; parent_tool_use_id?: string | null; event?: never };
+        const payload = message.message as { type: string; subtype?: string; parent_tool_use_id?: string | null; event?: never };
+        if (isTaskEvent(payload)) {
+          setTasks((current) => applyTaskEvent(current, payload));
+          return;
+        }
         if (payload.type === 'stream_event') {
           // A subagent streams its own replies; only the main thread's reply is shown being written.
           if (payload.parent_tool_use_id === null) setWriting((blocks) => applyStreamEvent(blocks, payload.event!));
@@ -402,6 +407,7 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
             <Conversation
               sessionId={sessionId}
               segments={segments}
+              tasks={tasks}
               pending={pending}
               loaded={loaded}
               turnStartedAt={summary === undefined ? undefined : summary.turnStartedAt}

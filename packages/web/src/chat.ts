@@ -218,6 +218,8 @@ export function dropFinished(writing: WritingBlock[], finished: ChatItem): Writi
 export type Step = {
   key: string;
   kind: 'tool' | 'thinking' | 'image';
+  // The id of the tool call, which the SDK's task events name. Null for thinking.
+  toolUseId: string | null;
   // The tool's own name, as the SDK reports it.
   tool: string;
   name: string;
@@ -269,13 +271,14 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
         case 'thinking':
           // Stored transcripts keep only the signature of a thinking block, so its text is empty there.
           if (block.text.length > 0) {
-            addStep({ key, kind: 'thinking', tool: 'Thinking', name: 'Thinking', preview: block.text, args: {}, input: block.text, result: null });
+            addStep({ key, kind: 'thinking', toolUseId: null, tool: 'Thinking', name: 'Thinking', preview: block.text, args: {}, input: block.text, result: null });
           }
           return;
         case 'tool_use': {
           const step: Step = {
             key,
             kind: block.name === SHOW_IMAGE_TOOL ? 'image' : 'tool',
+            toolUseId: block.id,
             tool: block.name,
             name: toolLabel(block.name),
             preview: prefix !== null && block.preview.startsWith(prefix) ? block.preview.slice(prefix.length) : block.preview,
@@ -291,7 +294,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
           const result = { text: block.text, pictures: block.pictures, isError: block.isError };
           const step = stepsById.get(block.toolUseId);
           // The call is missing when a client joins mid-turn and the replay starts after it.
-          if (step === undefined) addStep({ key, kind: 'tool', tool: '', name: 'Tool result', preview: '', args: {}, input: '', result });
+          if (step === undefined) addStep({ key, kind: 'tool', toolUseId: block.toolUseId, tool: '', name: 'Tool result', preview: '', args: {}, input: '', result });
           else step.result = result;
           return;
         }
@@ -321,4 +324,73 @@ export function summarizeTurn(steps: Step[]): TurnSummary {
     commands: tools.filter((step) => step.tool === 'Bash').map((step) => step.preview),
     failed: tools.filter((step) => step.result !== null && step.result.isError).length,
   };
+}
+
+// A task a tool call started, such as a subagent or a background command, as the SDK reports its progress.
+export type Task = {
+  description: string;
+  status: 'running' | 'completed' | 'failed' | 'stopped';
+  toolUses: number;
+  durationMs: number;
+  lastTool: string | null;
+  // The model's one-line account of what the task is doing, or once it ends, of what it did.
+  summary: string | null;
+};
+
+type TaskEvent =
+  | { subtype: 'task_started'; tool_use_id?: string; description: string }
+  | {
+      subtype: 'task_progress';
+      tool_use_id?: string;
+      description: string;
+      usage: { tool_uses: number; duration_ms: number };
+      last_tool_name?: string;
+      summary?: string;
+    }
+  | {
+      subtype: 'task_notification';
+      tool_use_id?: string;
+      status: 'completed' | 'failed' | 'stopped';
+      summary: string;
+      usage?: { tool_uses: number; duration_ms: number };
+    };
+
+const TASK_EVENTS = ['task_started', 'task_progress', 'task_notification'];
+
+export function isTaskEvent(raw: { type: string; subtype?: string }): boolean {
+  return raw.type === 'system' && TASK_EVENTS.includes(raw.subtype!);
+}
+
+// Folds one task event into the tasks, keyed by the tool call that started each. A task no tool call
+// started has nowhere to show, so it is left out.
+export function applyTaskEvent(tasks: Map<string, Task>, raw: unknown): Map<string, Task> {
+  const event = raw as TaskEvent;
+  if (event.tool_use_id === undefined) return tasks;
+  const id = event.tool_use_id;
+  const next = new Map(tasks);
+  if (event.subtype === 'task_started') {
+    next.set(id, { description: event.description, status: 'running', toolUses: 0, durationMs: 0, lastTool: null, summary: null });
+    return next;
+  }
+  // A client that joined after the task started has missed its start event.
+  const known = tasks.get(id) ?? { description: '', status: 'running', toolUses: 0, durationMs: 0, lastTool: null, summary: null };
+  if (event.subtype === 'task_progress') {
+    next.set(id, {
+      ...known,
+      description: event.description,
+      toolUses: event.usage.tool_uses,
+      durationMs: event.usage.duration_ms,
+      lastTool: event.last_tool_name ?? known.lastTool,
+      summary: event.summary ?? known.summary,
+    });
+    return next;
+  }
+  next.set(id, {
+    ...known,
+    status: event.status,
+    summary: event.summary,
+    toolUses: event.usage === undefined ? known.toolUses : event.usage.tool_uses,
+    durationMs: event.usage === undefined ? known.durationMs : event.usage.duration_ms,
+  });
+  return next;
 }
