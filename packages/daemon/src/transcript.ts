@@ -67,6 +67,31 @@ export function isPrompt(row: TranscriptRow): boolean {
   );
 }
 
+// When the last row with a timestamp was written, undefined when none has one. Bookkeeping rows without one can be megabytes long, so the
+// window read from the end grows until it holds a whole timestamped row.
+export function lastRowAt(path: string): number | undefined {
+  const size = statSync(path).size;
+  const fd = openSync(path, 'r');
+  try {
+    for (let window = 64 * 1024; ; window *= 2) {
+      const start = Math.max(0, size - window);
+      const buffer = Buffer.alloc(size - start);
+      readSync(fd, buffer, 0, buffer.length, start);
+      const lines = buffer.toString('utf8').split('\n');
+      lines.pop();
+      if (start > 0) lines.shift();
+      const row = lines
+        .filter((line) => line.length > 0)
+        .map((line) => JSON.parse(line) as { timestamp?: string })
+        .findLast((candidate) => candidate.timestamp !== undefined);
+      if (row !== undefined) return Date.parse(row.timestamp!);
+      if (start === 0) return undefined;
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
 // When the current turn started, and the tool call it made last, read from the end of the transcript.
 export function turnActivity(path: string): { activity?: SessionActivity; turnStartedAt?: number } {
   const size = statSync(path).size;

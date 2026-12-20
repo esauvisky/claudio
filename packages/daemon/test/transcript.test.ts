@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import type { DaemonMessage } from '@claudio/protocol';
 import { SessionChannel } from '../src/channel.js';
-import { TranscriptTail, turnActivity } from '../src/transcript.js';
+import { lastRowAt, TranscriptTail, turnActivity } from '../src/transcript.js';
 
 describe('TranscriptTail', () => {
   it('emits only message rows appended after it started, and holds back a half-written row', async () => {
@@ -96,5 +96,19 @@ describe('turnActivity', () => {
     const filler = toolUse('Read', { file_path: 'x'.repeat(1024) });
     const path = transcript([prompt('2026-12-19T10:00:00.000Z'), ...Array<object>(600).fill(filler)]);
     expect(turnActivity(path)).toEqual({});
+  });
+});
+
+describe('lastRowAt', () => {
+  it('skips trailing rows without a timestamp, even ones longer than the first window', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'claudio-last-row-')), 'session.jsonl');
+    const rows = [
+      { type: 'user', timestamp: '2026-12-19T10:00:00.000Z' },
+      { type: 'system', timestamp: '2026-12-19T11:08:21.099Z' },
+      { type: 'api-request-blob', message: 'x'.repeat(200 * 1024) },
+      { type: 'mode', mode: 'normal' },
+    ];
+    writeFileSync(path, rows.map((row) => `${JSON.stringify(row)}\n`).join(''));
+    expect(lastRowAt(path)).toBe(Date.parse('2026-12-19T11:08:21.099Z'));
   });
 });

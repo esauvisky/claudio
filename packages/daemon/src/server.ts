@@ -23,7 +23,7 @@ import { Push } from './push.js';
 import { Sessions } from './sessions.js';
 import { Takeover } from './takeover.js';
 import { TerminalMonitor } from './terminal.js';
-import { turnActivity } from './transcript.js';
+import { lastRowAt, turnActivity } from './transcript.js';
 
 const COOKIE = 'claudio_token';
 const YEAR_SECONDS = 365 * 24 * 60 * 60;
@@ -89,6 +89,12 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
     return {};
   });
 
+  // A transcript with no timestamped row holds nothing to read.
+  const isAnswerUnread = (sessionId: string): boolean => {
+    const at = lastRowAt(catalog.transcriptPath(sessionId));
+    return at !== undefined && seen.isUnread(sessionId, at);
+  };
+
   app.get('/api/sessions', async () => {
     const summaries = await catalog.list(sessions.states());
     return summaries.map((summary) => ({
@@ -96,8 +102,12 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
       waitingFor: sessions.waitingFor(summary.sessionId),
       request: sessions.request(summary.sessionId),
       autoTitle: naming.title(summary.sessionId),
-      // Only a session between turns has an answer waiting to be read.
-      unread: (summary.state === 'idle' || summary.state === 'stored') && seen.isUnread(summary.sessionId, summary.lastModified),
+      // Only a session between turns has an answer waiting to be read. A Claude Code process left open touches
+      // its transcript about hourly without writing to it, so a newer mtime only makes the last row worth reading.
+      unread:
+        (summary.state === 'idle' || summary.state === 'stored') &&
+        seen.isUnread(summary.sessionId, summary.lastModified) &&
+        isAnswerUnread(summary.sessionId),
       ...(summary.state === 'running' || summary.state === 'waiting'
         ? turnActivity(catalog.transcriptPath(summary.sessionId))
         : {}),
