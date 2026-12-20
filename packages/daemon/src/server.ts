@@ -1,5 +1,5 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
-import { createReadStream, createWriteStream, mkdirSync, readdirSync, realpathSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -13,14 +13,14 @@ import fastifyWebsocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import type { PushSubscription } from 'web-push';
 import { Catalog } from './catalog.js';
-import { type Config, loadToken } from './config.js';
+import { type Config, loadToken, stateDir } from './config.js';
 import { Hooks } from './hooks.js';
 import { Naming } from './naming.js';
 import { DeepSearch } from './search.js';
 import { Seen } from './seen.js';
 import { ProtocolServer } from './protocol.js';
 import { Push } from './push.js';
-import { Sessions } from './sessions.js';
+import { type SessionSnapshot, Sessions } from './sessions.js';
 import { Takeover } from './takeover.js';
 import { TerminalMonitor } from './terminal.js';
 import { lastRowAt, turnActivity } from './transcript.js';
@@ -51,6 +51,23 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
   const hooks = new Hooks(push, sessions);
   const search = new DeepSearch(catalog, naming);
   const settings = () => ({ ...naming.settings(), searchModel: search.searchModel() });
+
+  // The sessions the daemon held when it last stopped, reopened so a restart does not leave them stored.
+  // The file goes only once all are back, so a failed reopen leaves the rest of the list for the next start.
+  const reopenPath = join(stateDir(), 'reopen.json');
+  if (existsSync(reopenPath)) {
+    for (const snapshot of JSON.parse(readFileSync(reopenPath, 'utf8')) as SessionSnapshot[]) {
+      // A terminal may have resumed it while the daemon was down, and two processes on one session diverge.
+      if (catalog.holder(snapshot.sessionId, undefined).owner === 'terminal') continue;
+      // The user may have deleted it while the daemon was down.
+      if ((await getSessionInfo(snapshot.sessionId)) === undefined) {
+        console.error(`not reopening ${snapshot.sessionId}: its transcript is gone`);
+        continue;
+      }
+      await sessions.restore(snapshot);
+    }
+    rmSync(reopenPath);
+  }
 
   const isToken = (candidate: string | undefined): boolean => {
     if (candidate === undefined) return false;
@@ -209,6 +226,7 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
 
   await app.listen({ host: config.bind, port: config.port });
   return async () => {
+    writeFileSync(reopenPath, JSON.stringify(sessions.snapshot()));
     hooks.stop();
     naming.stop();
     await app.close();

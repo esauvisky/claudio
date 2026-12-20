@@ -48,7 +48,22 @@ type LiveSession = {
   queue: QueuedPrompt[];
   // An interrupted turn leaves the queue alone: the user stopped Claude, so the next prompt is theirs to send.
   interrupted: boolean;
+  // The model and effort the user picked; null keeps the one Claude Code loads from its settings.
+  chosen: { model: string | null; effort: string | null };
 };
+
+// What a restart has to carry over for a session the daemon holds, since only the old Claude process knew it.
+export type SessionSnapshot = {
+  sessionId: string;
+  cut: boolean;
+  model: string | null;
+  effort: string | null;
+  permissionMode: string | null;
+  queue: QueuedPrompt[];
+  interrupted: boolean;
+};
+
+const CUT_SHORT = 'claudio restarted while this turn was running, which cut it short. Continue where you left off.';
 
 const SHOW_IMAGE_TYPES: Record<string, string> = {
   png: 'image/png',
@@ -161,6 +176,31 @@ export class Sessions {
     this.start(sessionId, info.cwd, { resume: sessionId });
   }
 
+  snapshot(): SessionSnapshot[] {
+    return [...this.live.values()].map((session) => ({
+      sessionId: session.sessionId,
+      cut: session.state === 'running' || session.state === 'waiting',
+      model: session.chosen.model,
+      effort: session.chosen.effort,
+      permissionMode: session.settings.permissionMode,
+      queue: session.queue,
+      interrupted: session.interrupted,
+    }));
+  }
+
+  async restore(snapshot: SessionSnapshot): Promise<void> {
+    await this.open(snapshot.sessionId);
+    // null: the user never picked one, or the process had not reported its mode yet.
+    if (snapshot.model !== null) await this.setModel(snapshot.sessionId, snapshot.model);
+    if (snapshot.effort !== null) await this.setEffort(snapshot.sessionId, snapshot.effort);
+    if (snapshot.permissionMode !== null) await this.setPermissionMode(snapshot.sessionId, snapshot.permissionMode);
+    const session = this.get(snapshot.sessionId);
+    session.queue = snapshot.queue;
+    session.interrupted = snapshot.interrupted;
+    this.notifyQueue(session);
+    if (snapshot.cut) this.send(snapshot.sessionId, CUT_SHORT, []);
+  }
+
   send(sessionId: string, text: string, attachments: Attachment[]): void {
     const session = this.get(sessionId);
     session.interrupted = false;
@@ -241,12 +281,14 @@ export class Sessions {
     // configured gateway refuses that request as an empty response, so every listed gateway model failed to apply.
     // The model only ever comes from supportedModels(), so there is nothing left to confirm.
     await session.query.applyFlagSettings({ model });
+    session.chosen.model = model;
     this.setSettings(session, { model });
   }
 
   async setEffort(sessionId: string, effort: string): Promise<void> {
     const session = this.get(sessionId);
     await session.query.applyFlagSettings({ effortLevel: effort as EffortLevel });
+    session.chosen.effort = effort;
     this.setSettings(session, { effort });
   }
 
@@ -330,8 +372,10 @@ export class Sessions {
       lastReply: '',
       queue: [],
       interrupted: false,
-      // Settings, permission mode, plugins, agents, hooks and env are left out on purpose: the CLI then loads them
+      chosen: { model: null, effort: null },
+      // Settings, permission mode, plugins, agents and hooks are left out on purpose: the CLI then loads them
       // exactly as it does in a terminal. The user's own MCP servers still load; claudio adds one of its own.
+      // The env is the daemon's own plus the session's id, which `claudio restart` run in the session reads.
       query: query({
         prompt: input,
         options: {
@@ -343,6 +387,7 @@ export class Sessions {
           agentProgressSummaries: true,
           canUseTool: this.canUseTool(sessionId),
           mcpServers: { claudio: imageServer },
+          env: { ...process.env, CLAUDIO_SESSION_ID: sessionId },
           ...identity,
         },
       }),
