@@ -46,9 +46,10 @@ export type DaemonSettings = {
 
 export type QueuedPrompt ={ id: string; text: string; attachments: Attachment[] };
 
+// `number` is the n of the `[Image #n]` or `[File #n: name]` token the composer wrote into the message for it.
 export type Attachment =
-  | { kind: 'image'; path: string; mediaType: string }
-  | { kind: 'file'; path: string; name: string };
+  | { kind: 'image'; number: number; path: string; mediaType: string }
+  | { kind: 'file'; number: number; path: string; name: string };
 
 export type AnswerPayload =
   | { kind: 'question'; answers: Record<string, string> }

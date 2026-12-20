@@ -14,6 +14,13 @@ type Draft = { text: string; attached: Attached[] };
 
 const draftKey = (sessionId: string): string => `claudio.draft.${sessionId}`;
 
+// What the message text calls an attachment, so the owner can point at it; the daemon labels the attachment with the same.
+function token(number: number, fileName: string | null): string {
+  return fileName === null ? `[Image #${number}]` : `[File #${number}: ${fileName}]`;
+}
+
+const lastNumber = (attachments: Attachment[]): number => Math.max(0, ...attachments.map((attachment) => attachment.number));
+
 function loadDraft(sessionId: string): Draft {
   const stored = localStorage.getItem(draftKey(sessionId));
   return stored === null ? { text: '', attached: [] } : (JSON.parse(stored) as Draft);
@@ -42,14 +49,17 @@ type Props = {
 };
 
 export default function Composer({ ref, sessionId, commands, canPrompt, placeholder, canStop, onQueue, settings, onSend, onStop, onError }: Props) {
-  const [draft, setDraft] = useState(() => loadDraft(sessionId).text);
-  const [attached, setAttached] = useState(() => loadDraft(sessionId).attached);
+  const [saved] = useState(() => loadDraft(sessionId));
+  const [draft, setDraft] = useState(saved.text);
+  const [attached, setAttached] = useState(saved.attached);
   const [uploading, setUploading] = useState(0);
   const [menuIndex, setMenuIndex] = useState(0);
   const [menuClosed, setMenuClosed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const input = useRef<HTMLTextAreaElement>(null);
+  // The number the last attachment of this message got. Removing one does not free its number: the text may still name it.
+  const numbered = useRef(lastNumber(saved.attached.map((entry) => entry.attachment)));
   const filePicker = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -60,7 +70,8 @@ export default function Composer({ ref, sessionId, commands, canPrompt, placehol
   useImperativeHandle(ref, () => ({
     fill: (text, attachments) => {
       setDraft(text);
-      setAttached(attachments.map((attachment) => ({ attachment, label: attachment.kind === 'file' ? attachment.name : 'image' })));
+      setAttached(attachments.map((attachment) => ({ attachment, label: token(attachment.number, attachment.kind === 'file' ? attachment.name : null) })));
+      numbered.current = lastNumber(attachments);
       input.current!.focus();
     },
   }));
@@ -93,6 +104,7 @@ export default function Composer({ ref, sessionId, commands, canPrompt, placehol
     );
     setDraft('');
     setAttached([]);
+    numbered.current = 0;
   };
 
   const attach = async (files: File[]): Promise<void> => {
@@ -102,14 +114,21 @@ export default function Composer({ ref, sessionId, commands, canPrompt, placehol
       onError(`A message takes at most ${MAX_IMAGES} images and ${MAX_FILES} files.`);
       return;
     }
+    // The tokens go in at the cursor right away, as in the Claude Code CLI, while the files upload.
+    const numbers = files.map(() => ++numbered.current);
+    const labels = files.map((file, index) => token(numbers[index]!, isImage(file) ? null : file.name));
+    const field = input.current!;
+    field.setRangeText(`${labels.join(' ')} `, field.selectionStart, field.selectionEnd, 'end');
+    write(field.value);
     setUploading((count) => count + files.length);
     try {
-      for (const file of files) {
+      for (const [index, file] of files.entries()) {
         const upload = await uploadFile(sessionId, file);
+        const number = numbers[index]!;
         const attachment: Attachment = isImage(file)
-          ? { kind: 'image', path: upload.path, mediaType: upload.mediaType }
-          : { kind: 'file', path: upload.path, name: upload.name };
-        setAttached((current) => [...current, { attachment, label: upload.name }]);
+          ? { kind: 'image', number, path: upload.path, mediaType: upload.mediaType }
+          : { kind: 'file', number, path: upload.path, name: upload.name };
+        setAttached((current) => [...current, { attachment, label: labels[index]! }]);
       }
     } finally {
       setUploading((count) => count - files.length);

@@ -233,6 +233,8 @@ export type Step = {
 // The conversation as it is read: what the user said, what Claude said, and the work in between as one run.
 export type Segment =
   | { kind: 'said'; key: string; text: string }
+  // The token the daemon labels an attachment of the user's message with, as the composer wrote it into the text.
+  | { kind: 'attached'; key: string; label: string }
   | { kind: 'picture'; key: string; picture: Picture }
   | { kind: 'reply'; key: string; text: string }
   | { kind: 'note'; key: string; label: string }
@@ -254,9 +256,13 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
     item.blocks.forEach((block, index) => {
       const key = `${item.id}:${index}`;
       switch (block.type) {
-        case 'text':
-          segments.push({ kind: item.role === 'user' ? 'said' : 'reply', key, text: block.text });
+        case 'text': {
+          // A file's label carries its path for Claude; the owner knows the file by its name.
+          const label = item.role === 'user' ? /^(\[Image #\d+\](?=$)|\[File #\d+: .+\](?= \/))/.exec(block.text) : null;
+          if (label !== null) segments.push({ kind: 'attached', key, label: label[1]! });
+          else segments.push({ kind: item.role === 'user' ? 'said' : 'reply', key, text: block.text });
           return;
+        }
         case 'image':
           segments.push({ kind: 'picture', key, picture: block.picture });
           return;
@@ -299,7 +305,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
 
 // The steps since the user last spoke: the work of the turn in progress, or of the last one.
 export function currentTurnSteps(segments: Segment[]): Step[] {
-  const lastSaid = segments.findLastIndex((segment) => segment.kind === 'said');
+  const lastSaid = segments.findLastIndex((segment) => segment.kind === 'said' || segment.kind === 'attached');
   return segments.slice(lastSaid + 1).flatMap((segment) => (segment.kind === 'work' ? segment.steps : []));
 }
 

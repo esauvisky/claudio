@@ -1052,6 +1052,10 @@ textarea:disabled {
   object-fit: cover;
 }
 
+.said-attached {
+  align-self: flex-end;
+}
+
 .said-picture {
   align-self: flex-end;
   max-width: min(14rem, 60%);

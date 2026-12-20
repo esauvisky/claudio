@@ -102,21 +102,16 @@ function mapCommands(commands: SdkSlashCommand[]): SlashCommand[] {
   }));
 }
 
+// Each attachment follows the user's text under the token the composer wrote for it, so the text can point at it.
 // Files are handed over as paths Claude can read with its own tools; only images travel inside the message.
-function promptText(text: string, attachments: Attachment[]): string {
-  const fileLines = attachments
-    .filter((attachment) => attachment.kind === 'file')
-    .map((attachment) => `Attached file "${attachment.name}": ${attachment.path}`);
-  return [text, ...fileLines].filter((line) => line.length > 0).join('\n');
-}
-
-function imageBlocks(attachments: Attachment[]): Array<Record<string, unknown>> {
-  return attachments
-    .filter((attachment) => attachment.kind === 'image')
-    .map((image) => ({
-      type: 'image',
-      source: { type: 'base64', media_type: image.mediaType, data: readFileSync(image.path).toString('base64') },
-    }));
+function attachmentBlocks(attachments: Attachment[]): Array<Record<string, unknown>> {
+  return attachments.flatMap((attachment) => {
+    if (attachment.kind === 'file') return [{ type: 'text', text: `[File #${attachment.number}: ${attachment.name}] ${attachment.path}` }];
+    return [
+      { type: 'text', text: `[Image #${attachment.number}]` },
+      { type: 'image', source: { type: 'base64', media_type: attachment.mediaType, data: readFileSync(attachment.path).toString('base64') } },
+    ];
+  });
 }
 
 export class Sessions {
@@ -169,22 +164,21 @@ export class Sessions {
   send(sessionId: string, text: string, attachments: Attachment[]): void {
     const session = this.get(sessionId);
     session.interrupted = false;
-    const prompt = promptText(text, attachments);
-    const images = imageBlocks(attachments);
-    // The API rejects an empty text block, so a prompt that is only images carries none.
-    const textBlocks = prompt.length > 0 ? [{ type: 'text', text: prompt }] : [];
+    const blocks = attachmentBlocks(attachments);
+    // The API rejects an empty text block, so a prompt that is only attachments carries none.
+    const textBlocks = text.length > 0 ? [{ type: 'text', text }] : [];
     const message = {
       type: 'user',
-      message: { role: 'user', content: [...textBlocks, ...images] },
+      message: { role: 'user', content: [...textBlocks, ...blocks] },
       parent_tool_use_id: null,
       origin: { kind: 'human' },
       uuid: randomUUID(),
     } as SDKUserMessage;
     session.input.push(message);
     // The SDK does not echo prompts back, and every client has to see what another one sent.
-    // The echo names the images instead of carrying their bytes to every client.
-    const imageNotes = images.map((_image, index) => ({ type: 'text', text: `[image ${index + 1}]` }));
-    session.channel.emit('sdk', { ...message, message: { role: 'user', content: [...textBlocks, ...imageNotes] } });
+    // The echo names the images by their tokens instead of carrying their bytes to every client.
+    const named = blocks.filter((block) => block.type !== 'image');
+    session.channel.emit('sdk', { ...message, message: { role: 'user', content: [...textBlocks, ...named] } });
   }
 
   enqueue(sessionId: string, text: string, attachments: Attachment[]): void {

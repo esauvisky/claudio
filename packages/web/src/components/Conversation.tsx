@@ -307,6 +307,14 @@ export default function Conversation({ sessionId, segments, pending, loaded, tur
           </div>,
         );
         return;
+      case 'attached':
+        closeTurn(segment.key);
+        shown.push(
+          <p className="said-attached attachment quiet" key={segment.key}>
+            {segment.label}
+          </p>,
+        );
+        return;
       case 'picture':
         shown.push(
           <button className="said-picture" key={segment.key} onClick={() => onOpenImage(pictureSrc(segment.picture), 'Your image')} aria-label="Open your image">
