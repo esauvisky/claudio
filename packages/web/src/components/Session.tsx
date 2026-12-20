@@ -106,6 +106,10 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
         if (message.owner !== 'terminal') setTakeOverPending(false);
         // A queue lives in the daemon's process for the session and ends with it.
         if (message.owner !== 'daemon') setQueued([]);
+        // So do its tasks. A resumed process reports them stopped, but nothing does when the session is not resumed.
+        if (message.owner !== 'daemon') {
+          setTasks((current) => new Map([...current].map(([id, task]) => [id, task.status === 'running' ? { ...task, status: 'stopped' } : task])));
+        }
         if (message.state === 'idle' || message.state === 'stored') setWriting([]);
         onStateChange();
         return;
