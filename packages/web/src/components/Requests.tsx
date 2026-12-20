@@ -26,15 +26,31 @@ function QuestionCard({ request, onAnswer }: Props) {
   const questions = (request.payload as { questions: Question[] }).questions;
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [written, setWritten] = useState<Record<string, string>>({});
+  // Whether "your own answer" is chosen: the only choice of a single-choice question, one more of a multiple-choice one.
+  const [own, setOwn] = useState<Record<string, boolean>>({});
 
   const pickedFor = (question: Question): string[] => picked[question.question] ?? [];
   const writtenFor = (question: Question): string => written[question.question] ?? '';
-  const answerFor = (question: Question): string => writtenFor(question).trim() || pickedFor(question).join(', ');
+  const ownFor = (question: Question): boolean => own[question.question] ?? false;
+  const answerFor = (question: Question): string => {
+    const text = writtenFor(question).trim();
+    return [...pickedFor(question), ...(ownFor(question) && text.length > 0 ? [text] : [])].join(', ');
+  };
 
   const toggle = (question: Question, label: string): void => {
     const current = pickedFor(question);
-    const next = !question.multiSelect ? [label] : current.includes(label) ? current.filter((other) => other !== label) : [...current, label];
-    setPicked({ ...picked, [question.question]: next });
+    if (!question.multiSelect) {
+      setPicked({ ...picked, [question.question]: [label] });
+      setOwn({ ...own, [question.question]: false });
+      return;
+    }
+    setPicked({ ...picked, [question.question]: current.includes(label) ? current.filter((other) => other !== label) : [...current, label] });
+  };
+
+  const chooseOwn = (question: Question, chosen: boolean): void => {
+    setOwn({ ...own, [question.question]: chosen });
+    // One answer only: choosing your own drops the option picked before.
+    if (chosen && !question.multiSelect) setPicked({ ...picked, [question.question]: [] });
   };
 
   const headId = `request-${request.requestId}`;
@@ -70,13 +86,27 @@ function QuestionCard({ request, onAnswer }: Props) {
               <span className="option-desc">{option.description}</span>
             </label>
           ))}
-          <input
-            className="field"
-            value={writtenFor(question)}
-            onChange={(event) => setWritten({ ...written, [question.question]: event.target.value })}
-            placeholder="Or write your own answer"
-            aria-label={`Your own answer to: ${question.question}`}
-          />
+          <div className="option own">
+            <input
+              type={question.multiSelect ? 'checkbox' : 'radio'}
+              name={`${request.requestId}:${index}`}
+              checked={ownFor(question)}
+              onChange={(event) => chooseOwn(question, event.target.checked)}
+              aria-label="Your own answer"
+            />
+            <input
+              className="field"
+              value={writtenFor(question)}
+              // Clicking into the field or typing in it chooses it; tabbing past it does not.
+              onPointerDown={() => chooseOwn(question, true)}
+              onChange={(event) => {
+                setWritten({ ...written, [question.question]: event.target.value });
+                chooseOwn(question, true);
+              }}
+              placeholder={question.multiSelect ? 'Add your own answer' : 'Or write your own answer'}
+              aria-label={`Your own answer to: ${question.question}`}
+            />
+          </div>
         </fieldset>
       ))}
       <div className="request-actions">
