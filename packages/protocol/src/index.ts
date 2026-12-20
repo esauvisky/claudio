@@ -79,7 +79,9 @@ export type ClientMessage =
   | { type: 'setEffort'; sessionId: string; effort: string }
   | { type: 'setPermissionMode'; sessionId: string; permissionMode: string }
   | { type: 'release'; sessionId: string }
-  | { type: 'takeOver'; sessionId: string }
+  // Waits for the terminal's turn to end, unless `force`: then the terminal is closed in the middle of its turn,
+  // which is the only way out of a turn that waits on a question nobody is at the terminal to answer.
+  | { type: 'takeOver'; sessionId: string; force: boolean }
   | { type: 'takeOverCancel'; sessionId: string }
   | { type: 'visibility'; sessionId: string; visible: boolean };
 

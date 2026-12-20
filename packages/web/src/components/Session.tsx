@@ -257,14 +257,16 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
       </button>,
     );
   }
+  // A terminal that waits for an answer never ends its turn on its own, so there the forced takeover is the one that works.
+  const midTurn = owner === 'terminal' && (state === 'running' || state === 'waiting');
   if (owner === 'terminal' && state !== 'conflict' && !takeOverPending) {
     actions.push(
       <button
-        className="button accent"
+        className={state === 'waiting' ? 'button' : 'button accent'}
         key="takeover"
         disabled={!connected}
         onClick={() => {
-          if (window.confirm('Take over this session? The terminal that has it open will be closed.')) act({ type: 'takeOver', sessionId });
+          if (window.confirm('Take over this session? The terminal that has it open will be closed.')) act({ type: 'takeOver', sessionId, force: false });
         }}
       >
         Take over{state !== 'idle' && ' when this turn ends'}
@@ -275,6 +277,26 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
     actions.push(
       <button className="button" key="cancel" onClick={() => act({ type: 'takeOverCancel', sessionId })}>
         Cancel takeover
+      </button>,
+    );
+  }
+  if (midTurn) {
+    actions.push(
+      <button
+        className={state === 'waiting' ? 'button accent' : 'button'}
+        key="takeover-now"
+        disabled={!connected}
+        onClick={() => {
+          const consequence =
+            state === 'waiting'
+              ? 'Its unanswered question or permission request is dropped, and Claude is told to ask it again here.'
+              : 'Its turn is cut off where it stands.';
+          if (window.confirm(`Take over now? The terminal that has this session open is closed right away. ${consequence}`)) {
+            act({ type: 'takeOver', sessionId, force: true });
+          }
+        }}
+      >
+        Take over now
       </button>,
     );
   }
@@ -352,7 +374,9 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
               <p className="notice">
                 {takeOverPending
                   ? 'Taking over when the terminal finishes this turn. Its output keeps streaming here.'
-                  : 'A terminal holds this session. Its output streams here.'}
+                  : state === 'waiting'
+                    ? 'A terminal holds this session and waits for an answer there. To answer from here, take over now.'
+                    : 'A terminal holds this session. Its output streams here.'}
               </p>
             )}
             {owner === 'none' && loaded && (

@@ -95,9 +95,14 @@ export class ProtocolServer {
         this.sessions.release(message.sessionId);
         return;
       case 'takeOver': {
+        // Forcing a takeover that is already waiting ends that wait; the request that started it finishes the job.
+        if (message.force && this.takeover.isPending(message.sessionId)) {
+          this.takeover.force(message.sessionId);
+          return;
+        }
         let taken = false;
         try {
-          const outcome = await this.takeover.request(message.sessionId, () => {
+          const outcome = await this.takeover.request(message.sessionId, message.force, () => {
             this.broadcast(message.sessionId, { type: 'takeOverPending', sessionId: message.sessionId });
           });
           taken = outcome === 'taken';
@@ -105,7 +110,8 @@ export class ProtocolServer {
           // Cancelled or failed: every watcher drops its pending notice. A finished takeover reports the new owner.
           if (!taken) this.broadcast(message.sessionId, { type: 'takeOverCancelled', sessionId: message.sessionId });
         }
-        if (taken) this.attachWatchers(message.sessionId);
+        if (!taken) return;
+        this.attachWatchers(message.sessionId);
         return;
       }
       case 'takeOverCancel':
