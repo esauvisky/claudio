@@ -1,7 +1,7 @@
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { Attachment, SlashCommand } from '@claudio/protocol';
 import { uploadFile } from '../api.js';
-import { CloseIcon, SlidersIcon } from '../icons.js';
+import { ArrowUpIcon, CloseIcon, PaperclipIcon, SlidersIcon, StopIcon } from '../icons.js';
 import Sheet from './Sheet.js';
 
 const MAX_IMAGES = 5;
@@ -31,8 +31,8 @@ type Props = {
   canPrompt: boolean;
   placeholder: string;
   canStop: boolean;
-  // While a turn runs, a message waits in the queue for it to end.
-  sendLabel: 'Send' | 'Queue';
+  // Set while a turn runs: holds the message until that turn ends, instead of sending it into the turn.
+  onQueue: ((text: string, attachments: Attachment[]) => void) | null;
   // The session's model, effort and permission pickers with a one-line summary of them, or null for a
   // session the daemon does not hold.
   settings: { pickers: ReactNode; summary: string } | null;
@@ -41,7 +41,7 @@ type Props = {
   onError: (message: string) => void;
 };
 
-export default function Composer({ ref, sessionId, commands, canPrompt, placeholder, canStop, sendLabel, settings, onSend, onStop, onError }: Props) {
+export default function Composer({ ref, sessionId, commands, canPrompt, placeholder, canStop, onQueue, settings, onSend, onStop, onError }: Props) {
   const [draft, setDraft] = useState(() => loadDraft(sessionId).text);
   const [attached, setAttached] = useState(() => loadDraft(sessionId).attached);
   const [uploading, setUploading] = useState(0);
@@ -86,8 +86,8 @@ export default function Composer({ ref, sessionId, commands, canPrompt, placehol
     input.current!.focus();
   };
 
-  const submit = (): void => {
-    onSend(
+  const submit = (deliver: (text: string, attachments: Attachment[]) => void): void => {
+    deliver(
       draft.trim(),
       attached.map((entry) => entry.attachment),
     );
@@ -194,7 +194,7 @@ export default function Composer({ ref, sessionId, commands, canPrompt, placehol
           }
           if (event.key !== 'Enter' || event.shiftKey || touch) return;
           event.preventDefault();
-          if (canSend) submit();
+          if (canSend) submit(onSend);
         }}
         placeholder={placeholder}
         aria-label="Message"
@@ -207,8 +207,14 @@ export default function Composer({ ref, sessionId, commands, canPrompt, placehol
       />
 
       <div className="composer-row">
-        <button className="button" disabled={!canPrompt} onClick={() => filePicker.current!.click()}>
-          Attach
+        <button
+          className="icon-button"
+          disabled={!canPrompt}
+          onClick={() => filePicker.current!.click()}
+          aria-label="Attach files"
+          title="Attach files or images. Pasting an image works too."
+        >
+          <PaperclipIcon />
         </button>
         <input
           ref={filePicker}
@@ -220,18 +226,6 @@ export default function Composer({ ref, sessionId, commands, canPrompt, placehol
             event.target.value = '';
           }}
         />
-        {commands.length > 0 && (
-          <button
-            className="button commands-button"
-            disabled={!canPrompt || draft.length > 0}
-            onClick={() => {
-              write('/');
-              input.current!.focus();
-            }}
-          >
-            Commands
-          </button>
-        )}
         {settings !== null && (
           <>
             <div className="composer-pickers">{settings.pickers}</div>
@@ -245,18 +239,24 @@ export default function Composer({ ref, sessionId, commands, canPrompt, placehol
           </>
         )}
         <span className="composer-space" />
+        {onQueue !== null && (
+          <button className="button plain" disabled={!canSend} onClick={() => submit(onQueue)} title="Holds the message and sends it when this turn ends">
+            Queue
+          </button>
+        )}
         {canStop && (
-          <button className="button" onClick={onStop}>
-            Stop
+          <button className="icon-button stop" onClick={onStop} aria-label="Stop Claude" title="Stop Claude">
+            <StopIcon />
           </button>
         )}
         <button
-          className="button accent"
+          className="send"
           disabled={!canSend}
-          onClick={submit}
-          title={sendLabel === 'Queue' ? 'Sends when this turn ends' : 'Enter sends, Shift+Enter adds a line'}
+          onClick={() => submit(onSend)}
+          aria-label="Send"
+          title={onQueue === null ? 'Send. Enter sends, Shift+Enter adds a line.' : 'Send now: Claude reads it at its next step in this turn. Enter does the same.'}
         >
-          {sendLabel}
+          <ArrowUpIcon />
         </button>
       </div>
     </footer>

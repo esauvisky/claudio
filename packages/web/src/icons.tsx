@@ -35,8 +35,29 @@ export function StarIcon({ filled }: { filled: boolean }) {
   );
 }
 
+export function PaperclipIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path d="M13.5 7.4l-5.3 5.3a3.2 3.2 0 0 1-4.5-4.5l5.7-5.7a2.1 2.1 0 0 1 3 3L6.9 11a1.05 1.05 0 0 1-1.5-1.5l4.8-4.8" {...stroke} />
+    </svg>
+  );
+}
 
+export function ArrowUpIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path d="M8 13V3.5M3.75 7.5L8 3.25l4.25 4.25" {...stroke} strokeWidth={1.75} />
+    </svg>
+  );
+}
 
+export function StopIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <rect x="4" y="4" width="8" height="8" rx="1.75" fill="currentColor" />
+    </svg>
+  );
+}
 
 
 

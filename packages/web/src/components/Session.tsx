@@ -225,7 +225,8 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
 
   const pending: Pending = state === 'running' ? 'running' : state === 'waiting' ? 'waiting' : null;
   const held = owner === 'terminal' ? ' in a terminal' : '';
-  const queueing = owner === 'daemon' && state === 'running';
+  // While Claude works a message can go two ways: into the turn now, or held until the turn ends.
+  const working = owner === 'daemon' && state === 'running';
 
   // The handoff actions for whoever holds the session now: inline on a wide screen, in a sheet on a phone.
   const act = (message: ClientMessage): void => {
@@ -474,7 +475,14 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
           canPrompt={connected && owner !== 'terminal' && state !== 'conflict'}
           placeholder={placeholderFor(connected, state, owner, requests.length > 0)}
           canStop={owner === 'daemon' && pending !== null}
-          sendLabel={queueing ? 'Queue' : 'Send'}
+          onQueue={
+            working
+              ? (text, attachments) => {
+                  stickToBottom.current = true;
+                  send({ type: 'enqueue', sessionId, text, attachments });
+                }
+              : null
+          }
           settings={
             owner === 'daemon'
               ? {
@@ -485,7 +493,7 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
           }
           onSend={(text, attachments) => {
             stickToBottom.current = true;
-            send({ type: queueing ? 'enqueue' : 'prompt', sessionId, text, attachments });
+            send({ type: 'prompt', sessionId, text, attachments });
           }}
           onStop={() => send({ type: 'interrupt', sessionId })}
           onError={setError}
