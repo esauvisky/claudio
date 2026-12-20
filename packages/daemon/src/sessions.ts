@@ -237,7 +237,10 @@ export class Sessions {
 
   async setModel(sessionId: string, model: string): Promise<void> {
     const session = this.get(sessionId);
-    await session.query.setModel(model);
+    // Not query.setModel: Claude Code confirms a model outside its aliases with a 1-token request, and the
+    // configured gateway refuses that request as an empty response, so every listed gateway model failed to apply.
+    // The model only ever comes from supportedModels(), so there is nothing left to confirm.
+    await session.query.applyFlagSettings({ model });
     this.setSettings(session, { model });
   }
 
