@@ -1,4 +1,4 @@
-export type Picture = { mediaType: string; data: string };
+export type Picture = { src: string };
 
 export type ChatBlock =
   | { type: 'text'; text: string }
@@ -31,8 +31,9 @@ type RawMessage = {
 export const SHOW_IMAGE_TOOL = 'mcp__claudio__show_image';
 
 function toPicture(block: RawBlock): Picture {
-  const source = block.source as { media_type: string; data: string };
-  return { mediaType: source.media_type, data: source.data };
+  // The daemon's echo of a sent message points at the upload; everything else carries the bytes.
+  const source = block.source as { type: 'base64'; media_type: string; data: string } | { type: 'url'; url: string };
+  return { src: source.type === 'url' ? source.url : `data:${source.media_type};base64,${source.data}` };
 }
 
 function toolResultParts(content: unknown): { text: string; pictures: Picture[] } {

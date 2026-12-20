@@ -165,9 +165,8 @@ export default function Composer({ ref, sessionId, commands, canPrompt, placehol
 
       {(attached.length > 0 || uploading > 0) && (
         <ul className="attachments" aria-label="Attachments">
-          {attached.map((entry) => (
-            <li className="attachment" key={entry.attachment.path}>
-              <span className="attachment-name">{entry.label}</span>
+          {attached.map((entry) => {
+            const remove = (
               <button
                 className="attachment-remove"
                 aria-label={`Remove ${entry.label}`}
@@ -175,8 +174,22 @@ export default function Composer({ ref, sessionId, commands, canPrompt, placehol
               >
                 <CloseIcon />
               </button>
-            </li>
-          ))}
+            );
+            if (entry.attachment.kind === 'image') {
+              return (
+                <li className="attachment-thumb" key={entry.attachment.path} title={entry.label}>
+                  <img src={`/api/uploads?path=${encodeURIComponent(entry.attachment.path)}`} alt={entry.label} />
+                  {remove}
+                </li>
+              );
+            }
+            return (
+              <li className="attachment" key={entry.attachment.path}>
+                <span className="attachment-name">{entry.label}</span>
+                {remove}
+              </li>
+            );
+          })}
           {uploading > 0 && <li className="attachment quiet">Uploading {uploading}…</li>}
         </ul>
       )}

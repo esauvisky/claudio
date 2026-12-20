@@ -27,6 +27,7 @@ import { turnActivity } from './transcript.js';
 
 const COOKIE = 'claudio_token';
 const YEAR_SECONDS = 365 * 24 * 60 * 60;
+const UPLOADS_DIR = join(homedir(), '.cache', 'claudio', 'uploads');
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../web/dist');
 const FILE_TYPES: Record<string, string> = {
   png: 'image/png',
@@ -125,12 +126,22 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
   app.post('/api/uploads', async (request: FastifyRequest<{ Querystring: { sessionId: string } }>, reply) => {
     const file = await request.file();
     if (file === undefined) return reply.code(400).send({ error: 'no file in upload' });
-    const dir = join(homedir(), '.cache', 'claudio', 'uploads', request.query.sessionId);
+    const dir = join(UPLOADS_DIR, request.query.sessionId);
     mkdirSync(dir, { recursive: true });
     const path = join(dir, `${randomUUID()}-${file.filename.replace(/[^A-Za-z0-9._-]/g, '_')}`);
     await pipeline(file.file, createWriteStream(path));
     if (file.file.truncated) return reply.code(413).send({ error: 'file is larger than the upload limit' });
     return { path, name: file.filename, mediaType: file.mimetype };
+  });
+
+  // The images the owner attached, for the composer's thumbnails and the echo of a sent message.
+  app.get('/api/uploads', async (request: FastifyRequest<{ Querystring: { path: string } }>, reply) => {
+    const real = realpathSync(request.query.path);
+    if (!real.startsWith(`${realpathSync(UPLOADS_DIR)}/`)) return reply.code(403).send({ error: `${real} is not an upload` });
+    const extension = extname(real).slice(1).toLowerCase();
+    const type = FILE_TYPES[extension];
+    if (type === undefined) return reply.code(415).send({ error: `not an image file type: "${extension}"` });
+    return reply.type(type).header('content-security-policy', 'sandbox').send(createReadStream(real));
   });
 
   // Images Claude links in its replies, limited to the session's folder and /tmp, where its screenshots usually land.

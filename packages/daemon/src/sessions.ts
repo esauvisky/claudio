@@ -176,9 +176,15 @@ export class Sessions {
     } as SDKUserMessage;
     session.input.push(message);
     // The SDK does not echo prompts back, and every client has to see what another one sent.
-    // The echo names the images by their tokens instead of carrying their bytes to every client.
-    const named = blocks.filter((block) => block.type !== 'image');
-    session.channel.emit('sdk', { ...message, message: { role: 'user', content: [...textBlocks, ...named] } });
+    // The echo points at the uploaded images instead of carrying their bytes to every client.
+    const echoed = attachments.flatMap((attachment) => {
+      if (attachment.kind === 'file') return [{ type: 'text', text: `[File #${attachment.number}: ${attachment.name}] ${attachment.path}` }];
+      return [
+        { type: 'text', text: `[Image #${attachment.number}]` },
+        { type: 'image', source: { type: 'url', url: `/api/uploads?path=${encodeURIComponent(attachment.path)}` } },
+      ];
+    });
+    session.channel.emit('sdk', { ...message, message: { role: 'user', content: [...textBlocks, ...echoed] } });
   }
 
   enqueue(sessionId: string, text: string, attachments: Attachment[]): void {

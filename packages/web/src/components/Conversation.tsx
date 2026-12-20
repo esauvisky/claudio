@@ -9,8 +9,6 @@ const COPIED_MS = 2000;
 
 export type OpenImage = (src: string, name: string) => void;
 
-export const pictureSrc = (picture: Picture): string => `data:${picture.mediaType};base64,${picture.data}`;
-
 // A reply can point at an image on the computer by path; the daemon serves it from the session's folder or /tmp.
 function filesUrl(sessionId: string, path: string): string {
   return `/api/files?session=${encodeURIComponent(sessionId)}&path=${encodeURIComponent(path)}`;
@@ -133,8 +131,8 @@ function Thumbs({ pictures, name, onOpenImage }: { pictures: Picture[]; name: st
   return (
     <div className="thumbs">
       {pictures.map((picture, index) => (
-        <button className="thumb" key={index} onClick={() => onOpenImage(pictureSrc(picture), name)} aria-label={`Open image ${index + 1} from ${name}`}>
-          <img src={pictureSrc(picture)} alt="" />
+        <button className="thumb" key={index} onClick={() => onOpenImage(picture.src, name)} aria-label={`Open image ${index + 1} from ${name}`}>
+          <img src={picture.src} alt="" />
         </button>
       ))}
     </div>
@@ -218,8 +216,8 @@ function ShownImage({ step, onOpenImage }: { step: Step; onOpenImage: OpenImage 
   return (
     <figure className="shown">
       {step.result.pictures.map((picture, index) => (
-        <button className="shown-image" key={index} onClick={() => onOpenImage(pictureSrc(picture), name)} aria-label={`Open ${name} full screen`}>
-          <img src={pictureSrc(picture)} alt={name} />
+        <button className="shown-image" key={index} onClick={() => onOpenImage(picture.src, name)} aria-label={`Open ${name} full screen`}>
+          <img src={picture.src} alt={name} />
         </button>
       ))}
       <figcaption>{name}</figcaption>
@@ -360,8 +358,8 @@ export default function Conversation({ sessionId, segments, tasks, pending, load
         return;
       case 'picture':
         shown.push(
-          <button className="said-picture" key={segment.key} onClick={() => onOpenImage(pictureSrc(segment.picture), 'Your image')} aria-label="Open your image">
-            <img src={pictureSrc(segment.picture)} alt="" />
+          <button className="said-picture" key={segment.key} onClick={() => onOpenImage(segment.picture.src, 'Your image')} aria-label="Open your image">
+            <img src={segment.picture.src} alt="" />
           </button>,
         );
         return;
