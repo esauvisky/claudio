@@ -5,6 +5,7 @@ import type { WebSocket } from 'ws';
 import type { ClientMessage, DaemonMessage } from '@claudio/protocol';
 import type { Catalog } from './catalog.js';
 import type { Push } from './push.js';
+import type { Seen } from './seen.js';
 import type { Sessions } from './sessions.js';
 import type { Takeover } from './takeover.js';
 import { openTerminalWindow, type TerminalMonitor } from './terminal.js';
@@ -29,6 +30,7 @@ export class ProtocolServer {
     private monitor: TerminalMonitor,
     private takeover: Takeover,
     private push: Push,
+    private seen: Seen,
   ) {}
 
   accept(socket: WebSocket): void {
@@ -122,6 +124,7 @@ export class ProtocolServer {
         if (message.visible) client.visible.add(message.sessionId);
         else client.visible.delete(message.sessionId);
         this.push.setVisible(message.sessionId, message.visible);
+        this.seen.setVisible(message.sessionId, message.visible);
         return;
     }
   }
@@ -192,6 +195,9 @@ export class ProtocolServer {
       this.sessions.unsubscribe(sessionId, client.id);
       this.monitor.unsubscribe(sessionId, client.id);
     }
-    for (const sessionId of client.visible) this.push.setVisible(sessionId, false);
+    for (const sessionId of client.visible) {
+      this.push.setVisible(sessionId, false);
+      this.seen.setVisible(sessionId, false);
+    }
   }
 }

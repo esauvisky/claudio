@@ -16,6 +16,7 @@ import { Catalog } from './catalog.js';
 import { type Config, loadToken } from './config.js';
 import { Hooks } from './hooks.js';
 import { Naming } from './naming.js';
+import { Seen } from './seen.js';
 import { ProtocolServer } from './protocol.js';
 import { Push } from './push.js';
 import { Sessions } from './sessions.js';
@@ -42,7 +43,8 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
   const push = new Push(config);
   const sessions = new Sessions(config, push);
   const monitor = new TerminalMonitor(catalog);
-  const protocol = new ProtocolServer(catalog, sessions, monitor, new Takeover(catalog, sessions, monitor), push);
+  const seen = new Seen();
+  const protocol = new ProtocolServer(catalog, sessions, monitor, new Takeover(catalog, sessions, monitor), push, seen);
   const hooks = new Hooks(push, sessions);
   const naming = new Naming(catalog);
 
@@ -90,6 +92,8 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
       waitingFor: sessions.waitingFor(summary.sessionId),
       request: sessions.request(summary.sessionId),
       autoTitle: naming.title(summary.sessionId),
+      // Only a session between turns has an answer waiting to be read.
+      unread: (summary.state === 'idle' || summary.state === 'stored') && seen.isUnread(summary.sessionId, summary.lastModified),
       ...(summary.state === 'running' || summary.state === 'waiting'
         ? turnActivity(catalog.transcriptPath(summary.sessionId))
         : {}),

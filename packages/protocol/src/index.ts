@@ -24,6 +24,9 @@ export type SessionSummary = {
   // started further back than the part of the transcript that is read, or has made no tool call yet.
   activity?: SessionActivity;
   turnStartedAt?: number;
+  // True when the session finished a turn after it was last on a screen, on any paired device. Like the
+  // fields above, the server adds it to the catalog's summary.
+  unread?: boolean;
   // A name the naming model gave the session; absent until it has been named.
   autoTitle?: string;
 };
