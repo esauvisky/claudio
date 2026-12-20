@@ -59,7 +59,22 @@ export function StopIcon() {
   );
 }
 
+export function CopyIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <rect x="5.75" y="5.75" width="8" height="8" rx="1.75" {...stroke} />
+      <path d="M10.25 3.5V3A1.25 1.25 0 0 0 9 1.75H3A1.25 1.25 0 0 0 1.75 3v6A1.25 1.25 0 0 0 3 10.25h.5" {...stroke} />
+    </svg>
+  );
+}
 
+export function CheckIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path d="M3 8.5l3.25 3.25L13 4.75" {...stroke} />
+    </svg>
+  );
+}
 
 export function TerminalIcon() {
   return (

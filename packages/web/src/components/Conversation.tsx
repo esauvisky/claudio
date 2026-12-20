@@ -2,7 +2,7 @@ import { memo, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import { type Picture, type Segment, type Step, activityWords, currentTurnSteps, summarizeTurn } from '../chat.js';
-import { ChevronIcon } from '../icons.js';
+import { CheckIcon, ChevronIcon, CopyIcon } from '../icons.js';
 import { clock, useNow } from '../time.js';
 
 const COPIED_MS = 2000;
@@ -16,10 +16,18 @@ function filesUrl(sessionId: string, path: string): string {
   return `/api/files?session=${encodeURIComponent(sessionId)}&path=${encodeURIComponent(path)}`;
 }
 
-function flashCopied(button: HTMLElement, label: string): void {
-  button.textContent = 'Copied';
+// The same two drawings as CopyIcon and CheckIcon, as markup: a code block's control is added to sanitised HTML.
+const CODE_COPY =
+  '<button type="button" class="copy code-copy" aria-label="Copy code" title="Copy code">' +
+  '<svg class="copy-idle" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+  '<rect x="5.75" y="5.75" width="8" height="8" rx="1.75"/><path d="M10.25 3.5V3A1.25 1.25 0 0 0 9 1.75H3A1.25 1.25 0 0 0 1.75 3v6A1.25 1.25 0 0 0 3 10.25h.5"/></svg>' +
+  '<svg class="copy-done" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M3 8.5l3.25 3.25L13 4.75"/></svg></button>';
+
+function flashCopied(button: HTMLElement): void {
+  button.dataset.copied = 'true';
   setTimeout(() => {
-    button.textContent = label;
+    delete button.dataset.copied;
   }, COPIED_MS);
 }
 
@@ -33,8 +41,10 @@ const Markdown = memo(function Markdown({ text, sessionId, onOpenImage }: { text
   });
   // Added after sanitising, so the copy control is the app's own markup and not something a reply can forge.
   const html = DOMPurify.sanitize(parsed)
-    .replaceAll('<pre>', '<div class="code"><button type="button" class="code-copy">Copy</button><pre>')
-    .replaceAll('</pre>', '</pre></div>');
+    .replaceAll('<pre>', `<div class="code">${CODE_COPY}<pre>`)
+    .replaceAll('</pre>', '</pre></div>')
+    // A link in a reply opens beside Claudio, never in its place.
+    .replaceAll('<a ', '<a target="_blank" rel="noopener noreferrer" ');
   return (
     <div
       className="md"
@@ -43,7 +53,7 @@ const Markdown = memo(function Markdown({ text, sessionId, onOpenImage }: { text
         const target = event.target as HTMLElement;
         const copy = target.closest<HTMLButtonElement>('.code-copy');
         if (copy !== null) {
-          void navigator.clipboard.writeText(copy.nextElementSibling!.textContent!).then(() => flashCopied(copy, 'Copy'));
+          void navigator.clipboard.writeText(copy.nextElementSibling!.textContent!).then(() => flashCopied(copy));
           return;
         }
         if (target instanceof HTMLImageElement) onOpenImage(target.src, target.alt);
@@ -52,11 +62,14 @@ const Markdown = memo(function Markdown({ text, sessionId, onOpenImage }: { text
   );
 });
 
-function CopyReply({ text }: { text: string }) {
+// The copy control of a message: an icon that shows while the pointer is over the message, or focus is in it.
+function CopyText({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
-      className="text-button reply-copy"
+      className="copy message-copy"
+      aria-label={copied ? 'Copied' : label}
+      title={copied ? 'Copied' : label}
       onClick={() =>
         void navigator.clipboard.writeText(text).then(() => {
           setCopied(true);
@@ -64,7 +77,7 @@ function CopyReply({ text }: { text: string }) {
         })
       }
     >
-      {copied ? 'Copied' : 'Copy'}
+      {copied ? <CheckIcon /> : <CopyIcon />}
     </button>
   );
 }
@@ -177,6 +190,29 @@ function ShownImage({ step, onOpenImage }: { step: Step; onOpenImage: OpenImage 
   );
 }
 
+// A finished run of work, folded into one line: how many steps, which tools, and how many failed. Opens to the rows.
+function WorkGroup({ steps, onOpenImage }: { steps: Step[]; onOpenImage: OpenImage }) {
+  const byName = Map.groupBy(steps, (step) => step.name);
+  const failed = steps.filter((step) => step.result !== null && step.result.isError).length;
+  return (
+    <details className="turn work-group">
+      <summary>
+        <span>
+          {steps.length} {steps.length === 1 ? 'step' : 'steps'}
+        </span>
+        <span className="work-tools"> · {[...byName].map(([name, list]) => (list.length === 1 ? name : `${name} ${list.length}`)).join(' · ')}</span>
+        {failed > 0 && <span className="turn-failed"> · {failed} failed</span>}
+        <ChevronIcon className="tool-chevron" />
+      </summary>
+      <div className="tools">
+        {steps.map((step) => (
+          <ToolRow step={step} pending={null} onOpenImage={onOpenImage} key={step.key} />
+        ))}
+      </div>
+    </details>
+  );
+}
+
 function TurnSummaryLine({ steps }: { steps: Step[] }) {
   const { files, commands, failed } = summarizeTurn(steps);
   if (files.length === 0 && commands.length === 0) return null;
@@ -260,24 +296,15 @@ export default function Conversation({ sessionId, segments, pending, loaded, tur
     turnSteps = [];
   };
 
-  // Copy sits under the last reply of each turn: the answer, not the narration on the way to it.
-  const answers = new Set<string>();
-  let answered = false;
-  for (const segment of segments.toReversed()) {
-    if (segment.kind === 'said') answered = false;
-    if (segment.kind !== 'reply' || answered) continue;
-    answers.add(segment.key);
-    answered = true;
-  }
-
   segments.forEach((segment, index) => {
     switch (segment.kind) {
       case 'said':
         closeTurn(segment.key);
         shown.push(
-          <p className="said" key={segment.key}>
-            {segment.text}
-          </p>,
+          <div className="said-row" key={segment.key}>
+            <CopyText text={segment.text} label="Copy your message" />
+            <p className="said">{segment.text}</p>
+          </div>,
         );
         return;
       case 'picture':
@@ -291,7 +318,7 @@ export default function Conversation({ sessionId, segments, pending, loaded, tur
         shown.push(
           <div className="reply" key={segment.key}>
             <Markdown text={segment.text} sessionId={sessionId} onOpenImage={onOpenImage} />
-            {answers.has(segment.key) && <CopyReply text={segment.text} />}
+            <CopyText text={segment.text} label="Copy this reply" />
           </div>,
         );
         return;
@@ -307,6 +334,16 @@ export default function Conversation({ sessionId, segments, pending, loaded, tur
         const own = index === segments.length - 1 ? pending : null;
         // A question still waiting for its answer is shown as the request card, not also as a row above it.
         const steps = segment.steps.filter((step) => !(own === 'waiting' && step.name === 'Question' && step.result === null));
+        // Only the run that is happening right now shows its rows. Once a reply follows it, or the turn is over,
+        // it folds into one line; an image Claude showed the owner stays in view.
+        if (own === null) {
+          const rows = steps.filter((step) => step.kind !== 'image');
+          if (rows.length > 0) shown.push(<WorkGroup steps={rows} onOpenImage={onOpenImage} key={segment.key} />);
+          for (const step of steps.filter((step) => step.kind === 'image')) {
+            shown.push(<ShownImage step={step} onOpenImage={onOpenImage} key={step.key} />);
+          }
+          return;
+        }
         shown.push(
           <div className="tools" key={segment.key}>
             {steps.map((step) =>
