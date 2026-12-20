@@ -1,50 +1,69 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { Attachment } from '@claudio/protocol';
 import { api } from '../api.js';
 import { Link, navigate } from '../nav.js';
 import { Connection } from '../ws.js';
+import Composer, { type ComposerHandle } from './Composer.js';
+import Sheet from './Sheet.js';
 
 function nameOf(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1) || '/';
 }
 
-export default function NewSession({ recentFolders }: { recentFolders: string[] }) {
-  // Nothing is recent before the first session exists, so browsing starts at the root.
-  const [folder, setFolder] = useState(recentFolders.length > 0 ? recentFolders[0]! : '/');
-  const [typed, setTyped] = useState(folder);
+// The composer's draft and uploads belong to a session that does not exist yet, so they are kept under this name.
+const DRAFT_ID = 'new';
+
+// initialFolder is null when no folder is picked: the session then starts in the home folder on the computer.
+export default function NewSession({ initialFolder, recentFolders }: { initialFolder: string | null; recentFolders: string[] }) {
+  const [folder, setFolder] = useState(initialFolder);
+  const [picking, setPicking] = useState(false);
+  // The folder the browser lists. Nothing is recent before the first session exists, so browsing then starts at the root.
+  const [browsed, setBrowsed] = useState(initialFolder !== null ? initialFolder : recentFolders.length > 0 ? recentFolders[0]! : '/');
+  const [typed, setTyped] = useState(browsed);
   const [subfolders, setSubfolders] = useState<string[]>([]);
+  const [browseError, setBrowseError] = useState('');
   const [error, setError] = useState('');
   const [creating, setCreating] = useState(false);
+  const composer = useRef<ComposerHandle>(null);
 
-  // The folder only changes once the computer has listed it, so `folder` is always one that exists.
-  const open = (path: string): void => {
+  // The browser only moves once the computer has listed a folder, so `browsed` is always one that exists.
+  const browse = (path: string): void => {
     api<string[]>(`/api/dirs?parent=${encodeURIComponent(path)}`).then(
       (list) => {
-        setFolder(path);
+        setBrowsed(path);
         setTyped(path);
         setSubfolders(list);
-        setError('');
+        setBrowseError('');
       },
-      (caught: unknown) => setError(`Cannot open ${path}. ${String(caught)}`),
+      (caught: unknown) => setBrowseError(`Cannot open ${path}. ${String(caught)}`),
     );
   };
 
-  useEffect(() => open(folder), []);
+  useEffect(() => browse(browsed), []);
 
-  // Typing past the open folder narrows its subfolders, so a path can be completed without a request per key.
-  const prefix = folder === '/' ? '/' : `${folder}/`;
+  // Typing past the listed folder narrows its subfolders, so a path can be completed without a request per key.
+  const prefix = browsed === '/' ? '/' : `${browsed}/`;
   const partial = typed.startsWith(prefix) ? typed.slice(prefix.length).toLowerCase() : '';
   const shown = subfolders.filter((path) => nameOf(path).toLowerCase().startsWith(partial));
-  const parent = folder.slice(0, folder.lastIndexOf('/')) || '/';
+  const parent = browsed.slice(0, browsed.lastIndexOf('/')) || '/';
 
-  const create = (): void => {
+  const choose = (path: string | null): void => {
+    setFolder(path);
+    setPicking(false);
+  };
+
+  const create = (text: string, attachments: Attachment[]): void => {
     setCreating(true);
+    setError('');
     const connection = new Connection({
-      onOpen: () => connection.send({ type: 'create', cwd: folder }),
+      onOpen: () => connection.send({ type: 'create', cwd: folder, text, attachments }),
       onMessage: (message) => {
         if (message.type === 'error') {
           setError(message.message);
           setCreating(false);
           connection.close();
+          // The composer emptied itself on send; the prompt goes back so it can be sent again.
+          composer.current!.fill(text, attachments);
         }
         if (message.type === 'sessionCreated') {
           connection.close();
@@ -65,7 +84,7 @@ export default function NewSession({ recentFolders }: { recentFolders: string[] 
         </Link>
         <div className="session-heading">
           <h1 className="session-title">New session</h1>
-          <p className="session-meta plain">Pick the folder Claude works in. Model, effort and permissions are set in the session.</p>
+          <p className="session-meta plain">Write the first prompt. Model, effort and permissions are set in the session.</p>
         </div>
       </header>
 
@@ -79,67 +98,93 @@ export default function NewSession({ recentFolders }: { recentFolders: string[] 
               </button>
             </div>
           )}
-
-          {recentFolders.length > 0 && (
-            <section className="panel">
-              <h2 className="panel-title">Recent folders</h2>
-              {recentFolders.map((path) => (
-                <button className="folder" aria-pressed={path === folder} key={path} onClick={() => open(path)}>
-                  <span className="folder-name">{nameOf(path)}</span>
-                  <span className="folder-path">{path}</span>
-                </button>
-              ))}
-            </section>
-          )}
-
-          <section className="panel">
-            <h2 className="panel-title">Browse</h2>
-            <form
-              className="path-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                open(partial.length > 0 && shown.length === 1 ? shown[0]! : typed);
-              }}
-            >
-              <input
-                className="field path-input"
-                value={typed}
-                onChange={(event) => setTyped(event.target.value)}
-                aria-label="Folder path"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-              />
-              <button className="button" type="submit">
-                Open
-              </button>
-            </form>
-            {folder !== '/' && (
-              <button className="folder" onClick={() => open(parent)}>
-                <span className="folder-name">Up one level</span>
-                <span className="folder-path">{parent}</span>
-              </button>
-            )}
-            {shown.map((path) => (
-              <button className="folder" key={path} onClick={() => open(path)}>
-                <span className="folder-name">{nameOf(path)}</span>
-              </button>
-            ))}
-            {shown.length === 0 && <p className="quiet panel-note">{subfolders.length === 0 ? 'This folder has no subfolders.' : 'No subfolder starts with that.'}</p>}
-          </section>
         </div>
       </div>
 
-      <div className="composer-wrap start-wrap">
-        <div className="start">
-          <p className="start-target">
-            Starts in <strong>{folder}</strong>
-          </p>
-          <button className="button accent" onClick={create} disabled={creating}>
-            {creating ? 'Starting…' : `Start session in ${nameOf(folder)}`}
+      <div className="composer-wrap">
+        <div className="new-folder">
+          <button className="folder-chip" onClick={() => setPicking(true)} title={folder === null ? 'Starts in your home folder' : folder}>
+            <span className="folder-chip-label">Folder</span>
+            <span className="folder-chip-name">{folder === null ? 'No folder' : nameOf(folder)}</span>
           </button>
         </div>
+        <Composer
+          ref={composer}
+          sessionId={DRAFT_ID}
+          commands={[]}
+          canPrompt={!creating}
+          placeholder={folder === null ? 'Ask Claude, in your home folder' : `Ask Claude, in ${nameOf(folder)}`}
+          canStop={false}
+          onQueue={null}
+          settings={null}
+          onSend={create}
+          onStop={() => {}}
+          onError={setError}
+        />
       </div>
+
+      <Sheet open={picking} title="Folder" className="sheet folder-sheet" onClose={() => setPicking(false)}>
+        <button className="folder" aria-pressed={folder === null} onClick={() => choose(null)}>
+          <span className="folder-name">No folder</span>
+          <span className="folder-path">Starts in your home folder</span>
+        </button>
+
+        {recentFolders.length > 0 && (
+          <section className="panel">
+            <h2 className="panel-title">Recent folders</h2>
+            {recentFolders.map((path) => (
+              <button className="folder" aria-pressed={path === folder} key={path} onClick={() => choose(path)}>
+                <span className="folder-name">{nameOf(path)}</span>
+                <span className="folder-path">{path}</span>
+              </button>
+            ))}
+          </section>
+        )}
+
+        <section className="panel">
+          <h2 className="panel-title">Browse</h2>
+          {browseError.length > 0 && (
+            <p className="notice error" role="alert">
+              {browseError}
+            </p>
+          )}
+          <form
+            className="path-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              browse(partial.length > 0 && shown.length === 1 ? shown[0]! : typed);
+            }}
+          >
+            <input
+              className="field path-input"
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              aria-label="Folder path"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+            <button className="button" type="submit">
+              Open
+            </button>
+          </form>
+          {browsed !== '/' && (
+            <button className="folder" onClick={() => browse(parent)}>
+              <span className="folder-name">Up one level</span>
+              <span className="folder-path">{parent}</span>
+            </button>
+          )}
+          {shown.map((path) => (
+            <button className="folder" key={path} onClick={() => browse(path)}>
+              <span className="folder-name">{nameOf(path)}</span>
+            </button>
+          ))}
+          {shown.length === 0 && <p className="quiet panel-note">{subfolders.length === 0 ? 'This folder has no subfolders.' : 'No subfolder starts with that.'}</p>}
+          <button className="button accent folder-use" onClick={() => choose(browsed)}>
+            Use {nameOf(browsed)}
+          </button>
+        </section>
+      </Sheet>
     </main>
   );
 }

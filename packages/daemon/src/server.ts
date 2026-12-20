@@ -182,6 +182,7 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
   // Client-side routes of the web app.
   app.get('/pair', (_request, reply) => reply.sendFile('index.html'));
   app.get('/new', (_request, reply) => reply.sendFile('index.html'));
+  app.get('/new/*', (_request, reply) => reply.sendFile('index.html'));
   app.get('/settings', (_request, reply) => reply.sendFile('index.html'));
   app.get('/s/:sessionId', (_request, reply) => reply.sendFile('index.html'));
 

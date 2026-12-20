@@ -449,6 +449,17 @@ textarea:disabled {
   rotate: 90deg;
 }
 
+/* Starts a session in the folder; shown only while its group is open. */
+.folder-summary .folder-new {
+  width: 24px;
+  height: 24px;
+  margin: -4px 0 -4px auto;
+}
+
+.folder-new + .folder-chevron {
+  margin-left: 0;
+}
+
 /* What needs the owner: one card per waiting session, answerable in place when the request is short. */
 .card {
   display: grid;
@@ -1869,35 +1880,43 @@ textarea:disabled {
   overflow-wrap: anywhere;
 }
 
-.start-wrap {
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-
-.start {
+.new-folder {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 14px;
   width: min(var(--column), 100%);
-  margin: 0 auto;
+  margin: 0 auto 6px;
 }
 
-.start-target {
+/* The folder a new session starts in, picked in a sheet; shaped like the session pickers. */
+.folder-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
   min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 5px 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 999px;
   color: var(--soft);
   font-size: var(--t-sm);
-  overflow-wrap: anywhere;
 }
 
-.start-target strong {
+.folder-chip:hover {
+  background: var(--hover);
+}
+
+.folder-chip-name {
+  min-width: 0;
+  overflow: hidden;
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.start .button {
-  width: 100%;
+.folder-use {
+  margin: 8px 4px 2px;
 }
 
 /* Sheets: a native modal dialog that rises from the bottom on a phone and sits centred on a wide screen. */
@@ -2110,10 +2129,6 @@ textarea:disabled {
     display: none;
   }
 
-  .start .button {
-    width: auto;
-  }
-
   .sheet {
     width: min(26rem, calc(100% - 32px));
     margin: auto;
@@ -2123,6 +2138,10 @@ textarea:disabled {
 
   .sheet[open] {
     animation: none;
+  }
+
+  .folder-sheet {
+    width: min(32rem, calc(100% - 32px));
   }
 }
 
@@ -2153,6 +2172,12 @@ textarea:disabled {
   .folder-summary {
     min-height: 36px;
     padding-block: 6px;
+  }
+
+  .folder-summary .folder-new {
+    width: 36px;
+    height: 36px;
+    margin-block: -8px;
   }
 
   .brand {

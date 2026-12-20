@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import type { AnswerPayload, PendingRequest, SessionSummary } from '@claudio/protocol';
 import { postJson } from '../api.js';
 import { activityName } from '../chat.js';
-import { ChevronIcon, StarIcon, TerminalIcon } from '../icons.js';
-import { Link } from '../nav.js';
+import { ChevronIcon, PlusIcon, StarIcon, TerminalIcon } from '../icons.js';
+import { Link, navigate } from '../nav.js';
 import { toggleFavorite, useFavorites } from '../prefs.js';
 import { ago, clock, span, useNow } from '../time.js';
 
@@ -401,6 +401,21 @@ export default function Sessions({ sessions, activeId, searchModel, onChanged }:
                       {folderName(cwd)}
                     </span>
                     <span className="folder-count">{list.length}</span>
+                    {/* A folder that was never recorded cannot be started in again. */}
+                    {open && cwd.length > 0 && (
+                      <button
+                        className="icon-button folder-new"
+                        aria-label={`New session in ${folderName(cwd)}`}
+                        title={`New session in ${cwd}`}
+                        onClick={(event) => {
+                          // Keeps the click from reaching the summary, which would fold the group.
+                          event.preventDefault();
+                          navigate(`/new${cwd.split('/').map(encodeURIComponent).join('/')}`);
+                        }}
+                      >
+                        <PlusIcon />
+                      </button>
+                    )}
                     <ChevronIcon className="folder-chevron" />
                   </summary>
                   {list.map(row)}

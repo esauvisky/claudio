@@ -73,7 +73,9 @@ export default function App() {
   }
 
   const sessionId = path.startsWith('/s/') ? path.slice('/s/'.length) : null;
-  const view = sessionId !== null ? 'session' : path === '/new' ? 'new' : path === '/settings' ? 'settings' : 'list';
+  // /new/<folder> is New session with that folder already picked.
+  const newSession = path === '/new' || path.startsWith('/new/');
+  const view = sessionId !== null ? 'session' : newSession ? 'new' : path === '/settings' ? 'settings' : 'list';
 
   return (
     <div className="app" data-view={view} style={{ '--side-width': `${sideWidth}px` } as CSSProperties}>
@@ -130,7 +132,13 @@ export default function App() {
           onStateChange={refresh}
         />
       )}
-      {view === 'new' && <NewSession recentFolders={[...Map.groupBy(sessions, (session) => session.cwd).keys()].filter((cwd) => cwd.length > 0)} />}
+      {view === 'new' && (
+        <NewSession
+          key={path}
+          initialFolder={path === '/new' ? null : decodeURIComponent(path.slice('/new'.length))}
+          recentFolders={[...Map.groupBy(sessions, (session) => session.cwd).keys()].filter((cwd) => cwd.length > 0)}
+        />
+      )}
       {view === 'settings' && <Settings />}
       {view === 'list' && (
         <main className="blank">
