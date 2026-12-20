@@ -48,6 +48,9 @@ type LiveSession = {
   queue: QueuedPrompt[];
   // An interrupted turn leaves the queue alone: the user stopped Claude, so the next prompt is theirs to send.
   interrupted: boolean;
+  // A resumed process absorbs the end of a task the previous one left running as a turn with no model call.
+  // It is no answer, so it notifies no one.
+  lastTurnEmpty: boolean;
   // The model and effort the user picked; null keeps the one Claude Code loads from its settings.
   chosen: { model: string | null; effort: string | null };
 };
@@ -372,6 +375,7 @@ export class Sessions {
       lastReply: '',
       queue: [],
       interrupted: false,
+      lastTurnEmpty: false,
       chosen: { model: null, effort: null },
       // Settings, permission mode, plugins, agents and hooks are left out on purpose: the CLI then loads them
       // exactly as it does in a terminal. The user's own MCP servers still load; claudio adds one of its own.
@@ -477,6 +481,7 @@ export class Sessions {
       if (text !== undefined) session.lastReply = text.text;
       return;
     }
+    if (message.type === 'result') session.lastTurnEmpty = message.num_turns === 0;
     if (message.type === 'result' && message.subtype !== 'success') {
       this.push.send(session.sessionId, 'Claude turn failed', message.errors.join('; '));
     }
@@ -489,7 +494,7 @@ export class Sessions {
     if (state === 'idle') this.scheduleIdleRelease(session);
     else this.clearIdleTimer(session);
     if (!finishedTurn) return;
-    this.push.send(session.sessionId, `Claude finished in ${basename(session.cwd)}`, session.lastReply.trim().split('\n')[0]!);
+    if (!session.lastTurnEmpty) this.push.send(session.sessionId, `Claude finished in ${basename(session.cwd)}`, session.lastReply.trim().split('\n')[0]!);
     if (session.interrupted) return;
     const next = session.queue.shift();
     if (next === undefined) return;
