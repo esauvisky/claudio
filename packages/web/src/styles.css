@@ -889,6 +889,8 @@ textarea:disabled {
   padding: 10px 10px 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* A gutter on both sides keeps the column centred like the composer under it, scrollbar or not. */
+  scrollbar-gutter: stable both-edges;
 }
 
 .column {
@@ -1544,7 +1546,7 @@ textarea:disabled {
 /* Composer */
 
 .composer-wrap {
-  padding: 2px 6px calc(6px + env(safe-area-inset-bottom));
+  padding: 2px 10px calc(6px + env(safe-area-inset-bottom));
 }
 
 .composer {
