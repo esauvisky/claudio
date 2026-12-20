@@ -2,7 +2,7 @@ import { execSync } from 'node:child_process';
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { listSessions, query, type SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { DaemonSettings, NamingModel } from '@claudio/protocol';
+import type { DaemonSettings } from '@claudio/protocol';
 import type { Catalog } from './catalog.js';
 import { stateDir } from './config.js';
 import { type ContentBlock, isMainMessage, isPrompt, type TranscriptRow } from './transcript.js';
@@ -13,7 +13,6 @@ const BATCH_SIZE = 20;
 const RECENT_PROMPTS = 6;
 const PROMPT_CHARS = 200;
 const REPLY_CHARS = 300;
-const NAMING_MODELS: NamingModel[] = ['off', 'haiku', 'sonnet', 'opus'];
 const SYSTEM_PROMPT =
   'You name coding-agent sessions for a session list. For each session you get its folder, the last prompts of ' +
   'the user, the start of the last reply, and its current name if it has one. Give each session a title of 3 to 7 ' +
@@ -24,6 +23,9 @@ type StoredSettings = Pick<DaemonSettings, 'namingModel' | 'namingSince'>;
 
 // prompts is the session's prompt count when it was named.
 type Names = Record<string, { title: string; prompts: number }>;
+
+// A session about to be named. `current` is its name so far; absent for one that was never named.
+type Due = { sessionId: string; cwd: string; prompts: number; scan: TranscriptScan; current: string | undefined };
 
 // What naming needs from a transcript, kept up to date by reading only what was appended since the last sweep.
 export type TranscriptScan = {
@@ -100,18 +102,18 @@ export class Naming {
     // Missing files mean naming was never configured.
     this.stored = existsSync(this.settingsPath)
       ? (JSON.parse(readFileSync(this.settingsPath, 'utf8')) as StoredSettings)
-      : { namingModel: 'off', namingSince: null };
+      : { namingModel: null, namingSince: null };
     this.names = existsSync(this.namesPath) ? (JSON.parse(readFileSync(this.namesPath, 'utf8')) as Names) : {};
     this.timer = setTimeout(() => void this.sweep(), FIRST_SWEEP_MS);
   }
 
-  settings(): DaemonSettings {
+  settings(): Omit<DaemonSettings, 'searchModel'> {
     return { ...this.stored, lastNamingRun: this.lastRun, lastNamingError: this.lastError };
   }
 
-  setModel(model: NamingModel): void {
-    if (!NAMING_MODELS.includes(model)) throw new Error(`unknown naming model: ${model}`);
-    const switchedOn = this.stored.namingModel === 'off' && model !== 'off';
+  // The caller has checked the model against the list Claude Code offers.
+  setModel(model: string | null): void {
+    const switchedOn = this.stored.namingModel === null && model !== null;
     this.stored = { namingModel: model, namingSince: switchedOn ? Date.now() : this.stored.namingSince };
     writeFileSync(this.settingsPath, JSON.stringify(this.stored, null, 2));
   }
@@ -130,29 +132,56 @@ export class Naming {
     try {
       await this.nameDue();
     } catch (error) {
-      // Kept until a later call succeeds, so the settings screen shows why names stopped coming.
-      this.lastError = error instanceof Error ? error.message : String(error);
-      console.error('session naming failed:', error);
+      this.failed(error);
     }
     if (!this.stopped) this.timer = setTimeout(() => void this.sweep(), SWEEP_MS);
   }
 
+  // Names one session now, whatever its prompt count. Asked for when a session is taken over from a terminal:
+  // such a session may never have been named, since naming only follows sessions prompted after it was switched on.
+  async nameNow(sessionId: string): Promise<void> {
+    const { namingModel } = this.stored;
+    if (namingModel === null) return;
+    try {
+      const session = (await listSessions()).find((listed) => listed.sessionId === sessionId);
+      if (session === undefined) throw new Error(`session not found: ${sessionId}`);
+      const scan = this.scanOf(sessionId);
+      // Nothing the user wrote yet, so nothing to name it after.
+      if (scan.prompts === 0) return;
+      await this.nameBatch(namingModel, [{ sessionId, cwd: session.cwd!, prompts: scan.prompts, scan, current: this.names[sessionId]?.title }]);
+    } catch (error) {
+      this.failed(error);
+    }
+  }
+
+  // Kept until a later call succeeds, so the settings screen shows why names stopped coming.
+  private failed(error: unknown): void {
+    this.lastError = error instanceof Error ? error.message : String(error);
+    console.error('session naming failed:', error);
+  }
+
+  // The session's scan, brought up to date with what was appended to its transcript.
+  private scanOf(sessionId: string): TranscriptScan {
+    let scan = this.scans.get(sessionId);
+    if (scan === undefined) {
+      scan = emptyScan();
+      this.scans.set(sessionId, scan);
+    }
+    scanTranscript(this.catalog.transcriptPath(sessionId), scan);
+    return scan;
+  }
+
   private async nameDue(): Promise<void> {
     const { namingModel, namingSince } = this.stored;
-    if (namingModel === 'off') return;
-    // set whenever the model is not 'off'
+    if (namingModel === null) return;
+    // set whenever naming is on
     const since = namingSince!;
     const sessions = (await listSessions())
       .filter((session) => session.lastModified > since)
       .sort((a, b) => a.lastModified - b.lastModified);
-    const due = [];
+    const due: Due[] = [];
     for (const session of sessions) {
-      let scan = this.scans.get(session.sessionId);
-      if (scan === undefined) {
-        scan = emptyScan();
-        this.scans.set(session.sessionId, scan);
-      }
-      scanTranscript(this.catalog.transcriptPath(session.sessionId), scan);
+      const scan = this.scanOf(session.sessionId);
       const named = this.names[session.sessionId];
       // A session that was never named is due at its first prompt.
       const namedAt = named === undefined ? 0 : named.prompts;
@@ -160,8 +189,10 @@ export class Naming {
         due.push({ sessionId: session.sessionId, cwd: session.cwd!, prompts: scan.prompts, scan, current: named?.title });
       }
     }
-    if (due.length === 0) return;
-    const batch = due.slice(0, BATCH_SIZE);
+    if (due.length > 0) await this.nameBatch(namingModel, due.slice(0, BATCH_SIZE));
+  }
+
+  private async nameBatch(namingModel: string, batch: Due[]): Promise<void> {
     // current is left out of the JSON for a session that was never named.
     const input = batch.map((entry, i) => ({
       i,

@@ -4,6 +4,7 @@ import { getSessionInfo } from '@anthropic-ai/claude-agent-sdk';
 import type { WebSocket } from 'ws';
 import type { ClientMessage, DaemonMessage } from '@claudio/protocol';
 import type { Catalog } from './catalog.js';
+import type { Naming } from './naming.js';
 import type { Push } from './push.js';
 import type { Seen } from './seen.js';
 import type { Sessions } from './sessions.js';
@@ -31,6 +32,7 @@ export class ProtocolServer {
     private takeover: Takeover,
     private push: Push,
     private seen: Seen,
+    private naming: Naming,
   ) {}
 
   accept(socket: WebSocket): void {
@@ -114,6 +116,8 @@ export class ProtocolServer {
         }
         if (!taken) return;
         this.attachWatchers(message.sessionId);
+        // Not awaited: the session is usable at once, and a failed naming call is reported on the settings screen.
+        void this.naming.nameNow(message.sessionId);
         return;
       }
       case 'takeOverCancel':

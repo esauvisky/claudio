@@ -5,7 +5,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { getSessionInfo } from '@anthropic-ai/claude-agent-sdk';
-import type { AnswerPayload, NamingModel } from '@claudio/protocol';
+import type { AnswerPayload } from '@claudio/protocol';
 import fastifyCookie from '@fastify/cookie';
 import fastifyMultipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
@@ -16,6 +16,7 @@ import { Catalog } from './catalog.js';
 import { type Config, loadToken } from './config.js';
 import { Hooks } from './hooks.js';
 import { Naming } from './naming.js';
+import { DeepSearch } from './search.js';
 import { Seen } from './seen.js';
 import { ProtocolServer } from './protocol.js';
 import { Push } from './push.js';
@@ -44,9 +45,11 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
   const sessions = new Sessions(config, push);
   const monitor = new TerminalMonitor(catalog);
   const seen = new Seen();
-  const protocol = new ProtocolServer(catalog, sessions, monitor, new Takeover(catalog, sessions, monitor), push, seen);
-  const hooks = new Hooks(push, sessions);
   const naming = new Naming(catalog);
+  const protocol = new ProtocolServer(catalog, sessions, monitor, new Takeover(catalog, sessions, monitor), push, seen, naming);
+  const hooks = new Hooks(push, sessions);
+  const search = new DeepSearch(catalog, naming);
+  const settings = () => ({ ...naming.settings(), searchModel: search.searchModel() });
 
   const isToken = (candidate: string | undefined): boolean => {
     if (candidate === undefined) return false;
@@ -147,12 +150,25 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
     return reply.type(type).header('content-security-policy', 'sandbox').send(createReadStream(real));
   });
 
-  app.get('/api/settings', () => naming.settings());
+  app.get('/api/settings', settings);
 
-  app.post('/api/settings', (request: FastifyRequest<{ Body: { namingModel: NamingModel } }>) => {
-    naming.setModel(request.body.namingModel);
-    return naming.settings();
+  app.post('/api/settings', async (request: FastifyRequest<{ Body: { namingModel: string | null } }>) => {
+    const model = request.body.namingModel;
+    if (model !== null && !(await search.models()).some((listed) => listed.value === model)) throw new Error(`unknown naming model: ${model}`);
+    naming.setModel(model);
+    return settings();
   });
+
+  app.post('/api/settings/search', async (request: FastifyRequest<{ Body: { model: string | null } }>) => {
+    await search.setModel(request.body.model);
+    return settings();
+  });
+
+  app.get('/api/models', () => search.models());
+
+  app.post('/api/search', async (request: FastifyRequest<{ Body: { description: string } }>) => ({
+    sessionIds: await search.search(request.body.description),
+  }));
 
   app.get('/api/push/key', () => ({ publicKey: push.publicKey() }));
 

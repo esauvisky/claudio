@@ -31,16 +31,17 @@ export type SessionSummary = {
   autoTitle?: string;
 };
 
-export type NamingModel = 'off' | 'haiku' | 'sonnet' | 'opus';
-
 // Settings kept by the daemon, so they apply on every paired device. GET and POST /api/settings.
 export type DaemonSettings = {
-  namingModel: NamingModel;
+  // The model that names sessions, one of GET /api/models; null while naming is off.
+  namingModel: string | null;
   // When naming was last switched on: only sessions with a prompt after this are named.
   namingSince: number | null;
   lastNamingRun: number | null;
   // The reason the last naming call failed, until a later call succeeds.
   lastNamingError: string | null;
+  // The model Deep search asks, one of GET /api/models; null while Deep search is off.
+  searchModel: string | null;
 };
 
 export type QueuedPrompt ={ id: string; text: string; attachments: Attachment[] };

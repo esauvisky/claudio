@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { DaemonSettings, NamingModel } from '@claudio/protocol';
+import type { DaemonSettings, ModelInfo } from '@claudio/protocol';
 import { api, postJson } from '../api.js';
 import { BackIcon } from '../icons.js';
 import { Link } from '../nav.js';
@@ -7,16 +7,9 @@ import { ago, useNow } from '../time.js';
 import Notifications from './Notifications.js';
 import TextSize from './TextSize.js';
 
-const MODELS: Array<{ value: NamingModel; label: string; description: string }> = [
-  { value: 'off', label: 'Off', description: 'Sessions keep the title Claude Code gives them.' },
-  { value: 'haiku', label: 'Haiku', description: 'Fastest and cheapest. Good enough for short titles.' },
-  { value: 'sonnet', label: 'Sonnet', description: 'Better titles for vague or long sessions.' },
-  { value: 'opus', label: 'Opus', description: 'The most careful titles, at the highest cost.' },
-];
-
 function NamingStatus({ settings }: { settings: DaemonSettings }) {
   const now = useNow(30_000);
-  if (settings.namingModel === 'off') return null;
+  if (settings.namingModel === null) return null;
   return (
     <p className="quiet panel-note">
       Names sessions with a prompt since {new Date(settings.namingSince!).toLocaleString()}, in one call every 10 minutes at most, and renames a
@@ -29,14 +22,23 @@ function NamingStatus({ settings }: { settings: DaemonSettings }) {
 export default function Settings() {
   const [settings, setSettings] = useState<DaemonSettings | null>(null);
   const [error, setError] = useState('');
+  const [models, setModels] = useState<ModelInfo[] | null>(null);
 
   useEffect(() => {
     api<DaemonSettings>('/api/settings').then(setSettings, (caught: unknown) => setError(`Cannot load the settings. ${String(caught)}`));
+    api<ModelInfo[]>('/api/models').then(setModels, (caught: unknown) => setError(`Cannot load the model list. ${String(caught)}`));
   }, []);
 
-  const pick = (namingModel: NamingModel): void => {
+  const pickSearch = (value: string): void => {
     setError('');
-    postJson<DaemonSettings>('/api/settings', { namingModel }).then(setSettings, (caught: unknown) => setError(`The setting was not saved. ${String(caught)}`));
+    postJson<DaemonSettings>('/api/settings/search', { model: value === '' ? null : value }).then(setSettings, (caught: unknown) =>
+      setError(`The setting was not saved. ${String(caught)}`),
+    );
+  };
+
+  const pick = (value: string): void => {
+    setError('');
+    postJson<DaemonSettings>('/api/settings', { namingModel: value === '' ? null : value }).then(setSettings, (caught: unknown) => setError(`The setting was not saved. ${String(caught)}`));
   };
 
   return (
@@ -62,27 +64,56 @@ export default function Settings() {
             <h2 className="panel-title">Session names</h2>
             <p className="quiet panel-note">
               A model reads your prompts and the start of Claude's last reply, and gives each session a short name. It runs on the computer with
-              your Claude Code login, and applies on every device.
+              your Claude Code login, and applies on every device. A small, fast model is enough for names. Off keeps the title Claude Code gives.
             </p>
-            {settings === null ? (
-              <p className="quiet panel-note">Loading…</p>
-            ) : (
-              <fieldset className="choices" aria-label="Naming model">
-                {MODELS.map((model) => (
-                  <label className="option" key={model.value}>
-                    <input type="radio" name="naming-model" checked={settings.namingModel === model.value} onChange={() => pick(model.value)} />
-                    <span className="option-label">{model.label}</span>
-                    <span className="option-desc">{model.description}</span>
-                  </label>
-                ))}
-              </fieldset>
-            )}
+            <div className="panel-row">
+              {settings === null || models === null ? (
+                <p className="quiet">Loading the model list…</p>
+              ) : (
+                <select className="field" aria-label="Naming model" value={settings.namingModel === null ? '' : settings.namingModel} onChange={(event) => pick(event.target.value)}>
+                  <option value="">Off</option>
+                  {models.map((model) => (
+                    <option value={model.value} key={model.value}>
+                      {model.displayName}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
             {settings !== null && <NamingStatus settings={settings} />}
             {settings !== null && settings.lastNamingError !== null && (
               <p className="notice error" role="alert">
                 The last naming call failed. {settings.lastNamingError}
               </p>
             )}
+          </section>
+
+          <section className="panel">
+            <h2 className="panel-title">Deep search</h2>
+            <p className="quiet panel-note">
+              Finds a session from a description, such as “the one where I fixed the routes menu and added dragging”. Type it in the search box
+              and press Enter or Deep search. The model reads the name, folder, first prompt and last three prompts of your 400 newest sessions,
+              on the computer with your Claude Code login, and lists the matches most likely first. Each search is one call.
+            </p>
+            <div className="panel-row">
+              {settings === null || models === null ? (
+                <p className="quiet">Loading the model list…</p>
+              ) : (
+                <select
+                  className="field"
+                  aria-label="Deep search model"
+                  value={settings.searchModel === null ? '' : settings.searchModel}
+                  onChange={(event) => pickSearch(event.target.value)}
+                >
+                  <option value="">Off</option>
+                  {models.map((model) => (
+                    <option value={model.value} key={model.value}>
+                      {model.displayName}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
           </section>
 
           <section className="panel">
