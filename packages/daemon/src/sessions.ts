@@ -166,9 +166,9 @@ export class Sessions {
     return new Map([...this.live].map(([sessionId, session]) => [sessionId, session.state]));
   }
 
-  create(cwd: string): string {
+  create(cwd: string, permissionMode: string | null): string {
     const sessionId = randomUUID();
-    this.start(sessionId, cwd, { sessionId });
+    this.start(sessionId, cwd, { sessionId }, permissionMode);
     return sessionId;
   }
 
@@ -176,7 +176,7 @@ export class Sessions {
     const info = await getSessionInfo(sessionId);
     if (info === undefined) throw new Error(`session not found: ${sessionId}`);
     if (info.cwd === undefined) throw new Error(`session ${sessionId} has no recorded folder`);
-    this.start(sessionId, info.cwd, { resume: sessionId });
+    this.start(sessionId, info.cwd, { resume: sessionId }, null);
   }
 
   snapshot(): SessionSnapshot[] {
@@ -330,7 +330,12 @@ export class Sessions {
     return session;
   }
 
-  private start(sessionId: string, cwd: string, identity: Pick<Options, 'resume' | 'sessionId'>): void {
+  private start(
+    sessionId: string,
+    cwd: string,
+    identity: Pick<Options, 'resume' | 'sessionId'>,
+    permissionMode: string | null,
+  ): void {
     if (this.live.has(sessionId)) throw new Error(`session is already owned by the daemon: ${sessionId}`);
     const input = new InputQueue();
     const imageServer = createSdkMcpServer({
@@ -392,6 +397,8 @@ export class Sessions {
           canUseTool: this.canUseTool(sessionId),
           mcpServers: { claudio: imageServer },
           env: { ...process.env, CLAUDIO_SESSION_ID: sessionId },
+          // null: the CLI loads the mode from the user's settings, as in a terminal.
+          ...(permissionMode !== null && { permissionMode: permissionMode as PermissionMode }),
           ...identity,
         },
       }),

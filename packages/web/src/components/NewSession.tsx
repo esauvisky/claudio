@@ -56,7 +56,7 @@ export default function NewSession({ initialFolder, recentFolders }: { initialFo
     setCreating(true);
     setError('');
     const connection = new Connection({
-      onOpen: () => connection.send({ type: 'create', cwd: folder, text, attachments }),
+      onOpen: () => connection.send({ type: 'create', cwd: folder, text, attachments, permissionMode: null }),
       onMessage: (message) => {
         if (message.type === 'error') {
           setError(message.message);
