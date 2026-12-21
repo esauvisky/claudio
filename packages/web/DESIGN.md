@@ -280,7 +280,7 @@ There is one layout breakpoint, and the stylesheet is written phone first: the b
 
 Spacing is tight on purpose: 10px between turns, 5px 8px inside a session row, 4px 10px inside a tool row, 6px 13px inside the owner's bubble, a 6px 8px composer.
 
-The home screen is ordered by what needs the owner: needs-you cards first (oldest waiting first), then Working, then Favorites, then every other session under its folder in a collapsible group. A row of filter chips (All, Favorites, Needs you, Working, the six most recent folders) scrolls sideways above them. Each session shows once, in the first group it belongs to.
+The home screen has two views, switched at the right end of the sidebar's foot and remembered per device. **Status** is ordered by what needs the owner: needs-you cards first (oldest waiting first), then Working, New replies, Favorites, and Held by Claudio (idle sessions Claudio holds); each session shows once, in the first section it belongs to, and a session in none of them is left to Folders unless a search or a filter is narrowing the list, when it follows under Other matches. **Folders** is every session under its folder in a collapsible group, nothing above them. One filter button inside the search field opens the filters (Favorites, New replies, Held by anyone, Claudio or a terminal); the filters that are on show as chips under the field.
 
 Touch is a separate axis, keyed to `pointer: coarse` and not to width. On a touch screen buttons, fields, pickers, folder rows, tool rows, options and slash commands are at least 40px tall, filter chips 34px and text buttons 32px, round icon controls are 40px squares, and every text field, picker and the composer is `max(16px, 1rem)` so iOS does not zoom into it at any text size. The composer pads its bottom by `env(safe-area-inset-bottom)`.
 
@@ -345,8 +345,10 @@ Small, quiet pills; one of them per group is blue.
 
 ### Home screen
 - **Needs-you card:** a 16px card per waiting session: the dot, title and meta line at its head, then the request. A permission shows the tool, its first argument in a 3-line mono block, and Allow once, Always allow and (pushed to the far end) Deny. A single question with one answer shows its options as full-width option buttons. Anything longer, and a request in a terminal, links into the session.
-- **Filter chip:** a 28px pill (34px on touch); the chosen one is Selected Zinc at weight 600.
-- **Folder group:** a `details` with the folder name, its count and a chevron; closed groups are remembered per device. Rows inside it do not repeat the folder.
+- **Filter button:** a round icon control at the right end of the search field; with filters on it turns ink and carries an Action Blue count badge. It opens a floating menu (paper, hairline, 16px radius, the floating-menu shadow) of checkbox rows, a "Held by" radio group under a hairline, and Clear filters.
+- **Filter chip:** a 26px Selected Zinc pill (32px on touch) per filter that is on, with a cross; a tap turns that filter off.
+- **View switch:** a Selected Zinc pill track holding Status and Folders; the chosen one is a paper pill with a hairline and ink text, the other soft.
+- **Folder group:** a `details` with the folder name, its count, an amber dot with "needs you" when a session inside waits, and a chevron. Rows inside it do not repeat the folder.
 - **Row meta:** one line that gives way in order: the folder first, then the activity; the state and the time always show. Times are "just now", "3 min ago", "2 h ago", "yesterday", then a date; a running turn shows a ticking clock in tabular figures, a waiting one "waiting 6 min". The current activity ("Editing bridge.py") is Link Blue.
 - **Favorite:** a star toggle in the session header; a starred row carries a small filled star before its title.
 

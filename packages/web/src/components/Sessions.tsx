@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AnswerPayload, PendingRequest, SessionSummary } from '@claudio/protocol';
 import { postJson } from '../api.js';
 import { activityName } from '../chat.js';
-import { ChevronIcon, PlusIcon, StarIcon, TerminalIcon } from '../icons.js';
+import { ChevronIcon, CloseIcon, FilterIcon, PlusIcon, StarIcon, TerminalIcon } from '../icons.js';
 import { Link, navigate } from '../nav.js';
-import { toggleFavorite, useFavorites } from '../prefs.js';
+import { type ListView, setListView, toggleFavorite, useFavorites, useListView } from '../prefs.js';
 import { ago, clock, span, useNow } from '../time.js';
 
 function folderName(cwd: string): string {
@@ -209,45 +209,181 @@ type Deep =
   | { status: 'done'; description: string; sessionIds: string[] }
   | { status: 'failed'; message: string };
 
+// Who holds the session: the owner states a filter can narrow to.
+type Holder = 'any' | 'daemon' | 'terminal';
+type Filters = { favorites: boolean; replies: boolean; holder: Holder };
+const NO_FILTERS: Filters = { favorites: false, replies: false, holder: 'any' };
+
+const HOLDERS: Array<{ value: Holder; label: string }> = [
+  { value: 'any', label: 'Anyone' },
+  { value: 'daemon', label: 'Claudio' },
+  { value: 'terminal', label: 'A terminal' },
+];
+
+function FilterMenu({ filters, onChange }: { filters: Filters; onChange: (filters: Filters) => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const count = Number(filters.favorites) + Number(filters.replies) + Number(filters.holder !== 'any');
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent): void => {
+      if (!root.current!.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      button.current!.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  return (
+    <div className="filter" ref={root}>
+      <button
+        ref={button}
+        className="icon-button filter-button"
+        aria-expanded={open}
+        aria-haspopup="true"
+        aria-label={count === 0 ? 'Filters' : `Filters, ${count} on`}
+        title="Filters"
+        data-on={count > 0 ? '' : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <FilterIcon />
+        {count > 0 && <span className="filter-count">{count}</span>}
+      </button>
+      {open && (
+        <div className="filter-menu" role="group" aria-label="Filters">
+          <label className="filter-option">
+            <input type="checkbox" checked={filters.favorites} onChange={(event) => onChange({ ...filters, favorites: event.target.checked })} />
+            <span className="filter-label">Favorites</span>
+            <StarIcon filled />
+          </label>
+          <label className="filter-option">
+            <input type="checkbox" checked={filters.replies} onChange={(event) => onChange({ ...filters, replies: event.target.checked })} />
+            <span className="filter-label">New replies</span>
+            <span className="unread-dot" />
+          </label>
+          <fieldset className="filter-holder">
+            <legend className="filter-legend">Held by</legend>
+            {HOLDERS.map((holder) => (
+              <label className="filter-option" key={holder.value}>
+                <input type="radio" name="holder" checked={filters.holder === holder.value} onChange={() => onChange({ ...filters, holder: holder.value })} />
+                <span className="filter-label">{holder.label}</span>
+              </label>
+            ))}
+          </fieldset>
+          <button className="text-button filter-clear" disabled={count === 0} onClick={() => onChange(NO_FILTERS)}>
+            Clear filters
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// The filters that are on, each one a chip that turns it off.
+function FilterChips({ filters, onChange }: { filters: Filters; onChange: (filters: Filters) => void }) {
+  const chips: Array<{ label: string; off: Filters }> = [];
+  if (filters.favorites) chips.push({ label: 'Favorites', off: { ...filters, favorites: false } });
+  if (filters.replies) chips.push({ label: 'New replies', off: { ...filters, replies: false } });
+  if (filters.holder !== 'any') chips.push({ label: filters.holder === 'daemon' ? 'Held by Claudio' : 'In a terminal', off: { ...filters, holder: 'any' } });
+  if (chips.length === 0) return null;
+  return (
+    <div className="filter-chips">
+      {chips.map((chip) => (
+        <button className="filter-chip" key={chip.label} aria-label={`Remove filter: ${chip.label}`} onClick={() => onChange(chip.off)}>
+          {chip.label}
+          <CloseIcon />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const VIEWS: Array<{ value: ListView; label: string }> = [
+  { value: 'status', label: 'Status' },
+  { value: 'folders', label: 'Folders' },
+];
+
+// Switches the sessions list between sessions by what they are doing and sessions under their folder.
+export function ViewSwitch() {
+  const view = useListView();
+  return (
+    <div className="view-switch" role="radiogroup" aria-label="Arrange sessions by">
+      {VIEWS.map((option) => (
+        <button
+          className="view-option"
+          role="radio"
+          aria-checked={view === option.value}
+          key={option.value}
+          onClick={() => setListView(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function Sessions({ sessions, activeId, searchModel, onChanged }: Props) {
   const [query, setQuery] = useState('');
-  const [onlyFavorites, setOnlyFavorites] = useState(false);
-  const [onlyUnread, setOnlyUnread] = useState(false);
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [deep, setDeep] = useState<Deep>({ status: 'idle' });
   // Folders the owner opened or closed by hand, until another session is opened.
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const favorites = useFavorites();
+  const view = useListView();
   const now = useNow(1000);
 
   useEffect(() => setToggled({}), [activeId]);
 
+  // The open session is being read, whatever the list last heard from the computer.
+  const isUnread = (session: SessionSummary): boolean => session.unread === true && session.sessionId !== activeId;
+
   const text = query.trim().toLowerCase();
+  const filtered = filters.favorites || filters.replies || filters.holder !== 'any';
+  const narrowing = text.length > 0 || filtered;
   const visible = sessions.filter(
     (session) =>
-      (!onlyFavorites || favorites.has(session.sessionId)) &&
-      (!onlyUnread || isUnread(session)) &&
+      (!filters.favorites || favorites.has(session.sessionId)) &&
+      (!filters.replies || isUnread(session)) &&
+      (filters.holder === 'any' || session.owner === filters.holder) &&
       [titleOf(session), session.title, session.cwd].some((field) => field.toLowerCase().includes(text)),
   );
 
-  // Sessions arrive newest first. A session shows once, in the first group it belongs to.
+  // Sessions arrive newest first. In the Status view a session shows once, in the first section it belongs to.
   const waiting = visible.filter(needsYou).toReversed();
   const working = visible.filter((session) => session.state === 'running');
-  const unread = visible.filter(isUnread);
-  const rest = visible.filter((session) => !needsYou(session) && session.state !== 'running' && !isUnread(session));
-  const starred = rest.filter((session) => favorites.has(session.sessionId));
-  const folders = Map.groupBy(
-    rest.filter((session) => !favorites.has(session.sessionId)),
-    (session) => session.cwd,
-  );
-
-  // The open session is being read, whatever the list last heard from the computer.
-  function isUnread(session: SessionSummary): boolean {
-    return session.unread === true && session.sessionId !== activeId;
-  }
+  const settled = visible.filter((session) => !needsYou(session) && session.state !== 'running');
+  const replies = settled.filter(isUnread);
+  const starred = settled.filter((session) => !isUnread(session) && favorites.has(session.sessionId));
+  const quiet = settled.filter((session) => !isUnread(session) && !favorites.has(session.sessionId));
+  const held = quiet.filter((session) => session.owner === 'daemon');
+  // Sessions in no section are left to the Folders view, unless a search or a filter is looking for them.
+  const others = narrowing ? quiet.filter((session) => session.owner !== 'daemon') : [];
+  const folders = Map.groupBy(visible, (session) => session.cwd);
 
   const row = (session: SessionSummary) => (
     <Row session={session} active={session.sessionId === activeId} favorite={favorites.has(session.sessionId)} now={now} key={session.sessionId} />
   );
+
+  const section = (title: string, list: SessionSummary[]) =>
+    list.length > 0 && (
+      <section className="section">
+        <h2 className="group">
+          {title} · {list.length}
+        </h2>
+        {list.map(row)}
+      </section>
+    );
 
   const write = (value: string): void => {
     setQuery(value);
@@ -266,6 +402,7 @@ export default function Sessions({ sessions, activeId, searchModel, onChanged }:
   const canDeep = searchModel !== null && text.length > 0 && deep.status !== 'running';
   // A session the search found can be gone from the list by the time the answer arrives.
   const found = deep.status === 'done' ? deep.sessionIds.map((id) => sessions.find((session) => session.sessionId === id)).filter((session) => session !== undefined) : [];
+  const statusEmpty = waiting.length + working.length + replies.length + starred.length + held.length + others.length === 0;
 
   return (
     <nav className="list" aria-label="Sessions">
@@ -281,25 +418,9 @@ export default function Sessions({ sessions, activeId, searchModel, onChanged }:
           placeholder={searchModel === null ? 'Search sessions' : 'Search, or describe a session'}
           aria-label="Search sessions by title or folder"
         />
-        <button
-          className="icon-button search-unread"
-          aria-pressed={onlyUnread}
-          aria-label="Show only unread"
-          title={onlyUnread ? 'Showing only unread' : 'Show only unread: sessions that answered since you last opened them'}
-          onClick={() => setOnlyUnread(!onlyUnread)}
-        >
-          <span className="unread-dot" />
-        </button>
-        <button
-          className="icon-button search-star"
-          aria-pressed={onlyFavorites}
-          aria-label="Show only favorites"
-          title={onlyFavorites ? 'Showing only favorites' : 'Show only favorites'}
-          onClick={() => setOnlyFavorites(!onlyFavorites)}
-        >
-          <StarIcon filled={onlyFavorites} />
-        </button>
+        <FilterMenu filters={filters} onChange={setFilters} />
       </div>
+      <FilterChips filters={filters} onChange={setFilters} />
       {searchModel !== null && text.length > 0 && deep.status !== 'done' && (
         <button className="button deep" disabled={!canDeep} onClick={runDeep} title="Asks the model picked in Settings to find the session you describe">
           {deep.status === 'running' ? 'Searching…' : 'Deep search'}
@@ -335,93 +456,87 @@ export default function Sessions({ sessions, activeId, searchModel, onChanged }:
             )}
             {sessions.length > 0 && visible.length === 0 && (
               <p className="empty">
-                {text.length > 0
-                  ? `Nothing to show for “${query.trim()}”.`
-                  : onlyUnread
-                    ? 'Nothing unread. Every answer has been opened.'
-                    : 'No favorites yet. The star on a session adds it.'}{' '}
+                {text.length > 0 ? `Nothing to show for “${query.trim()}”.` : 'No session matches these filters.'}{' '}
                 <button
                   className="text-button"
                   onClick={() => {
                     write('');
-                    setOnlyFavorites(false);
-                    setOnlyUnread(false);
+                    setFilters(NO_FILTERS);
                   }}
                 >
                   Show all sessions
                 </button>
               </p>
             )}
-            {sessions.length > 0 && !onlyFavorites && !onlyUnread && text.length === 0 && waiting.length === 0 && (
-              <p className="all-clear">Nothing needs you right now.</p>
+
+            {view === 'status' && visible.length > 0 && statusEmpty && (
+              <p className="empty">
+                Nothing is going on. Every session is under Folders.{' '}
+                <button className="text-button" onClick={() => setListView('folders')}>
+                  Show folders
+                </button>
+              </p>
+            )}
+            {view === 'status' && !statusEmpty && (
+              <>
+                {!narrowing && waiting.length === 0 && <p className="all-clear">Nothing needs you right now.</p>}
+                {waiting.length > 0 && (
+                  <section className="section" aria-label="Needs you">
+                    <h2 className="group needs">Needs you · {waiting.length}</h2>
+                    {waiting.map((session) => (
+                      <NeedsYouCard session={session} favorite={favorites.has(session.sessionId)} now={now} onChanged={onChanged} key={session.sessionId} />
+                    ))}
+                  </section>
+                )}
+                {section('Working', working)}
+                {section('New replies', replies)}
+                {section('Favorites', starred)}
+                {section('Held by Claudio', held)}
+                {section('Other matches', others)}
+              </>
             )}
 
-            {waiting.length > 0 && (
-              <section className="section" aria-label="Needs you">
-                <h2 className="group needs">Needs you · {waiting.length}</h2>
-                {waiting.map((session) => (
-                  <NeedsYouCard session={session} favorite={favorites.has(session.sessionId)} now={now} onChanged={onChanged} key={session.sessionId} />
-                ))}
-              </section>
-            )}
-            {working.length > 0 && (
-              <section className="section">
-                <h2 className="group">Working · {working.length}</h2>
-                {working.map(row)}
-              </section>
-            )}
-            {unread.length > 0 && (
-              <section className="section">
-                <h2 className="group">Unread · {unread.length}</h2>
-                {unread.map(row)}
-              </section>
-            )}
-            {starred.length > 0 && (
-              <section className="section">
-                <h2 className="group">Favorites</h2>
-                {starred.map(row)}
-              </section>
-            )}
-            {[...folders].map(([cwd, list]) => {
-              // Closed unless the open session is one of its rows or a search is narrowing the list; a click overrides either.
-              // A favorite, working or waiting session is listed above, not here, so it does not open its folder.
-              const open = toggled[cwd] ?? (list.some((session) => session.sessionId === activeId) || text.length > 0);
-              return (
-                <details
-                  className="folder-group"
-                  open={open}
-                  key={cwd}
-                  // Fires for the open state React sets too; only a change the owner made is kept.
-                  onToggle={(event) => {
-                    if (event.currentTarget.open !== open) setToggled({ ...toggled, [cwd]: event.currentTarget.open });
-                  }}
-                >
-                  <summary className="group folder-summary">
-                    <span className="folder-label" title={cwd}>
-                      {folderName(cwd)}
-                    </span>
-                    <span className="folder-count">{list.length}</span>
-                    {/* A folder that was never recorded cannot be started in again. */}
-                    {open && cwd.length > 0 && (
-                      <button
-                        className="icon-button folder-new"
-                        aria-label={`New session in ${folderName(cwd)}`}
-                        title={`New session in ${cwd}`}
-                        onClick={(event) => {
-                          // Keeps the click from reaching the summary, which would fold the group.
-                          event.preventDefault();
-                          navigate(`/new${cwd.split('/').map(encodeURIComponent).join('/')}`);
-                        }}
-                      >
-                        <PlusIcon />
-                      </button>
-                    )}
-                    <ChevronIcon className="folder-chevron" />
-                  </summary>
-                  {list.map(row)}
-                </details>
-              );
-            })}
+            {view === 'folders' &&
+              [...folders].map(([cwd, list]) => {
+                // Closed unless the open session is one of its rows or a search or filter is narrowing the list; a click overrides either.
+                const open = toggled[cwd] ?? (list.some((session) => session.sessionId === activeId) || narrowing);
+                return (
+                  <details
+                    className="folder-group"
+                    open={open}
+                    key={cwd}
+                    // Fires for the open state React sets too; only a change the owner made is kept.
+                    onToggle={(event) => {
+                      if (event.currentTarget.open !== open) setToggled({ ...toggled, [cwd]: event.currentTarget.open });
+                    }}
+                  >
+                    <summary className="group folder-summary">
+                      <span className="folder-label" title={cwd}>
+                        {folderName(cwd)}
+                      </span>
+                      <span className="folder-count">{list.length}</span>
+                      {list.some(needsYou) && <span className="folder-needs">needs you</span>}
+                      {/* A folder that was never recorded cannot be started in again. */}
+                      {open && cwd.length > 0 && (
+                        <button
+                          className="icon-button folder-new"
+                          aria-label={`New session in ${folderName(cwd)}`}
+                          title={`New session in ${cwd}`}
+                          onClick={(event) => {
+                            // Keeps the click from reaching the summary, which would fold the group.
+                            event.preventDefault();
+                            navigate(`/new${cwd.split('/').map(encodeURIComponent).join('/')}`);
+                          }}
+                        >
+                          <PlusIcon />
+                        </button>
+                      )}
+                      <ChevronIcon className="folder-chevron" />
+                    </summary>
+                    {list.map(row)}
+                  </details>
+                );
+              })}
           </>
         )}
       </div>

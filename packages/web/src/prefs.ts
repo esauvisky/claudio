@@ -30,6 +30,22 @@ const FAVORITES = 'claudio.favorites';
 export const useFavorites = (): Set<string> => useStoredSet(FAVORITES);
 export const toggleFavorite = (sessionId: string): void => toggleIn(FAVORITES, sessionId);
 
+// How the sessions list is arranged: by what each session is doing, or under its folder.
+export type ListView = 'status' | 'folders';
+const LIST_VIEW = 'claudio.listView';
+
+function readListView(): ListView {
+  const stored = localStorage.getItem(LIST_VIEW);
+  return stored === null ? 'status' : (stored as ListView);
+}
+
+export const useListView = (): ListView => useSyncExternalStore(subscribe, readListView);
+
+export function setListView(view: ListView): void {
+  localStorage.setItem(LIST_VIEW, view);
+  for (const listener of listeners) listener();
+}
+
 // The width of the sessions panel beside a session, in px. Only wide screens show the two side by side.
 export const SIDE_WIDTH = { min: 220, max: 640, initial: 300 };
 const SIDE_WIDTH_KEY = 'claudio.sideWidth';

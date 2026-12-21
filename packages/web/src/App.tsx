@@ -4,7 +4,7 @@ import { ApiError, api } from './api.js';
 import NewSession from './components/NewSession.js';
 import Pair from './components/Pair.js';
 import Session from './components/Session.js';
-import Sessions from './components/Sessions.js';
+import Sessions, { ViewSwitch } from './components/Sessions.js';
 import Settings from './components/Settings.js';
 import { GearIcon, LogoMark, Wordmark } from './icons.js';
 import { Link, usePath } from './nav.js';
@@ -100,6 +100,7 @@ export default function App() {
             <GearIcon />
             Settings
           </Link>
+          <ViewSwitch />
         </div>
         <div
           className="resizer"
