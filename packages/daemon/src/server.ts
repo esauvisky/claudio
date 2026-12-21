@@ -24,6 +24,7 @@ import { type SessionSnapshot, Sessions } from './sessions.js';
 import { Takeover } from './takeover.js';
 import { TerminalMonitor } from './terminal.js';
 import { lastRowAt, turnActivity } from './transcript.js';
+import { isValidAgentId, isValidRunId, readWorkflow, readWorkflowAgent } from './workflows.js';
 
 const COOKIE = 'claudio_token';
 const YEAR_SECONDS = 365 * 24 * 60 * 60;
@@ -141,6 +142,31 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
 
   app.get('/api/sessions/:sessionId/messages', (request: FastifyRequest<{ Params: { sessionId: string } }>) =>
     catalog.history(request.params.sessionId),
+  );
+
+  app.get(
+    '/api/sessions/:sessionId/workflows/:runId',
+    (request: FastifyRequest<{ Params: { sessionId: string; runId: string } }>, reply) => {
+      const { sessionId, runId } = request.params;
+      if (!isValidRunId(runId)) return reply.code(400).send({ error: `invalid workflow run id: ${runId}` });
+      const sessionDir = catalog.transcriptPath(sessionId).slice(0, -'.jsonl'.length);
+      const data = readWorkflow(sessionDir, runId);
+      if (data === null) return reply.code(404).send({ error: `workflow not found: ${runId}` });
+      return data;
+    },
+  );
+
+  app.get(
+    '/api/sessions/:sessionId/workflows/:runId/agents/:agentId',
+    (request: FastifyRequest<{ Params: { sessionId: string; runId: string; agentId: string } }>, reply) => {
+      const { sessionId, runId, agentId } = request.params;
+      if (!isValidRunId(runId)) return reply.code(400).send({ error: `invalid workflow run id: ${runId}` });
+      if (!isValidAgentId(agentId)) return reply.code(400).send({ error: `invalid workflow agent id: ${agentId}` });
+      const sessionDir = catalog.transcriptPath(sessionId).slice(0, -'.jsonl'.length);
+      const data = readWorkflowAgent(sessionDir, runId, agentId);
+      if (data === null) return reply.code(404).send({ error: `workflow agent not found: ${agentId}` });
+      return data;
+    },
   );
 
   app.get('/api/dirs', (request: FastifyRequest<{ Querystring: { parent: string } }>) =>
