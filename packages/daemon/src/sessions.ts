@@ -1,7 +1,7 @@
 import { execSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { basename, extname, resolve } from 'node:path';
+import { extname, resolve } from 'node:path';
 import {
   createSdkMcpServer,
   getSessionInfo,
@@ -22,7 +22,7 @@ import type { AnswerPayload, Attachment, DaemonMessage, QueuedPrompt, SessionSta
 import { z } from 'zod';
 import { SessionChannel } from './channel.js';
 import type { Config } from './config.js';
-import type { Push } from './push.js';
+import { type Push, cut, oneLine } from './push.js';
 
 type PendingRequest = {
   message: DaemonMessage & { type: 'request' };
@@ -130,6 +130,31 @@ function attachmentBlocks(attachments: Attachment[]): Array<Record<string, unkno
       { type: 'image', source: { type: 'base64', media_type: attachment.mediaType, data: readFileSync(attachment.path).toString('base64') } },
     ];
   });
+}
+
+// A notification line for a question: its chip and the first sentence of the first question.
+function questionLine(questions: Array<{ header: string; question: string }>): string {
+  const more = questions.length > 1 ? ` (+${questions.length - 1} more)` : '';
+  return `Question (${questions[0]!.header}): ${oneLine(questions[0]!.question)}${more}`;
+}
+
+// A notification line for a permission request: the tool and, for the tools that have one, what it acts on.
+function permissionLine(toolName: string, input: Record<string, unknown>): string {
+  switch (toolName) {
+    case 'Bash':
+      return `Allow Bash? ${cut((input.command as string).replace(/\s+/g, ' ').trim())}`;
+    case 'Edit':
+    case 'MultiEdit':
+    case 'Write':
+    case 'Read':
+      return `Allow ${toolName}? ${input.file_path as string}`;
+    case 'NotebookEdit':
+      return `Allow ${toolName}? ${input.notebook_path as string}`;
+    case 'WebFetch':
+      return `Allow WebFetch? ${input.url as string}`;
+    default:
+      return `Allow ${toolName}?`;
+  }
 }
 
 export class Sessions {
@@ -422,7 +447,7 @@ export class Sessions {
         kind: isQuestion ? 'question' : 'permission',
         payload: isQuestion ? input : { toolName, input, canAlwaysAllow: options.suggestions !== undefined },
       };
-      const summary = isQuestion ? (input.questions as Array<{ question: string }>)[0]!.question : `Permission needed: ${toolName}`;
+      const summary = isQuestion ? questionLine(input.questions as Array<{ header: string; question: string }>) : permissionLine(toolName, input);
       return new Promise<PermissionResult>((resolve) => {
         // suggestions are absent when Claude Code has no "always allow" rule to offer for this call
         session.pending.set(requestId, { message, summary, input, suggestions: options.suggestions ?? [], resolve });
@@ -432,7 +457,7 @@ export class Sessions {
           }
         });
         session.channel.notify(message);
-        this.push.send(sessionId, `Claude needs you in ${basename(session.cwd)}`, summary);
+        this.push.send(sessionId, session.cwd, summary);
       });
     };
   }
@@ -454,7 +479,7 @@ export class Sessions {
     if (session.released) return;
     console.error(`${session.sessionId}: ${failure}`);
     session.channel.notify({ type: 'error', message: failure });
-    this.push.send(session.sessionId, 'Claude session failed', failure);
+    this.push.send(session.sessionId, session.cwd, `Session failed: ${oneLine(failure)}`);
     this.drop(session);
   }
 
@@ -490,7 +515,7 @@ export class Sessions {
     }
     if (message.type === 'result') session.lastTurnEmpty = message.num_turns === 0;
     if (message.type === 'result' && message.subtype !== 'success') {
-      this.push.send(session.sessionId, 'Claude turn failed', message.errors.join('; '));
+      this.push.send(session.sessionId, session.cwd, `Turn failed: ${oneLine(message.errors.join('; '))}`);
     }
   }
 
@@ -501,7 +526,7 @@ export class Sessions {
     if (state === 'idle') this.scheduleIdleRelease(session);
     else this.clearIdleTimer(session);
     if (!finishedTurn) return;
-    if (!session.lastTurnEmpty) this.push.send(session.sessionId, `Claude finished in ${basename(session.cwd)}`, session.lastReply.trim().split('\n')[0]!);
+    if (!session.lastTurnEmpty) this.push.send(session.sessionId, session.cwd, `Done: ${oneLine(session.lastReply)}`);
     if (session.interrupted) return;
     const next = session.queue.shift();
     if (next === undefined) return;

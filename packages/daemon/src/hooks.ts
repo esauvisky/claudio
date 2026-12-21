@@ -2,7 +2,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import { connect, createServer, type Server } from 'node:net';
 import { join } from 'node:path';
 import { stateDir } from './config.js';
-import type { Push } from './push.js';
+import { type Push, oneLine } from './push.js';
 import type { Sessions } from './sessions.js';
 
 type HookPayload = {
@@ -33,10 +33,10 @@ export class Hooks {
         // The same hooks fire inside daemon-owned sessions, which already notify from the SDK stream.
         if (sessions.has(payload.session_id)) return;
         if (payload.hook_event_name === 'Notification') {
-          push.send(payload.session_id, 'Claude needs you', payload.message);
+          push.send(payload.session_id, payload.cwd, oneLine(payload.message));
         }
         if (payload.hook_event_name === 'Stop') {
-          push.send(payload.session_id, 'Claude finished', `Turn finished in ${payload.cwd}`);
+          push.send(payload.session_id, payload.cwd, 'Done');
         }
       });
     });

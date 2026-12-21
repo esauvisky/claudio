@@ -1,17 +1,38 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import webpush, { type PushSubscription, WebPushError } from 'web-push';
 import type { Config } from './config.js';
 import { loadVapid, stateDir } from './config.js';
+import type { Naming } from './naming.js';
 
 const GONE_STATUS = [404, 410];
+const LINE_CHARS = 120;
+
+// Text for one line of a notification: markdown marks dropped, the first sentence, cut to fit.
+export function oneLine(text: string): string {
+  const plain = text
+    .replace(/^\s*```.*$/gm, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s*(?:#+|[-*+]|\d+\.)\s+/gm, '')
+    .replace(/[*_`~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cut(/^.*?[.!?](?=\s|$)/.exec(plain)?.[0] ?? plain);
+}
+
+export function cut(text: string): string {
+  return text.length <= LINE_CHARS ? text : `${text.slice(0, LINE_CHARS - 1).trimEnd()}…`;
+}
 
 export class Push {
   private path = join(stateDir(), 'push-subscriptions.json');
   private vapid = loadVapid();
   private visibleCounts = new Map<string, number>();
 
-  constructor(private config: Config) {
+  constructor(
+    private config: Config,
+    private naming: Naming,
+  ) {
     webpush.setVapidDetails(config.publicUrl, this.vapid.publicKey, this.vapid.privateKey);
   }
 
@@ -30,8 +51,10 @@ export class Push {
     else this.visibleCounts.set(sessionId, count);
   }
 
-  send(sessionId: string, title: string, body: string): void {
+  // The title names the session: its automatic title, or its folder until it has been named.
+  send(sessionId: string, cwd: string, body: string): void {
     if (this.visibleCounts.has(sessionId)) return;
+    const title = this.naming.title(sessionId) ?? basename(cwd);
     const payload = JSON.stringify({ title, body, url: `${this.config.publicUrl}/s/${sessionId}` });
     for (const subscription of this.subscriptions()) {
       void webpush.sendNotification(subscription, payload).catch((error: unknown) => {
