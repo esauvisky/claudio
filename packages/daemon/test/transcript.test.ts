@@ -67,6 +67,17 @@ describe('turnActivity', () => {
     });
   });
 
+  it('prefers Bash description over command when present', () => {
+    const path = transcript([
+      prompt('2026-12-19T10:00:00.000Z'),
+      toolUse('Bash', { command: 'git status -s && git diff --stat', description: 'Check repository status' }),
+    ]);
+    expect(turnActivity(path)).toEqual({
+      turnStartedAt: Date.parse('2026-12-19T10:00:00.000Z'),
+      activity: { tool: 'Bash', target: 'Check repository status' },
+    });
+  });
+
   it('does not start a turn at a tool result, and has no activity before the first tool call', () => {
     const path = transcript([prompt('2026-12-19T10:00:00.000Z'), toolUse('TodoWrite', { todos: [] }), toolResult]);
     expect(turnActivity(path)).toEqual({

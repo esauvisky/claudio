@@ -118,7 +118,11 @@ export function turnActivity(path: string): { activity?: SessionActivity; turnSt
     .flatMap((row) => row.message.content as ContentBlock[])
     .findLast((block) => block.type === 'tool_use');
   if (toolUse === undefined) return { turnStartedAt };
-  // Some tools take no string argument, such as TodoWrite with its list.
-  const target = Object.values(toolUse.input).find((value): value is string => typeof value === 'string') ?? '';
+  // Bash prefers its human description when supplied; some tools take no string argument, such as TodoWrite with its list.
+  const bashDesc = toolUse.name === 'Bash' && typeof toolUse.input.description === 'string' ? toolUse.input.description.trim() : '';
+  const target =
+    bashDesc.length > 0
+      ? bashDesc
+      : (Object.values(toolUse.input).find((value): value is string => typeof value === 'string') ?? '');
   return { turnStartedAt, activity: { tool: toolUse.name, target } };
 }
