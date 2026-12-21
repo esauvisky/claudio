@@ -51,6 +51,8 @@ function toolResultParts(content: unknown): { text: string; pictures: Picture[] 
 function toolPreview(name: string, args: Record<string, unknown>): string {
   // A question's own text says more than any argument. The arguments are still empty while the call streams in.
   if (name === 'AskUserQuestion' && args.questions !== undefined) return (args.questions as Array<{ question: string }>)[0]!.question;
+  // Bash, Agent and many MCP tools take an optional description of the call, which reads better than its command.
+  if (typeof args.description === 'string' && args.description.trim().length > 0) return args.description.trim();
   // The first string argument is the command, path or pattern for nearly every tool.
   return Object.values(args).find((value) => typeof value === 'string') ?? '';
 }
