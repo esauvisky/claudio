@@ -1,9 +1,10 @@
-import { memo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
-import { type Picture, type Segment, type Step, type Task, activityName, activityWords, currentTurnSteps } from '../chat.js';
+import { type Picture, type Segment, type Step, type Task, activityName, activityWords, currentTurnSteps, groupTurns } from '../chat.js';
 import { CheckIcon, ChevronIcon, CopyIcon } from '../icons.js';
-import { clock, useNow } from '../time.js';
+import { clock, fullTime, shortDuration, stamp, useNow } from '../time.js';
+import WorkflowCard from './WorkflowCard.js';
 
 const COPIED_MS = 2000;
 
@@ -211,19 +212,45 @@ function ShownImage({ step, onOpenImage }: { step: Step; onOpenImage: OpenImage 
 
 // A finished run of work, folded into one line: how many steps, which tools, how many failed, and how many
 // tasks its steps started are still running, since those can outlast it. Opens to the rows.
-function WorkGroup({ steps, tasks, onOpenImage }: { steps: Step[]; tasks: Map<string, Task>; onOpenImage: OpenImage }) {
+function WorkGroup({
+  steps,
+  tasks,
+  turnMeta,
+  onOpenImage,
+}: {
+  steps: Step[];
+  tasks: Map<string, Task>;
+  turnMeta?: { endedAt?: number; durationMs?: number; now: number };
+  onOpenImage: OpenImage;
+}) {
   const byName = Map.groupBy(steps, (step) => step.name);
   const failed = steps.filter((step) => step.result !== null && step.result.isError).length;
   const running = steps.filter((step) => taskOf(step, tasks)?.status === 'running').length;
   return (
     <details className="turn work-group">
       <summary>
-        <span>
-          {steps.length} {steps.length === 1 ? 'step' : 'steps'}
+        <span className="work-label">
+          <span>
+            {steps.length} {steps.length === 1 ? 'step' : 'steps'}
+          </span>
+          <span className="work-tools"> · {[...byName].map(([name, list]) => (list.length === 1 ? name : `${name} ${list.length}`)).join(' · ')}</span>
+          {failed > 0 && <span className="turn-failed"> · {failed} failed</span>}
+          {running > 0 && <span className="turn-running"> · {running} running</span>}
         </span>
-        <span className="work-tools"> · {[...byName].map(([name, list]) => (list.length === 1 ? name : `${name} ${list.length}`)).join(' · ')}</span>
-        {failed > 0 && <span className="turn-failed"> · {failed} failed</span>}
-        {running > 0 && <span className="turn-running"> · {running} running</span>}
+        {turnMeta !== undefined && (turnMeta.endedAt !== undefined || turnMeta.durationMs !== undefined) && (
+          <span className="work-meta">
+            {turnMeta.endedAt !== undefined && (
+              <time dateTime={new Date(turnMeta.endedAt).toISOString()} title={fullTime(turnMeta.endedAt)}>
+                {stamp(turnMeta.endedAt, turnMeta.now)}
+              </time>
+            )}
+            {turnMeta.durationMs !== undefined && (
+              <span title={`Turn took ${shortDuration(turnMeta.durationMs)}`}>
+                {turnMeta.endedAt !== undefined ? ` · ${shortDuration(turnMeta.durationMs)}` : shortDuration(turnMeta.durationMs)}
+              </span>
+            )}
+          </span>
+        )}
         <ChevronIcon className="tool-chevron" />
       </summary>
       <div className="tools">
@@ -251,17 +278,33 @@ function WorkingLine({ segments, turnStartedAt }: { segments: Segment[]; turnSta
 
 type Props = {
   sessionId: string;
+  folder?: string | null;
   segments: Segment[];
   // The tasks tool calls started, keyed by the id of the call.
   tasks: Map<string, Task>;
   // The state of the turn in progress, here or in the terminal that holds the session.
   pending: Pending;
   loaded: boolean;
+  now: number;
   turnStartedAt: number | undefined;
+  activeTurnIndex?: number | null;
   onOpenImage: OpenImage;
 };
 
-export default function Conversation({ sessionId, segments, tasks, pending, loaded, turnStartedAt, onOpenImage }: Props) {
+export default function Conversation({
+  sessionId,
+  folder = null,
+  segments,
+  tasks,
+  pending,
+  loaded,
+  now,
+  turnStartedAt,
+  activeTurnIndex = null,
+  onOpenImage,
+}: Props) {
+  const turns = useMemo(() => groupTurns(segments), [segments]);
+
   if (segments.length === 0 && !loaded) {
     return (
       <div className="skeleton" aria-label="Loading the conversation">
@@ -280,87 +323,179 @@ export default function Conversation({ sessionId, segments, tasks, pending, load
     );
   }
 
-  const shown: React.ReactNode[] = [];
-
-  segments.forEach((segment, index) => {
-    switch (segment.kind) {
-      case 'said':
-        shown.push(
-          <div className="said-row" key={segment.key}>
-            {segment.text.length > 0 && <CopyText text={segment.text} label="Copy your message" />}
-            <div className="said">
-              {segment.text.length > 0 && <p>{segment.text}</p>}
-              {segment.attachments.length > 0 && (
-                <div className="said-attachments">
-                  {segment.attachments.map(({ name, picture }, index) =>
-                    picture === null ? (
-                      <span className="said-file" key={index}>
-                        {name}
-                      </span>
-                    ) : (
-                      <button className="thumb" key={index} title={name} onClick={() => onOpenImage(picture.src, name)} aria-label={`Open ${name}`}>
-                        <img src={picture.src} alt="" />
-                      </button>
-                    ),
-                  )}
-                </div>
-              )}
-            </div>
-          </div>,
-        );
-        return;
-      case 'reply':
-        shown.push(
-          <div className="reply" key={segment.key}>
-            <Markdown text={segment.text} sessionId={sessionId} onOpenImage={onOpenImage} />
-            <CopyText text={segment.text} label="Copy this reply" />
-          </div>,
-        );
-        return;
-      case 'note':
-        shown.push(
-          <p className="quiet" key={segment.key}>
-            [{segment.label}]
-          </p>,
-        );
-        return;
-      case 'work': {
-        const own = index === segments.length - 1 ? pending : null;
-        // A question still waiting for its answer is shown as the request card, not also as a row above it.
-        const steps = segment.steps.filter((step) => !(own === 'waiting' && step.name === 'Question' && step.result === null));
-        // Only the run that is happening right now shows its rows. Once a reply follows it, or the turn is over,
-        // it folds into one line; an image Claude showed the owner stays in view. While it runs, its thinking
-        // reads in full.
-        if (own === null) {
-          const rows = steps.filter((step) => step.kind !== 'image');
-          if (rows.length > 0) shown.push(<WorkGroup steps={rows} tasks={tasks} onOpenImage={onOpenImage} key={segment.key} />);
-          for (const step of steps.filter((step) => step.kind === 'image')) {
-            shown.push(<ShownImage step={step} onOpenImage={onOpenImage} key={step.key} />);
-          }
-          return;
-        }
-        shown.push(
-          <div className="tools" key={segment.key}>
-            {steps.map((step) => {
-              if (step.kind === 'image') return <ShownImage step={step} onOpenImage={onOpenImage} key={step.key} />;
-              if (step.kind === 'thinking') {
-                return (
-                  <p className="thinking" key={step.key}>
-                    {step.input}
-                  </p>
-                );
-              }
-              return <ToolRow step={step} task={taskOf(step, tasks)} pending={own} onOpenImage={onOpenImage} key={step.key} />;
-            })}
-          </div>,
-        );
-      }
-    }
-  });
+  const lastSegmentKey = segments.at(-1)?.key;
 
   return (
     <>
-      {shown}
+      {turns.map((turn) => {
+        const isActive = turn.userIndex !== null && turn.userIndex === activeTurnIndex;
+        // Identify the last finished work-group in this turn that has regular (non-image, non-workflow) steps,
+        // so it can carry the turn's finish time and duration on its own line with zero extra height.
+        let lastWorkKey: string | null = null;
+        for (const seg of turn.segments) {
+          if (seg.kind !== 'work') continue;
+          const own = seg.key === lastSegmentKey ? pending : null;
+          if (own !== null) continue;
+          const regular = seg.steps.filter((s) => s.kind !== 'image' && s.tool !== 'Workflow');
+          if (regular.length > 0) lastWorkKey = seg.key;
+        }
+        const showDurationOnUser = lastWorkKey === null && turn.durationMs !== undefined;
+
+        return (
+          <section
+            className="turn-block"
+            key={turn.key}
+            data-user-turn={turn.userIndex !== null ? String(turn.userIndex) : undefined}
+            data-active={isActive ? 'true' : undefined}
+          >
+            {turn.segments.map((segment) => {
+              switch (segment.kind) {
+                case 'said': {
+                  const titleParts: string[] = [];
+                  if (segment.at !== undefined) titleParts.push(`Sent ${fullTime(segment.at)}`);
+                  if (showDurationOnUser && turn.endedAt !== undefined && turn.durationMs !== undefined) {
+                    titleParts.push(`Replied ${fullTime(turn.endedAt)} (${shortDuration(turn.durationMs)})`);
+                  }
+                  return (
+                    <div className="said-row" key={segment.key}>
+                      <div className="said-gutter">
+                        {segment.text.length > 0 && <CopyText text={segment.text} label="Copy your message" />}
+                        {segment.at !== undefined && (
+                          <time
+                            className="said-time"
+                            dateTime={new Date(segment.at).toISOString()}
+                            title={titleParts.join(' · ')}
+                          >
+                            {stamp(segment.at, now)}
+                            {showDurationOnUser && turn.durationMs !== undefined && ` · ${shortDuration(turn.durationMs)}`}
+                          </time>
+                        )}
+                      </div>
+                      <div className="said">
+                        {segment.text.length > 0 && <p>{segment.text}</p>}
+                        {segment.attachments.length > 0 && (
+                          <div className="said-attachments">
+                            {segment.attachments.map(({ name, picture }, index) =>
+                              picture === null ? (
+                                <span className="said-file" key={index}>
+                                  {name}
+                                </span>
+                              ) : (
+                                <button
+                                  className="thumb"
+                                  key={index}
+                                  title={name}
+                                  onClick={() => onOpenImage(picture.src, name)}
+                                  aria-label={`Open ${name}`}
+                                >
+                                  <img src={picture.src} alt="" />
+                                </button>
+                              ),
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+                case 'reply':
+                  return (
+                    <div className="reply" key={segment.key}>
+                      <Markdown text={segment.text} sessionId={sessionId} onOpenImage={onOpenImage} />
+                      <div className="reply-actions">
+                        {segment.at !== undefined && (
+                          <time
+                            className="reply-time"
+                            dateTime={new Date(segment.at).toISOString()}
+                            title={fullTime(segment.at)}
+                          >
+                            {stamp(segment.at, now)}
+                          </time>
+                        )}
+                        <CopyText text={segment.text} label="Copy this reply" />
+                      </div>
+                    </div>
+                  );
+                case 'note':
+                  return (
+                    <p className="quiet note" key={segment.key}>
+                      {segment.label}
+                    </p>
+                  );
+                case 'work': {
+                  const own = segment.key === lastSegmentKey ? pending : null;
+                  const steps = segment.steps.filter((step) => !(own === 'waiting' && step.name === 'Question' && step.result === null));
+                  const workflows = steps.filter((step) => step.tool === 'Workflow');
+                  const images = steps.filter((step) => step.kind === 'image');
+                  const regular = steps.filter((step) => step.kind !== 'image' && step.tool !== 'Workflow');
+
+                  if (own === null) {
+                    return (
+                      <div className="work-cluster" key={segment.key}>
+                        {regular.length > 0 && (
+                          <WorkGroup
+                            steps={regular}
+                            tasks={tasks}
+                            turnMeta={
+                              segment.key === lastWorkKey
+                                ? { endedAt: turn.endedAt, durationMs: turn.durationMs, now }
+                                : undefined
+                            }
+                            onOpenImage={onOpenImage}
+                          />
+                        )}
+                        {workflows.map((step) => (
+                          <WorkflowCard
+                            sessionId={sessionId}
+                            folder={folder}
+                            step={step}
+                            task={taskOf(step, tasks)}
+                            now={now}
+                            onOpenImage={onOpenImage}
+                            key={step.key}
+                          />
+                        ))}
+                        {images.map((step) => (
+                          <ShownImage step={step} onOpenImage={onOpenImage} key={step.key} />
+                        ))}
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="tools" key={segment.key}>
+                      {steps.map((step) => {
+                        if (step.tool === 'Workflow') {
+                          return (
+                            <WorkflowCard
+                              sessionId={sessionId}
+                              folder={folder}
+                              step={step}
+                              task={taskOf(step, tasks)}
+                              now={now}
+                              onOpenImage={onOpenImage}
+                              key={step.key}
+                            />
+                          );
+                        }
+                        if (step.kind === 'image') return <ShownImage step={step} onOpenImage={onOpenImage} key={step.key} />;
+                        if (step.kind === 'thinking') {
+                          return (
+                            <p className="thinking" key={step.key}>
+                              {step.input.trim()}
+                            </p>
+                          );
+                        }
+                        return <ToolRow step={step} task={taskOf(step, tasks)} pending={own} onOpenImage={onOpenImage} key={step.key} />;
+                      })}
+                    </div>
+                  );
+                }
+              }
+            })}
+          </section>
+        );
+      })}
       {pending === 'running' && <WorkingLine segments={segments} turnStartedAt={turnStartedAt} />}
     </>
   );

@@ -8,10 +8,18 @@ export type ChatBlock =
   | { type: 'tool_result'; toolUseId: string; text: string; pictures: Picture[]; isError: boolean }
   | { type: 'other'; label: string };
 
+export type MessageOrigin =
+  | { kind: 'human' }
+  | { kind: 'task-notification' }
+  | { kind: 'peer'; from: string; name?: string; body?: string }
+  | { kind: 'channel'; server: string };
+
 export type ChatItem = {
   id: string;
   role: 'user' | 'assistant';
   blocks: ChatBlock[];
+  origin?: MessageOrigin;
+  at?: number;
 };
 
 type RawBlock = { type: string; [key: string]: unknown };
@@ -21,10 +29,12 @@ type RawMessage = {
   type: string;
   uuid: string;
   message: { content: string | RawBlock[] };
+  timestamp?: string;
   isMeta?: boolean;
   isSidechain?: boolean;
   isSynthetic?: boolean;
   parent_tool_use_id?: string | null;
+  origin?: MessageOrigin;
 };
 
 // The tool claudio gives every session it runs, so Claude can put an image in front of the owner.
@@ -51,6 +61,11 @@ function toolResultParts(content: unknown): { text: string; pictures: Picture[] 
 function toolPreview(name: string, args: Record<string, unknown>): string {
   // A question's own text says more than any argument. The arguments are still empty while the call streams in.
   if (name === 'AskUserQuestion' && args.questions !== undefined) return (args.questions as Array<{ question: string }>)[0]!.question;
+  if (name === 'Workflow') {
+    const meta = extractWorkflowMeta(args);
+    if (meta.name !== null) return meta.name;
+    if (meta.description !== null) return meta.description;
+  }
   // Bash, Agent and many MCP tools take an optional description of the call, which reads better than its command.
   if (typeof args.description === 'string' && args.description.trim().length > 0) return args.description.trim();
   // The first string argument is the command, path or pattern for nearly every tool.
@@ -163,14 +178,16 @@ function toBlock(block: RawBlock): ChatBlock {
 
 // Returns null for rows that are not part of the visible conversation: injected context, subagent
 // traffic, and every non-message row a transcript carries.
-export function toChatItem(raw: unknown): ChatItem | null {
+export function toChatItem(raw: unknown, receivedAt?: number): ChatItem | null {
   const message = raw as RawMessage;
   if (message.type !== 'user' && message.type !== 'assistant') return null;
   if (message.isMeta === true || message.isSidechain === true || message.isSynthetic === true) return null;
   if (typeof message.parent_tool_use_id === 'string') return null;
   const content = message.message.content;
   const blocks: ChatBlock[] = typeof content === 'string' ? [{ type: 'text', text: content }] : content.map(toBlock);
-  return { id: message.uuid, role: message.type, blocks };
+  // Stored transcript rows carry ISO timestamps; live SDK messages carry one once stamped by the daemon (receivedAt covers live arrivals before restart).
+  const at = typeof message.timestamp === 'string' ? Date.parse(message.timestamp) : receivedAt;
+  return { id: message.uuid, role: message.type, blocks, origin: message.origin, at };
 }
 
 // History, the replayed buffer and the live stream overlap, so an item that is already shown is replaced.
@@ -240,10 +257,66 @@ export type Step = {
 export type SaidAttachment = { name: string; picture: Picture | null };
 
 export type Segment =
-  | { kind: 'said'; key: string; text: string; attachments: SaidAttachment[] }
-  | { kind: 'reply'; key: string; text: string }
+  | { kind: 'said'; key: string; text: string; attachments: SaidAttachment[]; at?: number }
+  | { kind: 'reply'; key: string; text: string; at?: number }
   | { kind: 'note'; key: string; label: string }
   | { kind: 'work'; key: string; steps: Step[] };
+
+function xmlTag(text: string, tag: string): string | null {
+  const open = `<${tag}>`;
+  const start = text.indexOf(open);
+  if (start === -1) return null;
+  const end = text.indexOf(`</${tag}>`, start + open.length);
+  if (end === -1) return null;
+  return text.slice(start + open.length, end).trim();
+}
+
+function firstLine(text: string): string {
+  const trimmed = text.trim();
+  const newline = trimmed.indexOf('\n');
+  return newline === -1 ? trimmed : trimmed.slice(0, newline);
+}
+
+function stripAnsi(text: string): string {
+  return text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+}
+
+function taskNotificationStep(key: string, text: string): Step {
+  const summary = xmlTag(text, 'summary');
+  if (summary === null) {
+    return {
+      key,
+      kind: 'tool',
+      toolUseId: null,
+      tool: 'Task',
+      name: 'Task',
+      preview: firstLine(text),
+      args: {},
+      input: '',
+      result: { text: text.trim(), pictures: [], isError: false },
+    };
+  }
+  const status = xmlTag(text, 'status');
+  const output = xmlTag(text, 'output-file');
+  const resultStart = text.indexOf('<result>');
+  const resultEnd = text.lastIndexOf('</result>');
+  const resultText =
+    resultStart !== -1 && resultEnd > resultStart ? text.slice(resultStart + '<result>'.length, resultEnd).trim() : '';
+  const args: Record<string, unknown> = {};
+  if (status !== null && status !== 'completed') args.status = status;
+  if (output !== null) args.output = output;
+  return {
+    key,
+    kind: 'tool',
+    toolUseId: null,
+    tool: 'Task',
+    name: 'Task',
+    preview: summary,
+    args,
+    input: '',
+    result: { text: resultText, pictures: [], isError: status === 'failed' },
+  };
+}
 
 // `folder` is the session's working directory when it is known; paths under it are shown relative to it.
 export function toSegments(items: ChatItem[], folder: string | null): Segment[] {
@@ -263,7 +336,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
     let said: Extract<Segment, { kind: 'said' }> | null = null;
     const saidFor = (key: string): Extract<Segment, { kind: 'said' }> => {
       if (said === null) {
-        said = { kind: 'said', key, text: '', attachments: [] };
+        said = { kind: 'said', key, text: '', attachments: [], at: item.at };
         segments.push(said);
       }
       return said;
@@ -273,8 +346,66 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
       switch (block.type) {
         case 'text': {
           if (item.role !== 'user') {
-            segments.push({ kind: 'reply', key, text: block.text });
+            segments.push({ kind: 'reply', key, text: block.text, at: item.at });
             return;
+          }
+          if (item.origin !== undefined && item.origin.kind === 'task-notification') {
+            addStep(taskNotificationStep(key, block.text));
+            return;
+          }
+          if (item.origin !== undefined && item.origin.kind === 'peer') {
+            // name and body are absent on messages from older senders or non-envelope wires.
+            const sender = item.origin.name ?? item.origin.from;
+            const body = item.origin.body ?? block.text;
+            addStep({
+              key,
+              kind: 'tool',
+              toolUseId: null,
+              tool: 'Message',
+              name: 'Message',
+              preview: `${sender}: ${firstLine(body)}`,
+              args: { from: sender },
+              input: '',
+              result: { text: body, pictures: [], isError: false },
+            });
+            return;
+          }
+          if (item.origin !== undefined && item.origin.kind === 'channel') {
+            addStep({
+              key,
+              kind: 'tool',
+              toolUseId: null,
+              tool: 'Channel',
+              name: 'Channel',
+              preview: `${item.origin.server}: ${firstLine(block.text)}`,
+              args: { server: item.origin.server },
+              input: '',
+              result: { text: block.text, pictures: [], isError: false },
+            });
+            return;
+          }
+          const localTag = block.text.startsWith('<local-command-stdout>')
+            ? 'local-command-stdout'
+            : block.text.startsWith('<local-command-stderr>')
+              ? 'local-command-stderr'
+              : null;
+          if (localTag !== null) {
+            const output = xmlTag(block.text, localTag);
+            if (output !== null) {
+              const clean = stripAnsi(output);
+              if (clean.length > 0) segments.push({ kind: 'note', key, label: clean });
+              return;
+            }
+          }
+          if (block.text.startsWith('<command-name>') || block.text.startsWith('<command-message>')) {
+            const command = xmlTag(block.text, 'command-name');
+            if (command !== null) {
+              const args = xmlTag(block.text, 'command-args');
+              const text = args !== null && args.length > 0 ? `${command} ${args}` : command;
+              said = { kind: 'said', key, text, attachments: [], at: item.at };
+              segments.push(said);
+              return;
+            }
           }
           // A file's label carries its path for Claude; the owner knows the file by its name.
           const label = /^(?:(\[Image #\d+\])$|\[File #\d+: (.+)\] \/)/.exec(block.text);
@@ -282,7 +413,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
             saidFor(key).attachments.push({ name: label[1] ?? label[2]!, picture: null });
             return;
           }
-          said = { kind: 'said', key, text: block.text, attachments: [] };
+          said = { kind: 'said', key, text: block.text, attachments: [], at: item.at };
           segments.push(said);
           return;
         }
@@ -324,7 +455,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
           return;
         }
         case 'other':
-          segments.push({ kind: 'note', key, label: block.label });
+          segments.push({ kind: 'note', key, label: `[${block.label}]` });
       }
     });
   }
@@ -337,6 +468,116 @@ export function currentTurnSteps(segments: Segment[]): Step[] {
   return segments.slice(lastSaid + 1).flatMap((segment) => (segment.kind === 'work' ? segment.steps : []));
 }
 
+export type WorkflowPhase = {
+  index?: number;
+  title: string;
+  detail?: string;
+};
+
+export type WorkflowAgentProgress = {
+  index: number;
+  label: string;
+  phaseIndex?: number;
+  phaseTitle?: string;
+  agentId?: string;
+  model?: string;
+  state: 'queued' | 'running' | 'done' | 'failed';
+  startedAt?: number;
+  durationMs?: number;
+  tokens?: number;
+  toolCalls?: number;
+  lastToolName?: string;
+  lastToolSummary?: string;
+  promptPreview?: string;
+  resultPreview?: string;
+  error?: string;
+  hasTranscript?: boolean;
+};
+
+export type WorkflowRunData = {
+  runId: string;
+  workflowName: string | null;
+  summary: string | null;
+  status: string;
+  durationMs: number | null;
+  startTime: number | null;
+  totalTokens: number | null;
+  totalToolCalls: number | null;
+  phases: WorkflowPhase[];
+  agents: WorkflowAgentProgress[];
+  result?: unknown;
+  script?: string;
+};
+
+export function extractWorkflowRunId(resultText: string): string | null {
+  const match = /Run ID:\s*(wf_[A-Za-z0-9-]+)/.exec(resultText);
+  return match === null ? null : match[1]!;
+}
+
+export function extractWorkflowMeta(args: Record<string, unknown>): { name: string | null; description: string | null } {
+  const directName = typeof args.name === 'string' && args.name.trim().length > 0 ? args.name.trim() : null;
+  const script = typeof args.script === 'string' ? args.script : '';
+  const nameMatch = /\bname\s*:\s*['"]([^'"]+)['"]/.exec(script);
+  const descMatch = /\bdescription\s*:\s*['"]([^'"]+)['"]/.exec(script);
+  return {
+    name: directName ?? (nameMatch === null ? null : nameMatch[1]!),
+    description: descMatch === null ? null : descMatch[1]!,
+  };
+}
+
+// One conversational turn: starts with a user message (or holds leading non-user segments) and runs through
+// all work and assistant replies until the next user message.
+export type TurnGroup = {
+  key: string;
+  // 0-based index among user turns; null for leading segments before any user message.
+  userIndex: number | null;
+  startedAt?: number;
+  endedAt?: number;
+  durationMs?: number;
+  segments: Segment[];
+};
+
+export function groupTurns(segments: Segment[]): TurnGroup[] {
+  const groups: TurnGroup[] = [];
+  let userCount = 0;
+
+  for (const segment of segments) {
+    if (segment.kind === 'said') {
+      groups.push({
+        key: segment.key,
+        userIndex: userCount++,
+        startedAt: segment.at,
+        endedAt: segment.at,
+        segments: [segment],
+      });
+      continue;
+    }
+    let current = groups.at(-1);
+    if (current === undefined) {
+      current = {
+        key: segment.key,
+        userIndex: null,
+        startedAt: segment.kind === 'reply' ? segment.at : undefined,
+        endedAt: segment.kind === 'reply' ? segment.at : undefined,
+        segments: [],
+      };
+      groups.push(current);
+    }
+    current.segments.push(segment);
+    if (segment.kind === 'reply' && segment.at !== undefined) {
+      if (current.startedAt === undefined) current.startedAt = segment.at;
+      current.endedAt = segment.at;
+    }
+  }
+
+  for (const group of groups) {
+    if (group.startedAt !== undefined && group.endedAt !== undefined && group.endedAt > group.startedAt) {
+      group.durationMs = group.endedAt - group.startedAt;
+    }
+  }
+  return groups;
+}
+
 // A task a tool call started, such as a subagent or a background command, as the SDK reports its progress.
 export type Task = {
   description: string;
@@ -346,10 +587,35 @@ export type Task = {
   lastTool: string | null;
   // The model's one-line account of what the task is doing, or once it ends, of what it did.
   summary: string | null;
+  workflowName?: string;
+  workflowPhases?: WorkflowPhase[];
+  workflowAgents?: WorkflowAgentProgress[];
+};
+
+type RawWorkflowProgressRow = {
+  type?: string;
+  index?: number;
+  title?: string;
+  detail?: string;
+  label?: string;
+  phaseIndex?: number;
+  phaseTitle?: string;
+  agentId?: string;
+  model?: string;
+  state?: string;
+  startedAt?: number;
+  durationMs?: number;
+  tokens?: number;
+  toolCalls?: number;
+  lastToolName?: string;
+  lastToolSummary?: string;
+  promptPreview?: string;
+  resultPreview?: string;
+  error?: string;
 };
 
 type TaskEvent =
-  | { subtype: 'task_started'; tool_use_id?: string; description: string }
+  | { subtype: 'task_started'; tool_use_id?: string; description: string; task_type?: string; workflow_name?: string }
   | {
       subtype: 'task_progress';
       tool_use_id?: string;
@@ -357,6 +623,7 @@ type TaskEvent =
       usage: { tool_uses: number; duration_ms: number };
       last_tool_name?: string;
       summary?: string;
+      workflow_progress?: RawWorkflowProgressRow[];
     }
   | {
       subtype: 'task_notification';
@@ -372,6 +639,42 @@ export function isTaskEvent(raw: { type: string; subtype?: string }): boolean {
   return raw.type === 'system' && TASK_EVENTS.includes(raw.subtype!);
 }
 
+function parseWorkflowProgress(rows: RawWorkflowProgressRow[]): { phases: WorkflowPhase[]; agents: WorkflowAgentProgress[] } {
+  const phases: WorkflowPhase[] = [];
+  const agents: WorkflowAgentProgress[] = [];
+  for (const row of rows) {
+    if (row.type === 'workflow_phase' && typeof row.title === 'string') {
+      phases.push({ index: row.index ?? phases.length + 1, title: row.title, detail: row.detail });
+    } else if (row.type === 'workflow_agent' && typeof row.index === 'number' && typeof row.label === 'string') {
+      let state: WorkflowAgentProgress['state'];
+      if (row.state === 'error' || row.state === 'failed') state = 'failed';
+      else if (row.state === 'done' || row.state === 'completed') state = 'done';
+      else if (row.startedAt !== undefined || row.state === 'running' || row.state === 'progress') state = 'running';
+      else state = 'queued';
+      agents.push({
+        index: row.index,
+        label: row.label,
+        phaseIndex: row.phaseIndex,
+        phaseTitle: row.phaseTitle,
+        agentId: row.agentId,
+        model: row.model,
+        state,
+        startedAt: row.startedAt,
+        durationMs: row.durationMs,
+        tokens: row.tokens,
+        toolCalls: row.toolCalls,
+        lastToolName: row.lastToolName,
+        lastToolSummary: row.lastToolSummary,
+        promptPreview: row.promptPreview,
+        resultPreview: row.resultPreview,
+        error: row.error,
+        hasTranscript: row.agentId !== undefined,
+      });
+    }
+  }
+  return { phases, agents };
+}
+
 // Folds one task event into the tasks, keyed by the tool call that started each. A task no tool call
 // started has nowhere to show, so it is left out.
 export function applyTaskEvent(tasks: Map<string, Task>, raw: unknown): Map<string, Task> {
@@ -380,12 +683,21 @@ export function applyTaskEvent(tasks: Map<string, Task>, raw: unknown): Map<stri
   const id = event.tool_use_id;
   const next = new Map(tasks);
   if (event.subtype === 'task_started') {
-    next.set(id, { description: event.description, status: 'running', toolUses: 0, durationMs: 0, lastTool: null, summary: null });
+    next.set(id, {
+      description: event.description,
+      status: 'running',
+      toolUses: 0,
+      durationMs: 0,
+      lastTool: null,
+      summary: null,
+      workflowName: event.workflow_name,
+    });
     return next;
   }
   // A client that joined after the task started has missed its start event.
   const known = tasks.get(id) ?? { description: '', status: 'running', toolUses: 0, durationMs: 0, lastTool: null, summary: null };
   if (event.subtype === 'task_progress') {
+    const parsed = Array.isArray(event.workflow_progress) ? parseWorkflowProgress(event.workflow_progress) : null;
     next.set(id, {
       ...known,
       description: event.description,
@@ -393,6 +705,8 @@ export function applyTaskEvent(tasks: Map<string, Task>, raw: unknown): Map<stri
       durationMs: event.usage.duration_ms,
       lastTool: event.last_tool_name ?? known.lastTool,
       summary: event.summary ?? known.summary,
+      workflowPhases: parsed !== null && parsed.phases.length > 0 ? parsed.phases : known.workflowPhases,
+      workflowAgents: parsed !== null && parsed.agents.length > 0 ? parsed.agents : known.workflowAgents,
     });
     return next;
   }

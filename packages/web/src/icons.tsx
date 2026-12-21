@@ -51,6 +51,23 @@ export function ArrowUpIcon() {
   );
 }
 
+export function ArrowDownIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path d="M8 3v9.5M3.75 8.5L8 12.75l4.25-4.25" {...stroke} strokeWidth={1.75} />
+    </svg>
+  );
+}
+
+export function RefreshIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path d="M13 8a5 5 0 1 1-1.35-3.42L13 6" {...stroke} />
+      <path d="M13 2.75V6H9.75" {...stroke} />
+    </svg>
+  );
+}
+
 export function StopIcon() {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">

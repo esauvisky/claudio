@@ -246,6 +246,11 @@ textarea:disabled {
   font-size: var(--t-sm);
 }
 
+.note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .empty {
   padding: 24px 12px;
   color: var(--soft);
@@ -1056,7 +1061,7 @@ textarea:disabled {
 .chat {
   position: relative;
   min-height: 0;
-  padding: 10px 10px 8px;
+  padding: 10px 10px 54px;
   overflow-y: auto;
   overscroll-behavior: contain;
   /* A gutter on both sides keeps the column centred like the composer under it, scrollbar or not. */
@@ -1075,21 +1080,68 @@ textarea:disabled {
   flex: none;
 }
 
-/* The owner's message at the right, with its copy control in the free space to its left. */
+/* One conversational turn (user prompt + tools + replies): separated by a quiet hairline, highlighted as a whole when navigated. */
+.turn-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  scroll-margin-top: 12px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
+}
+
+.turn-block + .turn-block {
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.turn-block[data-active='true'] {
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+  border-radius: 16px;
+  margin-inline: -6px;
+  padding: 10px 8px;
+}
+
+.turn-block[data-active='true'] + .turn-block {
+  border-top-color: transparent;
+}
+
+/* The owner's message at the right, with its copy control and quiet timestamp in the left gutter (zero extra vertical space). */
 .said-row {
-  align-self: flex-end;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.said-gutter {
+  flex: none;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 4px;
-  max-width: 100%;
+  padding-bottom: 5px;
+}
+
+.said-time {
+  color: var(--soft);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .said {
   min-width: 0;
-  max-width: min(34rem, 88%);
-  padding: 6px 13px;
+  max-width: min(34rem, 84%);
+  padding: 8px 14px;
   background: var(--side);
+  border: 1px solid var(--line);
   border-radius: 20px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1176,11 +1228,20 @@ textarea:disabled {
   font-size: var(--t-sm);
 }
 
-.turn > summary {
-  display: inline-flex;
-  align-items: center;
+.work-cluster {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
-  padding: 2px 0;
+}
+
+.turn > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 10px;
   list-style: none;
 }
 
@@ -1189,7 +1250,24 @@ textarea:disabled {
 }
 
 .turn > summary:hover {
+  background: var(--hover);
   color: var(--ink);
+}
+
+.work-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-meta {
+  flex: none;
+  color: var(--soft);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .turn-failed {
@@ -1219,6 +1297,8 @@ textarea:disabled {
 
 /* Thinking in the run that is happening right now, in full; it folds into the run once a reply follows. */
 .thinking {
+  /* Inset like the text inside a tool row: its border and padding. */
+  padding: 2px 11px;
   color: var(--soft);
   font-style: italic;
   white-space: pre-wrap;
@@ -1305,18 +1385,454 @@ textarea:disabled {
   color: var(--ink);
 }
 
-.reply:hover > .copy,
-.said-row:hover > .copy,
+.reply-actions {
+  position: absolute;
+  top: -2px;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 2px 2px 8px;
+  background: var(--bg);
+  border-radius: 10px;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+.turn-block[data-active='true'] .reply-actions {
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+}
+
+.reply-time {
+  color: var(--soft);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.reply-actions > .copy {
+  opacity: 1;
+}
+
+.reply:hover > .reply-actions,
+.reply:focus-within > .reply-actions,
+.reply-actions:has(.copy[data-copied]) {
+  opacity: 1;
+}
+
+.said-row:hover .said-gutter > .copy,
 .code:hover > .copy,
 .copy:focus-visible,
 .copy[data-copied] {
   opacity: 1;
 }
 
-.reply > .message-copy {
+/* Turn navigation pill: PageUp/PageDown and jump to the last user + agent pair. */
+.turn-nav {
   position: absolute;
-  top: -4px;
-  right: 0;
+  bottom: 12px;
+  right: 16px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.14);
+}
+
+.turn-nav-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--soft);
+}
+
+.turn-nav-btn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.turn-nav-btn:disabled {
+  color: var(--active);
+  cursor: not-allowed;
+}
+
+.turn-nav-count {
+  padding: 0 4px;
+  color: var(--soft);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.turn-nav-last {
+  height: 28px;
+  padding: 0 10px;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: var(--t-xs);
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.turn-nav-last:hover {
+  background: var(--hover);
+}
+
+/* Workflow card: phase-grouped list of individual agents. */
+.wf-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.wf-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.wf-head-main {
+  flex: 1;
+  min-width: 12rem;
+  display: grid;
+  gap: 2px;
+}
+
+.wf-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wf-name {
+  font-size: var(--t-base);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.wf-id {
+  font-family: var(--mono);
+  font-size: var(--t-xs);
+  color: var(--soft);
+}
+
+.wf-summary {
+  color: var(--soft);
+  font-size: var(--t-sm);
+}
+
+.wf-head-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wf-stats {
+  color: var(--soft);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.wf-refresh {
+  width: 28px;
+  height: 28px;
+}
+
+.wf-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--side);
+  color: var(--soft);
+  font-size: var(--t-xs);
+  font-weight: 550;
+}
+
+.wf-status-running {
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+}
+
+.wf-status-completed,
+.wf-status-done {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 35%, var(--line));
+}
+
+.wf-status-failed {
+  color: var(--red-text);
+  border-color: var(--red-line);
+}
+
+.wf-bar {
+  display: flex;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--side);
+}
+
+.wf-bar-done {
+  background: var(--green);
+}
+
+.wf-bar-running {
+  background: var(--accent);
+}
+
+.wf-bar-failed {
+  background: var(--red-text);
+}
+
+.wf-note {
+  color: var(--soft);
+  font-size: var(--t-sm);
+}
+
+.wf-phases {
+  display: grid;
+  gap: 10px;
+}
+
+.wf-phase {
+  display: grid;
+  gap: 4px;
+}
+
+.wf-phase-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.wf-phase-title {
+  font-size: var(--t-xs);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.wf-phase-detail {
+  flex: 1;
+  min-width: 0;
+  color: var(--soft);
+  font-size: var(--t-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-phase-count {
+  margin-left: auto;
+  color: var(--soft);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.wf-agents {
+  display: grid;
+  gap: 4px;
+}
+
+.wf-agent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px;
+  text-align: left;
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+}
+
+.wf-agent:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.wf-agent:disabled {
+  cursor: default;
+}
+
+.wf-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--soft);
+}
+
+.wf-dot-done {
+  background: var(--green);
+}
+
+.wf-dot-running {
+  background: var(--accent);
+}
+
+.wf-dot-failed {
+  background: var(--red-text);
+}
+
+.wf-dot-queued {
+  background: transparent;
+  border: 1.5px solid var(--soft);
+}
+
+.wf-agent-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.wf-agent-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wf-agent-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--t-sm);
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-agent[data-state='failed'] .wf-agent-label {
+  color: var(--red-text);
+}
+
+.wf-agent-model {
+  flex: 1 2 auto;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: var(--t-xs);
+  color: var(--soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-agent-preview {
+  color: var(--soft);
+  font-size: var(--t-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-agent[data-state='failed'] .wf-agent-preview {
+  color: var(--red-text);
+}
+
+.wf-agent-meta {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--soft);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.wf-extras {
+  display: grid;
+  gap: 6px;
+}
+
+.wf-extra {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.wf-extra > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  background: var(--side);
+  color: var(--soft);
+  font-size: var(--t-xs);
+  font-weight: 550;
+  list-style: none;
+}
+
+.wf-extra > summary::-webkit-details-marker {
+  display: none;
+}
+
+.wf-extra[open] > summary .tool-chevron {
+  rotate: 90deg;
+}
+
+.wf-extra > pre {
+  max-height: 280px;
+  padding: 10px 12px;
+  overflow: auto;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: var(--t-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.wf-sheet-content {
+  display: grid;
+  gap: 12px;
+  max-height: min(76dvh, 720px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.wf-sheet-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--soft);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.wf-sheet-refresh {
+  margin-left: auto;
+  min-height: 28px;
+  padding: 2px 10px;
+}
+
+.wf-sheet-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .copy-done,
@@ -2364,6 +2880,10 @@ textarea:disabled {
   .folder-sheet {
     width: min(32rem, calc(100% - 32px));
   }
+
+  .wf-sheet {
+    width: min(46rem, calc(100% - 32px));
+  }
 }
 
 /* Touch: targets a thumb can hit, and text fields iOS does not zoom into */
@@ -2448,9 +2968,15 @@ textarea:disabled {
 
   .tool > summary,
   .option,
-  .slash-row {
+  .slash-row,
+  .wf-agent {
     min-height: 40px;
     align-content: center;
+  }
+
+  .turn-nav-btn,
+  .turn-nav-last {
+    min-height: 36px;
   }
 
   .attachment-remove {
@@ -2459,15 +2985,19 @@ textarea:disabled {
   }
 }
 
-/* No hover to reveal them: the copy controls stay in view, faint. A reply's sits under it, in the gap before what follows. */
+/* No hover to reveal them: the copy controls stay in view, faint. */
 @media (hover: none) {
   .copy {
     opacity: 0.7;
   }
 
-  .reply > .message-copy {
+  .reply-actions {
     position: static;
-    margin: 2px 0 -10px auto;
+    justify-content: flex-end;
+    margin-top: 2px;
+    padding: 0;
+    background: transparent;
+    opacity: 0.8;
   }
 }
 

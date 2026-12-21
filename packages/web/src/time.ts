@@ -40,3 +40,45 @@ export function clock(since: number, now: number): string {
   if (minutes < 60) return `${minutes}:${s}`;
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${s}`;
 }
+
+function sameDay(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+// Full local timestamp for hover tooltips: "2026-12-21 14:32:08".
+export function fullTime(time: number): string {
+  const d = new Date(time);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
+// Compact 24-hour message timestamp: "14:32" today, "Yesterday 14:32", "Dec 18, 14:32", or "Dec 18, 2025, 14:32".
+export function stamp(time: number, now: number): string {
+  const d = new Date(time);
+  const ref = new Date(now);
+  const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  if (sameDay(d, ref)) return hm;
+  const yesterday = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() - 1);
+  if (sameDay(d, yesterday)) return `Yesterday ${hm}`;
+  const opts: Intl.DateTimeFormatOptions =
+    d.getFullYear() === ref.getFullYear()
+      ? { month: 'short', day: 'numeric' }
+      : { month: 'short', day: 'numeric', year: 'numeric' };
+  return `${d.toLocaleDateString('en-US', opts)}, ${hm}`;
+}
+
+// Compact duration for a finished turn or workflow agent: "<1s", "14s", "3m 12s", "1h 4m".
+export function shortDuration(ms: number): string {
+  if (ms < 1000) return '<1s';
+  const totalSec = Math.round(ms / 1000);
+  if (totalSec < 60) return `${totalSec}s`;
+  const totalMin = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  if (totalMin < 60) return sec === 0 ? `${totalMin}m` : `${totalMin}m ${sec}s`;
+  const hours = Math.floor(totalMin / 60);
+  const min = totalMin % 60;
+  return min === 0 ? `${hours}h` : `${hours}h ${min}m`;
+}

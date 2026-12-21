@@ -10,8 +10,8 @@ import type {
   SlashCommand,
 } from '@claudio/protocol';
 import { api } from '../api.js';
-import { type ChatItem, type Task, type WritingBlock, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, toChatItem, toSegments, upsertItem } from '../chat.js';
-import { BackIcon, MoreIcon, StarIcon, TerminalIcon } from '../icons.js';
+import { type ChatItem, type Task, type WritingBlock, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, groupTurns, toChatItem, toSegments, upsertItem } from '../chat.js';
+import { ArrowDownIcon, ArrowUpIcon, BackIcon, CloseIcon, MoreIcon, StarIcon, TerminalIcon } from '../icons.js';
 import { Link } from '../nav.js';
 import { toggleFavorite, useFavorites } from '../prefs.js';
 import { ago, useNow } from '../time.js';
@@ -73,6 +73,7 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
   const [queued, setQueued] = useState<QueuedPrompt[]>([]);
   const [image, setImage] = useState<ViewedImage | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [activeTurnIndex, setActiveTurnIndex] = useState<number | null>(null);
   const favorites = useFavorites();
   const now = useNow(30_000);
 
@@ -94,7 +95,7 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
           if (payload.parent_tool_use_id === null) setWriting((blocks) => applyStreamEvent(blocks, payload.event!));
           return;
         }
-        const item = toChatItem(payload);
+        const item = toChatItem(payload, Date.now());
         if (item === null) return;
         setItems((current) => upsertItem(current, item));
         if (item.role === 'assistant') setWriting((blocks) => dropFinished(blocks, item));
@@ -146,7 +147,7 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
   useEffect(() => {
     api<unknown[]>(`/api/sessions/${sessionId}/messages`).then(
       (history) => {
-        const stored = history.map(toChatItem).filter((item) => item !== null);
+        const stored = history.map((entry) => toChatItem(entry)).filter((item) => item !== null);
         setItems((current) => current.reduce(upsertItem, stored));
         setLoaded(true);
       },
@@ -185,6 +186,64 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
       ),
     [items, writing, folder],
   );
+  const userTurnCount = useMemo(
+    () => groupTurns(segments).filter((turn) => turn.userIndex !== null).length,
+    [segments],
+  );
+
+  useEffect(() => {
+    setActiveTurnIndex(null);
+  }, [sessionId]);
+
+  const focusTurn = (index: number): void => {
+    if (userTurnCount === 0) return;
+    const clamped = Math.max(0, Math.min(userTurnCount - 1, index));
+    setActiveTurnIndex(clamped);
+    stickToBottom.current = false;
+    const target = chat.current?.querySelector<HTMLElement>(`[data-user-turn="${clamped}"]`);
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const stepTurn = (delta: -1 | 1): void => {
+    if (userTurnCount === 0) return;
+    if (activeTurnIndex !== null) {
+      focusTurn(activeTurnIndex + delta);
+      return;
+    }
+    const scroller = chat.current;
+    if (scroller === null) {
+      focusTurn(userTurnCount - 1);
+      return;
+    }
+    const nodes = [...scroller.querySelectorAll<HTMLElement>('[data-user-turn]')];
+    const top = scroller.scrollTop + 24;
+    if (delta === -1) {
+      const above = nodes.findLast((el) => el.offsetTop < top - 4);
+      focusTurn(above !== undefined ? Number(above.dataset.userTurn) : 0);
+    } else {
+      const below = nodes.find((el) => el.offsetTop > top + 4);
+      focusTurn(below !== undefined ? Number(below.dataset.userTurn) : userTurnCount - 1);
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (document.querySelector('dialog[open]') !== null) return;
+      if (event.key === 'Escape' && activeTurnIndex !== null) {
+        setActiveTurnIndex(null);
+        return;
+      }
+      if (event.key !== 'PageUp' && event.key !== 'PageDown') return;
+      const activeEl = document.activeElement;
+      if (activeEl instanceof HTMLTextAreaElement && activeEl.scrollHeight > activeEl.clientHeight + 2) return;
+      if (userTurnCount === 0) return;
+      event.preventDefault();
+      stepTurn(event.key === 'PageUp' ? -1 : 1);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTurnIndex, userTurnCount]);
 
   // Records where the view stands relative to the end and to a pending request; returns whether it is at the end.
   const measure = (): boolean => {
@@ -410,11 +469,14 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
 
             <Conversation
               sessionId={sessionId}
+              folder={folder}
               segments={segments}
               tasks={tasks}
               pending={pending}
               loaded={loaded}
+              now={now}
               turnStartedAt={summary === undefined ? undefined : summary.turnStartedAt}
+              activeTurnIndex={activeTurnIndex}
               onOpenImage={(src, name) => setImage({ src, name })}
             />
             {requests.map((request) => (
@@ -462,6 +524,58 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
             ))}
           </div>
         </div>
+        {userTurnCount > 0 && requests.length === 0 && (
+          <div className="turn-nav" role="toolbar" aria-label="Turn navigation">
+            {userTurnCount > 1 && (
+              <>
+                <button
+                  type="button"
+                  className="turn-nav-btn"
+                  onClick={() => stepTurn(-1)}
+                  disabled={activeTurnIndex === 0}
+                  aria-label="Previous turn"
+                  title="Previous turn (PageUp)"
+                >
+                  <ArrowUpIcon />
+                </button>
+                {activeTurnIndex !== null && (
+                  <span className="turn-nav-count">
+                    {activeTurnIndex + 1}/{userTurnCount}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="turn-nav-btn"
+                  onClick={() => stepTurn(1)}
+                  disabled={activeTurnIndex === userTurnCount - 1}
+                  aria-label="Next turn"
+                  title="Next turn (PageDown)"
+                >
+                  <ArrowDownIcon />
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="turn-nav-last"
+              onClick={() => focusTurn(userTurnCount - 1)}
+              title="Jump to last user message and reply"
+            >
+              Last turn
+            </button>
+            {activeTurnIndex !== null && (
+              <button
+                type="button"
+                className="turn-nav-btn"
+                onClick={() => setActiveTurnIndex(null)}
+                aria-label="Clear turn highlight"
+                title="Clear highlight (Esc)"
+              >
+                <CloseIcon />
+              </button>
+            )}
+          </div>
+        )}
         {requestOffScreen ? (
           <button className="button accent jump" onClick={showRequest}>
             Claude is waiting for you. Show the request

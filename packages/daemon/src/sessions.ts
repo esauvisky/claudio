@@ -252,7 +252,11 @@ export class Sessions {
         { type: 'image', source: { type: 'url', url: `/api/uploads?path=${encodeURIComponent(attachment.path)}` } },
       ];
     });
-    session.channel.emit('sdk', { ...message, message: { role: 'user', content: [...textBlocks, ...echoed] } });
+    session.channel.emit('sdk', {
+      ...message,
+      timestamp: new Date().toISOString(),
+      message: { role: 'user', content: [...textBlocks, ...echoed] },
+    });
   }
 
   enqueue(sessionId: string, text: string, attachments: Attachment[]): void {
@@ -485,7 +489,12 @@ export class Sessions {
 
   private async pump(session: LiveSession): Promise<void> {
     for await (const message of session.query) {
-      session.channel.emit('sdk', message);
+      // Live SDK user/assistant messages carry no timestamp, unlike stored transcript rows; stamp them for live and buffered clients.
+      const stamped =
+        message.type === 'user' || message.type === 'assistant'
+          ? { timestamp: new Date().toISOString(), ...message }
+          : message;
+      session.channel.emit('sdk', stamped);
       await this.handleMessage(session, message);
     }
   }
