@@ -17,7 +17,7 @@ const USAGE = `usage: claudio <command>
   restart [minutes]   restart the daemon once none of its sessions is mid-turn; gives up after the minutes (30).
                       Run in a session the daemon holds, it does not wait for that session. The daemon reopens its
                       sessions with their model, effort, permission mode and queue, and tells one whose turn was cut
-                      short to continue`;
+                      short to continue. 0 minutes restarts at once, cutting short the turns in progress`;
 
 const POLL_MS = 5000;
 const START_TIMEOUT_MS = 60_000;
@@ -60,6 +60,10 @@ async function restart(timeoutMinutes: number): Promise<void> {
       .map((session) => `${session.autoTitle ?? session.title} (${session.state})`)
       .join(', ');
     if (busy === '') break;
+    if (timeoutMinutes === 0) {
+      console.log(`restarting without waiting on: ${busy}`);
+      break;
+    }
     if (Date.now() > deadline) throw new Error(`not restarting, still busy after ${timeoutMinutes} minutes: ${busy}`);
     if (busy !== reported) console.log(`waiting on: ${busy}`);
     reported = busy;
@@ -128,7 +132,7 @@ switch (command) {
     break;
   case 'restart': {
     const minutes = process.argv[3] === undefined ? 30 : Number(process.argv[3]);
-    if (!(Number.isFinite(minutes) && minutes > 0)) throw new Error(`restart takes a number of minutes, got "${process.argv[3]}"`);
+    if (!(Number.isFinite(minutes) && minutes >= 0)) throw new Error(`restart takes a number of minutes, got "${process.argv[3]}"`);
     await restart(minutes);
     break;
   }
