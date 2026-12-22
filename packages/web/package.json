@@ -9,6 +9,7 @@
   "dependencies": {
     "@claudio/protocol": "workspace:*",
     "dompurify": "^3.2.0",
+    "highlight.js": "^11.13.0",
     "marked": "^15.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

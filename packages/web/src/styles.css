@@ -17,6 +17,15 @@
   --red-text: #b91c1c;
   --red-line: #fca5a5;
 
+  /* Syntax colors for code blocks in replies. */
+  --syn-keyword: #a626a4;
+  --syn-string: #3f7f2a;
+  --syn-number: #b45309;
+  --syn-title: #1d4ed8;
+  --syn-type: #0e7490;
+  --syn-comment: #8a8a93;
+  --syn-deleted: #b91c1c;
+
   --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
@@ -45,6 +54,14 @@
     --amber-text: #fbbf24;
     --red-text: #fca5a5;
     --red-line: #7f1d1d;
+
+    --syn-keyword: #d8a6f5;
+    --syn-string: #a5d6a7;
+    --syn-number: #fbbf77;
+    --syn-title: #93c5fd;
+    --syn-type: #67e8f9;
+    --syn-comment: #7c7c86;
+    --syn-deleted: #fca5a5;
   }
 }
 
@@ -1973,6 +1990,62 @@ textarea:disabled {
   padding: 0;
   background: none;
   font-size: inherit;
+}
+
+/* highlight.js token classes. */
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-built_in,
+.hljs-literal,
+.hljs-meta .hljs-keyword {
+  color: var(--syn-keyword);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-symbol,
+.hljs-template-tag {
+  color: var(--syn-string);
+}
+
+.hljs-number,
+.hljs-variable.constant_,
+.hljs-attr,
+.hljs-attribute {
+  color: var(--syn-number);
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-selector-id,
+.hljs-selector-class,
+.hljs-name {
+  color: var(--syn-title);
+}
+
+.hljs-type,
+.hljs-title.class_,
+.hljs-meta {
+  color: var(--syn-type);
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: var(--syn-comment);
+  font-style: italic;
+}
+
+.hljs-deletion {
+  color: var(--syn-deleted);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 600;
 }
 
 .md a {

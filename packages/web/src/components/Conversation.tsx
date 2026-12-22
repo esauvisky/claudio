@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from 'react';
 import DOMPurify from 'dompurify';
+import hljs from 'highlight.js/lib/common';
 import { marked } from 'marked';
 import { type Picture, type Segment, type Step, type Task, activityName, activityWords, currentTurnSteps, groupTurns } from '../chat.js';
 import { CheckIcon, ChevronIcon, CopyIcon } from '../icons.js';
@@ -16,6 +17,19 @@ marked.use({
       if (match === null) return undefined;
       const text = match[1]!;
       return { type: 'del', raw: match[0], text, tokens: this.lexer.inlineTokens(text) };
+    },
+  },
+});
+
+// A fence names its language in its first word; a bare fence is guessed, and a language outside highlight.js's
+// common set stays plain.
+marked.use({
+  renderer: {
+    code({ text, lang }) {
+      const language = lang === undefined ? '' : lang.split(/\s/)[0]!;
+      if (language === '') return `<pre><code class="hljs">${hljs.highlightAuto(text).value}</code></pre>\n`;
+      if (hljs.getLanguage(language) === undefined) return false;
+      return `<pre><code class="hljs language-${language}">${hljs.highlight(text, { language }).value}</code></pre>\n`;
     },
   },
 });
