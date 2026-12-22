@@ -368,6 +368,7 @@ Small, quiet pills; one of them per group is blue.
 - **Copy:** a pill in the top corner of each code block, and a soft Copy text button under the last reply of each turn.
 - **Queued message:** the owner's bubble with no fill and a dashed Soft Ink outline, under it "Sends when this turn ends" (or "Held because the turn was stopped") and Send now, Edit, Cancel.
 - **Working line:** "Claude is working", then the current activity in Link Blue and the turn's clock, in soft 13px text with a slow opacity pulse (1.4s, down to 0.7). The loading skeleton and a running tool status use the same pulse. All three stop under `prefers-reduced-motion`, and the chevron turns instantly.
+- **Running tray:** the working line and one row per running task, just above the composer. It is status, not history: no border, no ground, soft 13px text aligned with the composer's content; a task row turns ink on hover and opens to its tool row.
 
 ## Do's and Don'ts
 

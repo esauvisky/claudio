@@ -1177,23 +1177,20 @@ textarea:disabled {
   line-height: 1.5;
 }
 
-/* What runs now, over the composer: the turn's working line and one row per running task. */
+/* What runs now, over the composer: the turn's working line and one row per running task. Status, not history: no
+   frame and no ground, soft text that leaves when the work ends. */
 .running-tray {
   display: grid;
-  gap: 2px;
   width: min(var(--column), 100%);
   max-height: 30vh;
-  margin: 0 auto 6px;
-  padding: 4px;
+  margin: 0 auto 2px;
   overflow-y: auto;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  color: var(--soft);
   font-size: var(--t-sm);
 }
 
 .running-tray > .working {
-  padding: 4px 10px;
+  padding: 3px 14px;
 }
 
 .running-item {
@@ -1201,17 +1198,26 @@ textarea:disabled {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 4px 10px;
+  padding: 3px 14px;
   background: none;
   border: 0;
   border-radius: 10px;
   color: inherit;
   font: inherit;
   text-align: left;
+  transition: color 150ms ease-out;
 }
 
 .running-item:hover {
-  background: var(--hover);
+  color: var(--ink);
+}
+
+.running-item:focus-visible {
+  outline-offset: -2px;
+}
+
+.running-item .tool-name {
+  font-weight: 500;
 }
 
 .running-doing {
@@ -1285,9 +1291,11 @@ textarea:disabled {
   display: flex;
   align-items: center;
   gap: 8px;
-  /* Drawn like a tool row, so a folded run is no louder than the rows that arrive live. */
+  /* Drawn like a tool row, so a folded run is no louder than the rows that arrive live. Filled, not outlined, so it
+     does not read as the hairline between turns. */
   padding: 4px 10px;
-  border: 1px solid var(--line);
+  background: var(--side);
+  border: 1px solid transparent;
   border-radius: 10px;
   list-style: none;
 }
@@ -2084,7 +2092,8 @@ textarea:disabled {
 }
 
 .tool {
-  border: 1px solid var(--line);
+  background: var(--side);
+  border: 1px solid transparent;
   border-radius: 10px;
   font-size: var(--t-sm);
 }
