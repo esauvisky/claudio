@@ -8,6 +8,18 @@ import WorkflowCard from './WorkflowCard.js';
 
 const COPIED_MS = 2000;
 
+// GFM also strikes through single tildes, which replies use for "approximately" (~3 min). Only ~~text~~ strikes.
+marked.use({
+  tokenizer: {
+    del(src) {
+      const match = /^~~(?=[^\s~])([\s\S]*?[^\s~])~~(?!~)/.exec(src);
+      if (match === null) return undefined;
+      const text = match[1]!;
+      return { type: 'del', raw: match[0], text, tokens: this.lexer.inlineTokens(text) };
+    },
+  },
+});
+
 export type OpenImage = (src: string, name: string) => void;
 
 // A reply can point at an image on the computer by path; the daemon serves it from the session's folder or /tmp.
