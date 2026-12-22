@@ -19,7 +19,7 @@ import { Connection } from '../ws.js';
 import Composer, { type ComposerHandle } from './Composer.js';
 import Conversation, { type Pending, type PromptLink, RunningTray } from './Conversation.js';
 import ImageViewer, { type ViewedImage } from './ImageViewer.js';
-import RequestCard, { type Request } from './Requests.js';
+import RequestCard, { type Request, dropAnswers } from './Requests.js';
 import SessionControls, { type Settings, settingsSummary } from './SessionControls.js';
 import { titleOf } from './Sessions.js';
 import Sheet from './Sheet.js';
@@ -117,7 +117,11 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
         if (message.owner !== 'daemon') {
           setTasks((current) => new Map([...current].map(([id, task]) => [id, task.status === 'running' ? { ...task, status: 'stopped' } : task])));
         }
-        if (message.state === 'idle' || message.state === 'stored') setWriting([]);
+        if (message.state === 'idle' || message.state === 'stored') {
+          setWriting([]);
+          // No question outlives the turn that asked it.
+          dropAnswers(sessionId);
+        }
         onStateChange();
         return;
       case 'request':

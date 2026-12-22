@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AnswerPayload, DaemonMessage } from '@claudio/protocol';
 import { Fields } from './Conversation.js';
 
@@ -22,12 +22,39 @@ type Props = {
   onAnswer: (result: AnswerPayload) => void;
 };
 
-function QuestionCard({ request, onAnswer }: Props) {
-  const questions = (request.payload as { questions: Question[] }).questions;
-  const [picked, setPicked] = useState<Record<string, string[]>>({});
-  const [written, setWritten] = useState<Record<string, string>>({});
+// Each record is keyed by the question's text.
+type Answers = {
+  picked: Record<string, string[]>;
+  written: Record<string, string>;
   // Whether "your own answer" is chosen: the only choice of a single-choice question, one more of a multiple-choice one.
-  const [own, setOwn] = useState<Record<string, boolean>>({});
+  own: Record<string, boolean>;
+};
+
+const answersKey = (sessionId: string): string => `claudio.answers.${sessionId}`;
+
+// The unsent answers to a session's questions, by request id, kept on this device until the turn that asked ends.
+function savedAnswers(sessionId: string): Record<string, Answers> {
+  const stored = localStorage.getItem(answersKey(sessionId));
+  return stored === null ? {} : (JSON.parse(stored) as Record<string, Answers>);
+}
+
+export function dropAnswers(sessionId: string): void {
+  localStorage.removeItem(answersKey(sessionId));
+}
+
+function QuestionCard({ request, onAnswer }: Props) {
+  const { sessionId, requestId } = request;
+  const questions = (request.payload as { questions: Question[] }).questions;
+  // Nothing is saved the first time a question is shown.
+  const [saved] = useState((): Answers => savedAnswers(sessionId)[requestId] ?? { picked: {}, written: {}, own: {} });
+  const [picked, setPicked] = useState(saved.picked);
+  const [written, setWritten] = useState(saved.written);
+  const [own, setOwn] = useState(saved.own);
+
+  useEffect(() => {
+    const answers: Answers = { picked, written, own };
+    localStorage.setItem(answersKey(sessionId), JSON.stringify({ ...savedAnswers(sessionId), [requestId]: answers }));
+  }, [sessionId, requestId, picked, written, own]);
 
   const pickedFor = (question: Question): string[] => picked[question.question] ?? [];
   const writtenFor = (question: Question): string => written[question.question] ?? '';
