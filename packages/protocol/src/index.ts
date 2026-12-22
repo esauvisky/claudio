@@ -42,6 +42,22 @@ export type DaemonSettings = {
   searchModel: string | null;
 };
 
+// How the sessions list is arranged, kept by the daemon so every paired device shows it the same way.
+// POST /api/list-prefs takes a partial change; the result is sent to every connected client as `listPrefs`.
+export type ListView = 'status' | 'folders';
+export type ListHolder = 'any' | 'daemon' | 'terminal';
+export type ListFilters = { favorites: boolean; replies: boolean; holder: ListHolder };
+// The Status view's sections, named by what puts a session in them.
+export type ListSection = 'needs' | 'working' | 'replies' | 'favorites' | 'recents' | 'others';
+export type ListPrefs = {
+  favorites: string[];
+  view: ListView;
+  filters: ListFilters;
+  collapsed: ListSection[];
+  // Folders opened or closed by hand, by cwd. A folder not in here opens when it holds the open session.
+  folders: Record<string, boolean>;
+};
+
 export type QueuedPrompt ={ id: string; text: string; attachments: Attachment[] };
 
 // `number` is the n of the `[Image #n]` or `[File #n: name]` token the composer wrote into the message for it.
@@ -104,4 +120,6 @@ export type DaemonMessage =
   | { type: 'queued'; sessionId: string; prompts: QueuedPrompt[] }
   | { type: 'takeOverPending'; sessionId: string }
   | { type: 'takeOverCancelled'; sessionId: string }
+  // Sent on connecting and after every change, to every client.
+  | { type: 'listPrefs'; prefs: ListPrefs }
   | { type: 'error'; message: string };

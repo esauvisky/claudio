@@ -5,6 +5,7 @@ import { getSessionInfo } from '@anthropic-ai/claude-agent-sdk';
 import type { WebSocket } from 'ws';
 import type { ClientMessage, DaemonMessage } from '@claudio/protocol';
 import type { Catalog } from './catalog.js';
+import type { ListPrefsStore } from './listPrefs.js';
 import type { Naming } from './naming.js';
 import type { Push } from './push.js';
 import type { Seen } from './seen.js';
@@ -35,11 +36,17 @@ export class ProtocolServer {
     private push: Push,
     private seen: Seen,
     private naming: Naming,
-  ) {}
+    private listPrefs: ListPrefsStore,
+  ) {
+    listPrefs.onChange((prefs) => {
+      for (const client of this.clients) this.send(client, { type: 'listPrefs', prefs });
+    });
+  }
 
   accept(socket: WebSocket): void {
     const client: Client = { id: randomUUID(), socket, watching: new Set(), visible: new Set(), reading: new Set() };
     this.clients.add(client);
+    this.send(client, { type: 'listPrefs', prefs: this.listPrefs.get() });
     socket.on('message', (data) => {
       // A failed action is reported to the client that asked for it, where the user can read it.
       this.handle(client, JSON.parse(data.toString()) as ClientMessage).catch((error: unknown) => {

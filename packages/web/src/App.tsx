@@ -8,7 +8,7 @@ import Sessions, { ViewSwitch } from './components/Sessions.js';
 import Settings from './components/Settings.js';
 import { GearIcon, LogoMark, Wordmark } from './icons.js';
 import { Link, navigate, usePath } from './nav.js';
-import { SIDE_WIDTH, setSideWidth, useSideWidth } from './prefs.js';
+import { SIDE_WIDTH, setSideWidth, startListPrefs, useListPrefsReady, useSideWidth } from './prefs.js';
 
 const REFRESH_MS = 5000;
 
@@ -19,6 +19,7 @@ export default function App() {
   const [listError, setListError] = useState('');
   const [searchModel, setSearchModel] = useState<string | null>(null);
   const sideWidth = useSideWidth();
+  const listPrefsReady = useListPrefsReady();
 
   const refresh = useCallback(async (): Promise<void> => {
     if (document.visibilityState !== 'visible') return;
@@ -46,6 +47,11 @@ export default function App() {
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [paired, refresh]);
+
+  useEffect(() => {
+    if (!paired) return;
+    return startListPrefs();
+  }, [paired]);
 
   const sessionId = path.startsWith('/s/') ? path.slice('/s/'.length) : null;
   useEffect(() => {
@@ -84,7 +90,7 @@ export default function App() {
   }, [paired, onSettings]);
 
   if (!paired || path === '/pair') return <Pair />;
-  if (sessions === null) {
+  if (sessions === null || !listPrefsReady) {
     return (
       <div className="solo">
         {listError.length > 0 ? (

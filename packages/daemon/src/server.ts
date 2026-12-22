@@ -5,7 +5,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { getSessionInfo } from '@anthropic-ai/claude-agent-sdk';
-import type { AnswerPayload } from '@claudio/protocol';
+import type { AnswerPayload, ListPrefs } from '@claudio/protocol';
 import fastifyCookie from '@fastify/cookie';
 import fastifyMultipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
@@ -18,6 +18,7 @@ import { Hooks } from './hooks.js';
 import { Naming } from './naming.js';
 import { DeepSearch } from './search.js';
 import { Seen } from './seen.js';
+import { ListPrefsStore } from './listPrefs.js';
 import { ProtocolServer } from './protocol.js';
 import { Push } from './push.js';
 import { type SessionSnapshot, Sessions } from './sessions.js';
@@ -48,7 +49,8 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
   const sessions = new Sessions(config, push, naming);
   const monitor = new TerminalMonitor(catalog);
   const seen = new Seen();
-  const protocol = new ProtocolServer(catalog, sessions, monitor, new Takeover(catalog, sessions, monitor), push, seen, naming);
+  const listPrefs = new ListPrefsStore();
+  const protocol = new ProtocolServer(catalog, sessions, monitor, new Takeover(catalog, sessions, monitor), push, seen, naming, listPrefs);
   const hooks = new Hooks(push, sessions);
   const search = new DeepSearch(catalog, naming);
   const settings = () => ({ ...naming.settings(), searchModel: search.searchModel() });
@@ -227,6 +229,8 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
     await search.setModel(request.body.model);
     return settings();
   });
+
+  app.post('/api/list-prefs', (request: FastifyRequest<{ Body: Partial<ListPrefs> }>) => listPrefs.update(request.body));
 
   app.get('/api/models', () => search.models());
 

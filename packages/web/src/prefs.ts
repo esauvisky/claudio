@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react';
+import type { ListPrefs } from '@claudio/protocol';
+import { postJson } from './api.js';
+import { Connection } from './ws.js';
 
-// Per-device choices, kept in localStorage: nothing here is shared with the computer or other devices.
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -8,44 +10,55 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function readSet(key: string): string {
-  return localStorage.getItem(key) ?? '[]';
-}
-
-function useStoredSet(key: string): Set<string> {
-  const raw = useSyncExternalStore(subscribe, () => readSet(key));
-  return new Set(JSON.parse(raw) as string[]);
-}
-
-function toggleIn(key: string, value: string): void {
-  const set = new Set(JSON.parse(readSet(key)) as string[]);
-  if (set.has(value)) set.delete(value);
-  else set.add(value);
-  localStorage.setItem(key, JSON.stringify([...set]));
+function notify(): void {
   for (const listener of listeners) listener();
 }
 
-const FAVORITES = 'claudio.favorites';
+// How the sessions list is arranged, kept by the daemon and shared by every paired device. Null until the
+// daemon first sends it, which it does as soon as the socket opens.
+let listPrefs: ListPrefs | null = null;
 
-export const useFavorites = (): Set<string> => useStoredSet(FAVORITES);
-export const toggleFavorite = (sessionId: string): void => toggleIn(FAVORITES, sessionId);
-
-// How the sessions list is arranged: by what each session is doing, or under its folder.
-export type ListView = 'status' | 'folders';
-const LIST_VIEW = 'claudio.listView';
-
-function readListView(): ListView {
-  const stored = localStorage.getItem(LIST_VIEW);
-  return stored === null ? 'status' : (stored as ListView);
+export function startListPrefs(): () => void {
+  const connection = new Connection({
+    onOpen: () => {},
+    onMessage: (message) => {
+      // This socket watches no session, so the arrangement is all the daemon sends it.
+      if (message.type !== 'listPrefs') throw new Error(`unexpected message on the list socket: ${message.type}`);
+      listPrefs = message.prefs;
+      notify();
+    },
+    onConnection: () => {},
+  });
+  return () => connection.close();
 }
 
-export const useListView = (): ListView => useSyncExternalStore(subscribe, readListView);
+export const useListPrefsReady = (): boolean => useSyncExternalStore(subscribe, () => listPrefs !== null);
 
-export function setListView(view: ListView): void {
-  localStorage.setItem(LIST_VIEW, view);
-  for (const listener of listeners) listener();
+export function useListPrefs(): ListPrefs {
+  const prefs = useSyncExternalStore(subscribe, () => listPrefs);
+  if (prefs === null) throw new Error('the list arrangement has not arrived from the daemon yet');
+  return prefs;
 }
 
+// Shown at once; the daemon then sends the stored result to every device, this one included.
+export function updateListPrefs(change: Partial<ListPrefs>): void {
+  listPrefs = { ...listPrefs!, ...change };
+  notify();
+  void postJson<ListPrefs>('/api/list-prefs', change);
+}
+
+export function useFavorites(): Set<string> {
+  return new Set(useListPrefs().favorites);
+}
+
+export function toggleFavorite(sessionId: string): void {
+  const favorites = new Set(listPrefs!.favorites);
+  if (favorites.has(sessionId)) favorites.delete(sessionId);
+  else favorites.add(sessionId);
+  updateListPrefs({ favorites: [...favorites] });
+}
+
+// Per-device choices, kept in localStorage: nothing below is shared with the computer or other devices.
 // The width of the sessions panel beside a session, in px. Only wide screens show the two side by side.
 export const SIDE_WIDTH = { min: 220, max: 640, initial: 300 };
 const SIDE_WIDTH_KEY = 'claudio.sideWidth';
@@ -59,7 +72,7 @@ export const useSideWidth = (): number => useSyncExternalStore(subscribe, readSi
 
 export function setSideWidth(width: number): void {
   localStorage.setItem(SIDE_WIDTH_KEY, String(Math.round(Math.min(SIDE_WIDTH.max, Math.max(SIDE_WIDTH.min, width)))));
-  for (const listener of listeners) listener();
+  notify();
 }
 
 // The root font size in px. Every text size in the app is in rem, so this scales all of it at once.
@@ -81,5 +94,5 @@ export const useTextSize = (): number => useSyncExternalStore(subscribe, readTex
 export function setTextSize(size: number): void {
   localStorage.setItem(TEXT_SIZE, String(size));
   applyTextSize();
-  for (const listener of listeners) listener();
+  notify();
 }

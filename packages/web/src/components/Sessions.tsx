@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import type { AnswerPayload, PendingRequest, SessionSummary } from '@claudio/protocol';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import type { AnswerPayload, ListFilters, ListHolder, ListSection, ListView, PendingRequest, SessionSummary } from '@claudio/protocol';
 import { postJson } from '../api.js';
 import { activityName } from '../chat.js';
 import { ChevronIcon, CloseIcon, FilterIcon, PlusIcon, StarIcon, TerminalIcon } from '../icons.js';
 import { Link, navigate } from '../nav.js';
-import { type ListView, setListView, toggleFavorite, useFavorites, useListView } from '../prefs.js';
+import { toggleFavorite, updateListPrefs, useFavorites, useListPrefs } from '../prefs.js';
 import { ago, clock, span, useNow } from '../time.js';
 
 function folderName(cwd: string): string {
@@ -209,18 +209,20 @@ type Deep =
   | { status: 'done'; description: string; sessionIds: string[] }
   | { status: 'failed'; message: string };
 
-// Who holds the session: the owner states a filter can narrow to.
-type Holder = 'any' | 'daemon' | 'terminal';
-type Filters = { favorites: boolean; replies: boolean; holder: Holder };
-const NO_FILTERS: Filters = { favorites: false, replies: false, holder: 'any' };
+const NO_FILTERS: ListFilters = { favorites: false, replies: false, holder: 'any' };
+const setFilters = (filters: ListFilters): void => updateListPrefs({ filters });
 
-const HOLDERS: Array<{ value: Holder; label: string }> = [
+// The idle sessions Claudio held last, newest first.
+const RECENTS = 10;
+
+// Who holds the session: the owner states a filter can narrow to.
+const HOLDERS: Array<{ value: ListHolder; label: string }> = [
   { value: 'any', label: 'Anyone' },
   { value: 'daemon', label: 'Claudio' },
   { value: 'terminal', label: 'A terminal' },
 ];
 
-function FilterMenu({ filters, onChange }: { filters: Filters; onChange: (filters: Filters) => void }) {
+function FilterMenu({ filters, onChange }: { filters: ListFilters; onChange: (filters: ListFilters) => void }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -290,8 +292,8 @@ function FilterMenu({ filters, onChange }: { filters: Filters; onChange: (filter
 }
 
 // The filters that are on, each one a chip that turns it off.
-function FilterChips({ filters, onChange }: { filters: Filters; onChange: (filters: Filters) => void }) {
-  const chips: Array<{ label: string; off: Filters }> = [];
+function FilterChips({ filters, onChange }: { filters: ListFilters; onChange: (filters: ListFilters) => void }) {
+  const chips: Array<{ label: string; off: ListFilters }> = [];
   if (filters.favorites) chips.push({ label: 'Favorites', off: { ...filters, favorites: false } });
   if (filters.replies) chips.push({ label: 'New replies', off: { ...filters, replies: false } });
   if (filters.holder !== 'any') chips.push({ label: filters.holder === 'daemon' ? 'Held by Claudio' : 'In a terminal', off: { ...filters, holder: 'any' } });
@@ -315,7 +317,7 @@ const VIEWS: Array<{ value: ListView; label: string }> = [
 
 // Switches the sessions list between sessions by what they are doing and sessions under their folder.
 export function ViewSwitch() {
-  const view = useListView();
+  const { view } = useListPrefs();
   return (
     <div className="view-switch" role="radiogroup" aria-label="Arrange sessions by">
       {VIEWS.map((option) => (
@@ -324,7 +326,7 @@ export function ViewSwitch() {
           role="radio"
           aria-checked={view === option.value}
           key={option.value}
-          onClick={() => setListView(option.value)}
+          onClick={() => updateListPrefs({ view: option.value })}
         >
           {option.label}
         </button>
@@ -335,18 +337,14 @@ export function ViewSwitch() {
 
 export default function Sessions({ sessions, activeId, searchModel, onChanged }: Props) {
   const [query, setQuery] = useState('');
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [deep, setDeep] = useState<Deep>({ status: 'idle' });
-  // Folders the owner opened or closed by hand, until another session is opened.
-  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const { view, filters, collapsed, folders: toggled } = useListPrefs();
   const favorites = useFavorites();
-  const view = useListView();
   const now = useNow(1000);
 
-  useEffect(() => setToggled({}), [activeId]);
-
-  // The open session is being read, whatever the list last heard from the computer.
-  const isUnread = (session: SessionSummary): boolean => session.unread === true && session.sessionId !== activeId;
+  // The open session stays where it is until the computer counts it as read, so it does not jump out of New replies
+  // on opening and back in when left before then.
+  const isUnread = (session: SessionSummary): boolean => session.unread === true;
 
   const text = query.trim().toLowerCase();
   const filtered = filters.favorites || filters.replies || filters.holder !== 'any';
@@ -366,24 +364,39 @@ export default function Sessions({ sessions, activeId, searchModel, onChanged }:
   const replies = settled.filter(isUnread);
   const starred = settled.filter((session) => !isUnread(session) && favorites.has(session.sessionId));
   const quiet = settled.filter((session) => !isUnread(session) && !favorites.has(session.sessionId));
-  const held = quiet.filter((session) => session.owner === 'daemon');
+  const recents = quiet.filter((session) => session.owner === 'daemon').slice(0, RECENTS);
   // Sessions in no section are left to the Folders view, unless a search or a filter is looking for them.
-  const others = narrowing ? quiet.filter((session) => session.owner !== 'daemon') : [];
+  const others = narrowing ? quiet.filter((session) => !recents.includes(session)) : [];
   const folders = Map.groupBy(visible, (session) => session.cwd);
 
   const row = (session: SessionSummary) => (
     <Row session={session} active={session.sessionId === activeId} favorite={favorites.has(session.sessionId)} now={now} key={session.sessionId} />
   );
 
-  const section = (title: string, list: SessionSummary[]) =>
-    list.length > 0 && (
-      <section className="section">
-        <h2 className="group">
-          {title} · {list.length}
-        </h2>
-        {list.map(row)}
-      </section>
+  // A section folds away when the owner closes it, on every device.
+  const section = (key: ListSection, title: string, list: SessionSummary[], body: (session: SessionSummary) => ReactNode = row) => {
+    if (list.length === 0) return null;
+    const open = !collapsed.includes(key);
+    return (
+      <details
+        className="section"
+        open={open}
+        // Fires for the open state React sets too; only a change the owner made is kept.
+        onToggle={(event) => {
+          if (event.currentTarget.open === open) return;
+          updateListPrefs({ collapsed: open ? [...collapsed, key] : collapsed.filter((other) => other !== key) });
+        }}
+      >
+        <summary className={key === 'needs' ? 'group folder-summary needs' : 'group folder-summary'}>
+          <h2>
+            {title} · {list.length}
+          </h2>
+          <ChevronIcon className="folder-chevron" />
+        </summary>
+        {list.map(body)}
+      </details>
     );
+  };
 
   const write = (value: string): void => {
     setQuery(value);
@@ -402,7 +415,7 @@ export default function Sessions({ sessions, activeId, searchModel, onChanged }:
   const canDeep = searchModel !== null && text.length > 0 && deep.status !== 'running';
   // A session the search found can be gone from the list by the time the answer arrives.
   const found = deep.status === 'done' ? deep.sessionIds.map((id) => sessions.find((session) => session.sessionId === id)).filter((session) => session !== undefined) : [];
-  const statusEmpty = waiting.length + working.length + replies.length + starred.length + held.length + others.length === 0;
+  const statusEmpty = waiting.length + working.length + replies.length + starred.length + recents.length + others.length === 0;
 
   return (
     <nav className="list" aria-label="Sessions">
@@ -472,7 +485,7 @@ export default function Sessions({ sessions, activeId, searchModel, onChanged }:
             {view === 'status' && visible.length > 0 && statusEmpty && (
               <p className="empty">
                 Nothing is going on. Every session is under Folders.{' '}
-                <button className="text-button" onClick={() => setListView('folders')}>
+                <button className="text-button" onClick={() => updateListPrefs({ view: 'folders' })}>
                   Show folders
                 </button>
               </p>
@@ -480,25 +493,21 @@ export default function Sessions({ sessions, activeId, searchModel, onChanged }:
             {view === 'status' && !statusEmpty && (
               <>
                 {!narrowing && waiting.length === 0 && <p className="all-clear">Nothing needs you right now.</p>}
-                {waiting.length > 0 && (
-                  <section className="section" aria-label="Needs you">
-                    <h2 className="group needs">Needs you · {waiting.length}</h2>
-                    {waiting.map((session) => (
-                      <NeedsYouCard session={session} favorite={favorites.has(session.sessionId)} now={now} onChanged={onChanged} key={session.sessionId} />
-                    ))}
-                  </section>
-                )}
-                {section('Working', working)}
-                {section('New replies', replies)}
-                {section('Favorites', starred)}
-                {section('Held by Claudio', held)}
-                {section('Other matches', others)}
+                {section('needs', 'Needs you', waiting, (session) => (
+                  <NeedsYouCard session={session} favorite={favorites.has(session.sessionId)} now={now} onChanged={onChanged} key={session.sessionId} />
+                ))}
+                {section('working', 'Working', working)}
+                {section('replies', 'New replies', replies)}
+                {section('favorites', 'Favorites', starred)}
+                {section('recents', 'Recents', recents)}
+                {section('others', 'Other matches', others)}
               </>
             )}
 
             {view === 'folders' &&
               [...folders].map(([cwd, list]) => {
-                // Closed unless the open session is one of its rows or a search or filter is narrowing the list; a click overrides either.
+                // Closed unless the open session is one of its rows or a search or filter is narrowing the list; a click
+                // overrides either, on every device.
                 const open = toggled[cwd] ?? (list.some((session) => session.sessionId === activeId) || narrowing);
                 return (
                   <details
@@ -507,7 +516,7 @@ export default function Sessions({ sessions, activeId, searchModel, onChanged }:
                     key={cwd}
                     // Fires for the open state React sets too; only a change the owner made is kept.
                     onToggle={(event) => {
-                      if (event.currentTarget.open !== open) setToggled({ ...toggled, [cwd]: event.currentTarget.open });
+                      if (event.currentTarget.open !== open) updateListPrefs({ folders: { ...toggled, [cwd]: event.currentTarget.open } });
                     }}
                   >
                     <summary className="group folder-summary">

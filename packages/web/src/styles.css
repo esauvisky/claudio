@@ -560,7 +560,7 @@ textarea:disabled {
   color: var(--amber-text);
 }
 
-/* A folder's sessions, folded away when the owner closes the group. */
+/* A folder's or a Status section's sessions, folded away when the owner closes the group. */
 .folder-summary {
   display: flex;
   align-items: center;
@@ -610,7 +610,8 @@ textarea:disabled {
   transition: rotate 150ms ease-out;
 }
 
-.folder-group[open] .folder-chevron {
+.folder-group[open] .folder-chevron,
+.section[open] > .folder-summary .folder-chevron {
   rotate: 90deg;
 }
 

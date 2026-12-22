@@ -144,6 +144,9 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
         return;
       case 'sessionCreated':
         return;
+      // The list's own socket keeps the arrangement; the daemon sends it to every socket.
+      case 'listPrefs':
+        return;
     }
   };
 
