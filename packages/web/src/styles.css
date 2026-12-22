@@ -1443,66 +1443,27 @@ textarea:disabled {
   opacity: 1;
 }
 
-/* Turn navigation pill: PageUp/PageDown and jump to the last user + agent pair. */
-.turn-nav {
+/* Shown while scrolled away from the end; scrolls there and re-locks autoscroll. */
+.jump-latest {
   position: absolute;
   bottom: 12px;
   right: 16px;
   z-index: 4;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 999px;
+  color: var(--soft);
   box-shadow: 0 4px 14px rgb(0 0 0 / 0.14);
 }
 
-.turn-nav-btn {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  border-radius: 999px;
-  color: var(--soft);
-}
-
-.turn-nav-btn:hover:not(:disabled) {
+.jump-latest:hover {
   background: var(--hover);
   color: var(--ink);
-}
-
-.turn-nav-btn:disabled {
-  color: var(--active);
-  cursor: not-allowed;
-}
-
-.turn-nav-count {
-  padding: 0 4px;
-  color: var(--soft);
-  font-size: var(--t-xs);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.turn-nav-last {
-  height: 28px;
-  padding: 0 10px;
-  background: transparent;
-  border: 0;
-  border-radius: 999px;
-  color: var(--ink);
-  font-size: var(--t-xs);
-  font-weight: 550;
-  white-space: nowrap;
-}
-
-.turn-nav-last:hover {
-  background: var(--hover);
 }
 
 /* Workflow card: phase-grouped list of individual agents. */
@@ -3044,11 +3005,6 @@ textarea:disabled {
   .wf-agent {
     min-height: 40px;
     align-content: center;
-  }
-
-  .turn-nav-btn,
-  .turn-nav-last {
-    min-height: 36px;
   }
 
   .attachment-remove {

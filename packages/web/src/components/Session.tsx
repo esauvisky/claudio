@@ -11,7 +11,7 @@ import type {
 } from '@claudio/protocol';
 import { api } from '../api.js';
 import { type ChatItem, type Task, type WritingBlock, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, groupTurns, toChatItem, toSegments, upsertItem } from '../chat.js';
-import { ArrowDownIcon, ArrowUpIcon, BackIcon, CloseIcon, MoreIcon, StarIcon, TerminalIcon } from '../icons.js';
+import { ArrowDownIcon, BackIcon, MoreIcon, StarIcon, TerminalIcon } from '../icons.js';
 import { Link } from '../nav.js';
 import { toggleFavorite, useFavorites } from '../prefs.js';
 import { ago, useNow } from '../time.js';
@@ -567,58 +567,6 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
             ))}
           </div>
         </div>
-        {userTurnCount > 0 && requests.length === 0 && (
-          <div className="turn-nav" role="toolbar" aria-label="Turn navigation">
-            {userTurnCount > 1 && (
-              <>
-                <button
-                  type="button"
-                  className="turn-nav-btn"
-                  onClick={() => stepTurn(-1)}
-                  disabled={activeTurnIndex === 0}
-                  aria-label="Previous turn"
-                  title="Previous turn (PageUp)"
-                >
-                  <ArrowUpIcon />
-                </button>
-                {activeTurnIndex !== null && (
-                  <span className="turn-nav-count">
-                    {activeTurnIndex + 1}/{userTurnCount}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  className="turn-nav-btn"
-                  onClick={() => stepTurn(1)}
-                  disabled={activeTurnIndex === userTurnCount - 1}
-                  aria-label="Next turn"
-                  title="Next turn (PageDown)"
-                >
-                  <ArrowDownIcon />
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              className="turn-nav-last"
-              onClick={() => focusTurn(userTurnCount - 1)}
-              title="Jump to last user message and reply"
-            >
-              Last turn
-            </button>
-            {activeTurnIndex !== null && (
-              <button
-                type="button"
-                className="turn-nav-btn"
-                onClick={() => setActiveTurnIndex(null)}
-                aria-label="Clear turn highlight"
-                title="Clear highlight (Esc)"
-              >
-                <CloseIcon />
-              </button>
-            )}
-          </div>
-        )}
         {requestOffScreen ? (
           <button className="button accent jump" onClick={showRequest}>
             Claude is waiting for you. Show the request
@@ -627,8 +575,8 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
           // A request on screen is where the owner is working; a control floating over its options would be in the way.
           away &&
           requests.length === 0 && (
-            <button className="button jump" onClick={jumpToLatest}>
-              Jump to latest
+            <button type="button" className="jump-latest" onClick={jumpToLatest} aria-label="Jump to latest" title="Jump to latest">
+              <ArrowDownIcon />
             </button>
           )
         )}
