@@ -2341,8 +2341,11 @@ textarea:disabled {
   border-radius: 12px;
 }
 
-.option:hover {
-  background: var(--hover);
+/* A touch screen reports a hover where a swipe starts, which would look like a choice. */
+@media (hover: hover) {
+  .option:hover {
+    background: var(--hover);
+  }
 }
 
 .option:has(input:checked) {

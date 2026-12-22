@@ -124,8 +124,8 @@ function QuestionCard({ request, onAnswer }: Props) {
             <input
               className="field"
               value={writtenFor(question)}
-              // Clicking into the field or typing in it chooses it; tabbing past it does not.
-              onPointerDown={() => chooseOwn(question, true)}
+              // Clicking into the field or typing in it chooses it; tabbing past it or starting a scroll on it does not.
+              onClick={() => chooseOwn(question, true)}
               onChange={(event) => {
                 setWritten({ ...written, [question.question]: event.target.value });
                 chooseOwn(question, true);
