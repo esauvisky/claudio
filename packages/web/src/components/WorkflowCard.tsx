@@ -373,6 +373,9 @@ export default function WorkflowCard({ sessionId, folder, step, task, now, onOpe
                     loaded={true}
                     now={now}
                     turnStartedAt={selectedAgent.startedAt}
+                    promptLinks={new Map()}
+                    onEditPrompt={null}
+                    onEditReply={null}
                     onOpenImage={onOpenImage}
                   />
                 ) : (

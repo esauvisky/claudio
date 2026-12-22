@@ -11,13 +11,13 @@ import type {
 } from '@claudio/protocol';
 import { api } from '../api.js';
 import { type ChatItem, type Task, type WritingBlock, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, toChatItem, toSegments, upsertItem } from '../chat.js';
-import { ArrowDownIcon, BackIcon, MoreIcon, StarIcon, TerminalIcon } from '../icons.js';
-import { Link } from '../nav.js';
+import { ArrowDownIcon, BackIcon, BranchIcon, MoreIcon, StarIcon, TerminalIcon } from '../icons.js';
+import { Link, navigate } from '../nav.js';
 import { toggleFavorite, useFavorites } from '../prefs.js';
 import { ago, useNow } from '../time.js';
 import { Connection } from '../ws.js';
 import Composer, { type ComposerHandle } from './Composer.js';
-import Conversation, { type Pending, RunningTray } from './Conversation.js';
+import Conversation, { type Pending, type PromptLink, RunningTray } from './Conversation.js';
 import ImageViewer, { type ViewedImage } from './ImageViewer.js';
 import RequestCard, { type Request } from './Requests.js';
 import SessionControls, { type Settings, settingsSummary } from './SessionControls.js';
@@ -44,6 +44,10 @@ type Props = {
   sessionId: string;
   // Absent for a session created a moment ago: it reaches the list with its first message.
   summary: SessionSummary | undefined;
+  // The session this one was cloned from; undefined when it is not a clone, or when the original is gone.
+  parent: SessionSummary | undefined;
+  // The sessions cloned from this one.
+  clones: SessionSummary[];
   onStateChange: () => void;
 };
 
@@ -55,7 +59,7 @@ function placeholderFor(connected: boolean, state: SessionState, owner: SessionO
   return 'Message Claude, or type / for commands';
 }
 
-export default function Session({ sessionId, summary, onStateChange }: Props) {
+export default function Session({ sessionId, summary, parent, clones, onStateChange }: Props) {
   const [items, setItems] = useState<ChatItem[]>([]);
   const [writing, setWriting] = useState<WritingBlock[]>([]);
   const [tasks, setTasks] = useState<Map<string, Task>>(new Map());
@@ -141,7 +145,17 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
       case 'error':
         setError(message.message);
         return;
+      // A clone of this session with an edited prompt: it goes on there.
       case 'sessionCreated':
+        onStateChange();
+        navigate(`/s/${message.sessionId}`);
+        return;
+      // A reply was edited: the history replaces what is shown.
+      case 'rewritten':
+        api<unknown[]>(`/api/sessions/${sessionId}/messages`).then(
+          (history) => setItems(history.map((entry) => toChatItem(entry)).filter((item) => item !== null)),
+          (caught: unknown) => setError(`The edited conversation could not be loaded. ${String(caught)}`),
+        );
         return;
       // The list's own socket keeps the arrangement; the daemon sends it to every socket.
       case 'listPrefs':
@@ -368,6 +382,18 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
   }
   const favorite = favorites.has(sessionId);
   const title = summary === undefined ? 'New session' : titleOf(summary);
+  const cloneOf = summary === undefined ? undefined : summary.cloneOf;
+
+  const promptLinks = new Map<string, PromptLink[]>();
+  for (const clone of clones) {
+    const { messageId } = clone.cloneOf!;
+    promptLinks.set(messageId, [...(promptLinks.get(messageId) ?? []), { to: clone.sessionId, label: `Edited in “${titleOf(clone)}”` }]);
+  }
+  if (cloneOf !== undefined) {
+    promptLinks.set(cloneOf.promptId, [
+      parent === undefined ? { to: null, label: 'Edited from a session that is gone' } : { to: parent.sessionId, label: `Edited from “${titleOf(parent)}”` },
+    ]);
+  }
 
   return (
     <main className="session">
@@ -396,6 +422,30 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
             )}
             {summary !== undefined && summary.gitBranch !== undefined && <span className="session-branch">{summary.gitBranch}</span>}
           </p>
+          {(cloneOf !== undefined || clones.length > 0) && (
+            <p className="session-clones">
+              <BranchIcon />
+              {cloneOf !== undefined &&
+                (parent === undefined ? (
+                  <span>Clone of a session that is gone</span>
+                ) : (
+                  <span>
+                    Clone of <Link to={`/s/${parent.sessionId}`}>{titleOf(parent)}</Link>
+                  </span>
+                ))}
+              {clones.length > 0 && (
+                <span>
+                  {clones.length === 1 ? 'Clone: ' : `${clones.length} clones: `}
+                  {clones.map((clone, index) => (
+                    <span key={clone.sessionId}>
+                      {index > 0 && ', '}
+                      <Link to={`/s/${clone.sessionId}`}>{titleOf(clone)}</Link>
+                    </span>
+                  ))}
+                </span>
+              )}
+            </p>
+          )}
         </div>
         <button
           className="icon-button star"
@@ -473,6 +523,13 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
               loaded={loaded}
               now={now}
               turnStartedAt={summary === undefined ? undefined : summary.turnStartedAt}
+              promptLinks={promptLinks}
+              onEditPrompt={connected ? (messageId, block, text) => send({ type: 'editPrompt', sessionId, messageId, block, text }) : null}
+              onEditReply={
+                connected && owner !== 'terminal' && pending === null && state !== 'conflict'
+                  ? (messageId, block, text) => send({ type: 'editReply', sessionId, messageId, block, text })
+                  : null
+              }
               onOpenImage={(src, name) => setImage({ src, name })}
             />
             {requests.map((request) => (

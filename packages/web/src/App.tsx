@@ -12,6 +12,14 @@ import { SIDE_WIDTH, setSideWidth, startListPrefs, useListPrefsReady, useSideWid
 
 const REFRESH_MS = 5000;
 
+// The session the open one was cloned from. Undefined when it is no clone, and when the original is gone.
+function parentOf(sessions: SessionSummary[], sessionId: string): SessionSummary | undefined {
+  const summary = sessions.find((session) => session.sessionId === sessionId);
+  if (summary === undefined || summary.cloneOf === undefined) return undefined;
+  const { sessionId: parentId } = summary.cloneOf;
+  return sessions.find((session) => session.sessionId === parentId);
+}
+
 export default function App() {
   const path = usePath();
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
@@ -161,6 +169,8 @@ export default function App() {
           key={sessionId}
           sessionId={sessionId}
           summary={sessions.find((session) => session.sessionId === sessionId)}
+          parent={parentOf(sessions, sessionId)}
+          clones={sessions.filter((session) => session.cloneOf !== undefined && session.cloneOf.sessionId === sessionId)}
           onStateChange={refresh}
         />
       )}

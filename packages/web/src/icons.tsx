@@ -173,3 +173,23 @@ export function GearIcon() {
     </svg>
   );
 }
+
+export function PencilIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path d="M10.75 2.75l2.5 2.5-7.5 7.5H3.25v-2.5zM9 4.5l2.5 2.5" {...stroke} />
+    </svg>
+  );
+}
+
+// A branch leaving a line: a session cloned from another.
+export function BranchIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <circle cx="4.5" cy="3.5" r="1.5" {...stroke} />
+      <circle cx="4.5" cy="12.5" r="1.5" {...stroke} />
+      <circle cx="11.5" cy="5.5" r="1.5" {...stroke} />
+      <path d="M4.5 5v6M11.5 7c0 2.5-2.5 3-7 4" {...stroke} />
+    </svg>
+  );
+}

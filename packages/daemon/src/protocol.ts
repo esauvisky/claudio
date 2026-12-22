@@ -1,17 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
-import { getSessionInfo } from '@anthropic-ai/claude-agent-sdk';
+import { forkSession, getSessionInfo, getSessionMessages } from '@anthropic-ai/claude-agent-sdk';
 import type { WebSocket } from 'ws';
 import type { ClientMessage, DaemonMessage } from '@claudio/protocol';
 import type { Catalog } from './catalog.js';
+import type { Clones } from './clones.js';
 import type { ListPrefsStore } from './listPrefs.js';
 import type { Naming } from './naming.js';
 import type { Push } from './push.js';
 import type { Seen } from './seen.js';
-import type { Sessions } from './sessions.js';
+import type { Block, Sessions } from './sessions.js';
 import type { Takeover } from './takeover.js';
 import { openTerminalWindow, type TerminalMonitor } from './terminal.js';
+import { rewriteReply } from './transcript.js';
 
 const KEEP_ALIVE_MS = 30_000;
 const TERMINAL_POLL_MS = 250;
@@ -37,6 +39,7 @@ export class ProtocolServer {
     private seen: Seen,
     private naming: Naming,
     private listPrefs: ListPrefsStore,
+    private clones: Clones,
   ) {
     listPrefs.onChange((prefs) => {
       for (const client of this.clients) this.send(client, { type: 'listPrefs', prefs });
@@ -134,6 +137,14 @@ export class ProtocolServer {
       case 'takeOverCancel':
         this.takeover.cancel(message.sessionId);
         return;
+      case 'editPrompt': {
+        const cloneId = await this.editPrompt(message.sessionId, message.messageId, message.block, message.text);
+        this.send(client, { type: 'sessionCreated', sessionId: cloneId });
+        return;
+      }
+      case 'editReply':
+        await this.editReply(message.sessionId, message.messageId, message.block, message.text);
+        return;
       case 'visibility':
         if (client.visible.has(message.sessionId) === message.visible) return;
         if (message.visible) client.visible.add(message.sessionId);
@@ -157,6 +168,51 @@ export class ProtocolServer {
     await this.sessions.open(sessionId);
     this.monitor.stop(sessionId);
     this.attachWatchers(sessionId);
+  }
+
+  // Clones the session up to the message before the prompt and sends the edited prompt in the clone. The prompt's
+  // other blocks, such as its images, go with it. Returns the clone's id.
+  private async editPrompt(sessionId: string, messageId: string, block: number, text: string): Promise<string> {
+    const messages = await getSessionMessages(sessionId);
+    const index = messages.findIndex((message) => message.uuid === messageId);
+    if (index === -1) throw new Error(`message ${messageId} is not in session ${sessionId}`);
+    const original = (messages[index]!.message as { content: string | Block[] }).content;
+    if (typeof original === 'string' && block !== 0) throw new Error(`message ${messageId} has a single text block, not ${block}`);
+    if (typeof original !== 'string' && original[block]!.type !== 'text') throw new Error(`block ${block} of message ${messageId} is not text`);
+    const content: Block[] = typeof original === 'string' ? [{ type: 'text', text }] : original.with(block, { type: 'text', text });
+    const info = await getSessionInfo(sessionId);
+    if (info === undefined) throw new Error(`session not found: ${sessionId}`);
+    if (info.cwd === undefined) throw new Error(`session ${sessionId} has no recorded folder`);
+    let cloneId: string;
+    // The first prompt has nothing before it to copy: its clone starts empty.
+    if (index === 0) {
+      cloneId = this.sessions.create(info.cwd, null);
+    } else {
+      cloneId = (await forkSession(sessionId, { upToMessageId: messages[index - 1]!.uuid })).sessionId;
+      await this.sessions.open(cloneId);
+    }
+    const promptId = this.sessions.sendContent(cloneId, text, content);
+    this.clones.add(cloneId, { sessionId, messageId, promptId, at: Date.now() });
+    return cloneId;
+  }
+
+  // Rewrites a reply in the transcript between turns. A process the daemon holds has the conversation loaded, so
+  // it is closed first and resumed after with the settings and queue it had.
+  private async editReply(sessionId: string, messageId: string, block: number, text: string): Promise<void> {
+    const holder = this.catalog.holder(sessionId, this.sessions.state(sessionId));
+    if (holder.owner === 'terminal') throw new Error('A terminal holds this session. Take it over to edit its replies.');
+    if (holder.state === 'running' || holder.state === 'waiting') throw new Error('Wait for this turn to end before editing a reply.');
+    if (holder.owner === 'none') {
+      rewriteReply(this.catalog.transcriptPath(sessionId), messageId, block, text);
+      this.broadcast(sessionId, { type: 'rewritten', sessionId });
+      return;
+    }
+    const snapshot = this.sessions.snapshotOf(sessionId);
+    this.sessions.release(sessionId);
+    rewriteReply(this.catalog.transcriptPath(sessionId), messageId, block, text);
+    await this.sessions.restore(snapshot);
+    this.attachWatchers(sessionId);
+    this.broadcast(sessionId, { type: 'rewritten', sessionId });
   }
 
   private async openInTerminal(sessionId: string): Promise<void> {

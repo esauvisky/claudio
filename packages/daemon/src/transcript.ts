@@ -1,4 +1,4 @@
-import { closeSync, openSync, readSync, statSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import type { SessionActivity } from '@claudio/protocol';
 import type { SessionChannel } from './channel.js';
 
@@ -125,4 +125,20 @@ export function turnActivity(path: string): { activity?: SessionActivity; turnSt
       ? bashDesc
       : (Object.values(toolUse.input).find((value): value is string => typeof value === 'string') ?? '');
   return { turnStartedAt, activity: { tool: toolUse.name, target } };
+}
+
+// Replaces the text of one block of one of Claude's messages, leaving every other row as it was. The file is
+// replaced whole, so a process that still has the old one open cannot write into the middle of the new one.
+export function rewriteReply(path: string, messageId: string, block: number, text: string): void {
+  const lines = readFileSync(path, 'utf8').split('\n');
+  const index = lines.findIndex((line) => line.includes(messageId) && (JSON.parse(line) as { uuid?: string }).uuid === messageId);
+  if (index === -1) throw new Error(`message ${messageId} is not in ${path}`);
+  const row = JSON.parse(lines[index]!) as TranscriptRow;
+  if (row.type !== 'assistant') throw new Error(`message ${messageId} is a ${row.type} message, not one of Claude's`);
+  const content = row.message.content as ContentBlock[];
+  if (content[block]?.type !== 'text') throw new Error(`block ${block} of message ${messageId} is not text`);
+  content[block] = { ...content[block]!, text };
+  lines[index] = JSON.stringify(row);
+  writeFileSync(`${path}.edit`, lines.join('\n'));
+  renameSync(`${path}.edit`, path);
 }

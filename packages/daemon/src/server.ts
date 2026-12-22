@@ -19,6 +19,7 @@ import { Naming } from './naming.js';
 import { DeepSearch } from './search.js';
 import { Seen } from './seen.js';
 import { ListPrefsStore } from './listPrefs.js';
+import { Clones } from './clones.js';
 import { ProtocolServer } from './protocol.js';
 import { Push } from './push.js';
 import { type SessionSnapshot, Sessions } from './sessions.js';
@@ -56,7 +57,8 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
   const monitor = new TerminalMonitor(catalog);
   const seen = new Seen();
   const listPrefs = new ListPrefsStore();
-  const protocol = new ProtocolServer(catalog, sessions, monitor, new Takeover(catalog, sessions, monitor), push, seen, naming, listPrefs);
+  const clones = new Clones();
+  const protocol = new ProtocolServer(catalog, sessions, monitor, new Takeover(catalog, sessions, monitor), push, seen, naming, listPrefs, clones);
   const hooks = new Hooks(push, sessions);
   const search = new DeepSearch(catalog, naming);
   const settings = () => ({ ...naming.settings(), searchModel: search.searchModel() });
@@ -131,6 +133,7 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
       waitingFor: sessions.waitingFor(summary.sessionId),
       request: sessions.request(summary.sessionId),
       autoTitle: naming.title(summary.sessionId),
+      cloneOf: clones.of(summary.sessionId),
       // Only a session between turns has an answer waiting to be read. A Claude Code process left open touches
       // its transcript about hourly without writing to it, so a newer mtime only makes the last row worth reading.
       unread:

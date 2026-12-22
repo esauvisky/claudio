@@ -745,6 +745,23 @@ textarea:disabled {
   background: var(--hover);
 }
 
+/* A clone sits under the session it was cloned from, one step in per clone. */
+.row[style*='--depth'] {
+  margin-left: calc(var(--depth) * 14px);
+}
+
+.row-clone {
+  display: inline-flex;
+  margin-right: 4px;
+  color: var(--soft);
+  vertical-align: -2px;
+}
+
+.row-clone svg {
+  width: 13px;
+  height: 13px;
+}
+
 .row:has([aria-current='page']) {
   background: var(--active);
 }
@@ -1050,6 +1067,28 @@ textarea:disabled {
   min-width: 0;
 }
 
+/* Where a clone came from, and the clones made from this session. */
+.session-clones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  color: var(--soft);
+  font-size: var(--t-sm);
+  overflow-wrap: anywhere;
+}
+
+.session-clones svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+.session-clones a,
+.said-links a {
+  color: var(--accent-text);
+}
+
 .session-state:not(:last-child)::after,
 .session-branch::before {
   content: '·';
@@ -1145,6 +1184,52 @@ textarea:disabled {
   border-radius: 20px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* A prompt, with the links to the clones it was edited in under it. */
+.said-group {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+
+.said-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 10px;
+  color: var(--soft);
+  font-size: var(--t-xs);
+}
+
+/* A prompt or a reply being edited, in place of the message. */
+.edit-box {
+  display: grid;
+  gap: 6px;
+}
+
+.edit-field {
+  width: 100%;
+  min-height: 4rem;
+  max-height: 60vh;
+  resize: none;
+  font: inherit;
+  line-height: 1.5;
+}
+
+.edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.edit-note {
+  flex: 1;
+  min-width: 12rem;
+  color: var(--soft);
+  font-size: var(--t-xs);
 }
 
 /* The attachments of the owner's message, as boxes inside its bubble under the text. */

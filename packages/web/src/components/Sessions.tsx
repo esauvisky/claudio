@@ -1,8 +1,8 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { AnswerPayload, ListFilters, ListHolder, ListSection, ListView, PendingRequest, SessionSummary } from '@claudio/protocol';
 import { postJson } from '../api.js';
 import { activityName } from '../chat.js';
-import { ChevronIcon, CloseIcon, FilterIcon, PlusIcon, StarIcon, TerminalIcon } from '../icons.js';
+import { BranchIcon, ChevronIcon, CloseIcon, FilterIcon, PlusIcon, StarIcon, TerminalIcon } from '../icons.js';
 import { Link, navigate } from '../nav.js';
 import { toggleFavorite, updateListPrefs, useFavorites, useListPrefs } from '../prefs.js';
 import { ago, clock, span, useNow } from '../time.js';
@@ -72,9 +72,33 @@ function RowMeta({ session, now }: { session: SessionSummary; now: number }) {
   );
 }
 
-function Row({ session, active, favorite, now }: { session: SessionSummary; active: boolean; favorite: boolean; now: number }) {
+// Puts each clone right under the session it was cloned from when both are in the list, one step further in per clone.
+function nested(list: SessionSummary[]): Array<{ session: SessionSummary; depth: number }> {
+  const ids = new Set(list.map((session) => session.sessionId));
+  const clones = Map.groupBy(
+    list.filter((session) => session.cloneOf !== undefined && ids.has(session.cloneOf.sessionId)),
+    (session) => session.cloneOf!.sessionId,
+  );
+  const ordered: Array<{ session: SessionSummary; depth: number }> = [];
+  const visit = (session: SessionSummary, depth: number): void => {
+    ordered.push({ session, depth });
+    // A session nobody cloned has no entry.
+    for (const clone of clones.get(session.sessionId) ?? []) visit(clone, depth + 1);
+  };
+  for (const session of list) {
+    if (session.cloneOf === undefined || !ids.has(session.cloneOf.sessionId)) visit(session, 0);
+  }
+  return ordered;
+}
+
+function Row({ session, depth, active, favorite, now }: { session: SessionSummary; depth: number; active: boolean; favorite: boolean; now: number }) {
   return (
-    <div className="row" data-state={session.state} data-unread={session.unread === true ? '' : undefined}>
+    <div
+      className="row"
+      data-state={session.state}
+      data-unread={session.unread === true ? '' : undefined}
+      style={depth > 0 ? ({ '--depth': depth } as CSSProperties) : undefined}
+    >
       <Link
         to={`/s/${session.sessionId}`}
         className="row-link"
@@ -82,7 +106,14 @@ function Row({ session, active, favorite, now }: { session: SessionSummary; acti
         title={new Date(session.lastModified).toLocaleString()}
       >
         <span className="dot" />
-        <span className="row-title">{titleOf(session)}</span>
+        <span className="row-title">
+          {session.cloneOf !== undefined && (
+            <span className="row-clone" title="Clone of another session">
+              <BranchIcon />
+            </span>
+          )}
+          {titleOf(session)}
+        </span>
         <RowMeta session={session} now={now} />
       </Link>
       <FavoriteButton sessionId={session.sessionId} favorite={favorite} />
@@ -369,12 +400,12 @@ export default function Sessions({ sessions, activeId, searchModel, onChanged }:
   const others = narrowing ? quiet.filter((session) => !recents.includes(session)) : [];
   const folders = Map.groupBy(visible, (session) => session.cwd);
 
-  const row = (session: SessionSummary) => (
-    <Row session={session} active={session.sessionId === activeId} favorite={favorites.has(session.sessionId)} now={now} key={session.sessionId} />
+  const row = (session: SessionSummary, depth = 0) => (
+    <Row session={session} depth={depth} active={session.sessionId === activeId} favorite={favorites.has(session.sessionId)} now={now} key={session.sessionId} />
   );
 
   // A section folds away when the owner closes it, on every device.
-  const section = (key: ListSection, title: string, list: SessionSummary[], body: (session: SessionSummary) => ReactNode = row) => {
+  const section = (key: ListSection, title: string, list: SessionSummary[], body: (session: SessionSummary, depth: number) => ReactNode = row) => {
     if (list.length === 0) return null;
     const open = !collapsed.includes(key);
     return (
@@ -393,7 +424,7 @@ export default function Sessions({ sessions, activeId, searchModel, onChanged }:
           </h2>
           <ChevronIcon className="folder-chevron" />
         </summary>
-        {list.map(body)}
+        {nested(list).map(({ session, depth }) => body(session, depth))}
       </details>
     );
   };
@@ -453,7 +484,7 @@ export default function Sessions({ sessions, activeId, searchModel, onChanged }:
               Deep search · {found.length} {found.length === 1 ? 'match' : 'matches'}, most likely first
             </h2>
             {found.length === 0 && <p className="empty">No session fits “{deep.description}”.</p>}
-            {found.map(row)}
+            {found.map((session) => row(session))}
             <button className="text-button deep-back" onClick={() => write('')}>
               Back to all sessions
             </button>
@@ -542,7 +573,7 @@ export default function Sessions({ sessions, activeId, searchModel, onChanged }:
                       )}
                       <ChevronIcon className="folder-chevron" />
                     </summary>
-                    {list.map(row)}
+                    {nested(list).map(({ session, depth }) => row(session, depth))}
                   </details>
                 );
               })}

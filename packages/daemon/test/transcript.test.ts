@@ -1,11 +1,11 @@
-import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import type { DaemonMessage } from '@claudio/protocol';
 import { SessionChannel } from '../src/channel.js';
-import { lastRowAt, TranscriptTail, turnActivity } from '../src/transcript.js';
+import { lastRowAt, rewriteReply, TranscriptTail, turnActivity } from '../src/transcript.js';
 
 describe('TranscriptTail', () => {
   it('emits only message rows appended after it started, and holds back a half-written row', async () => {
@@ -121,5 +121,27 @@ describe('lastRowAt', () => {
     ];
     writeFileSync(path, rows.map((row) => `${JSON.stringify(row)}\n`).join(''));
     expect(lastRowAt(path)).toBe(Date.parse('2026-12-19T11:08:21.099Z'));
+  });
+});
+
+describe('rewriteReply', () => {
+  const path = (): string => join(mkdtempSync(join(tmpdir(), 'claudio-rewrite-')), 'session.jsonl');
+  const reply = { type: 'assistant', uuid: 'a1', parentUuid: 'u1', message: { content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: 'old' }] } };
+  const rows = ['{"type":"user","uuid":"u1","message":{"content":"hi"}}', JSON.stringify(reply), '{"type":"user","uuid":"u2","parentUuid":"a1","message":{"content":"next"}}', ''];
+
+  it('replaces the text of one block and leaves every other row byte for byte', () => {
+    const file = path();
+    writeFileSync(file, rows.join('\n'));
+    rewriteReply(file, 'a1', 1, 'new');
+    const lines = readFileSync(file, 'utf8').split('\n');
+    expect(JSON.parse(lines[1]!).message.content).toEqual([{ type: 'thinking', thinking: '' }, { type: 'text', text: 'new' }]);
+    expect([lines[0], lines[2], lines[3]]).toEqual([rows[0], rows[2], rows[3]]);
+  });
+
+  it('refuses a block that is not text and a message that is not Claude\'s', () => {
+    const file = path();
+    writeFileSync(file, rows.join('\n'));
+    expect(() => rewriteReply(file, 'a1', 0, 'new')).toThrow('not text');
+    expect(() => rewriteReply(file, 'u1', 0, 'new')).toThrow('not one of Claude');
   });
 });

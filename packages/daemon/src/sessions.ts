@@ -69,6 +69,9 @@ export type SessionSnapshot = {
   interrupted: boolean;
 };
 
+// A content block of a prompt, as the API takes it.
+export type Block = Exclude<SDKUserMessage['message']['content'], string>[number];
+
 const CUT_SHORT = 'claudio restarted while this turn was running, which cut it short. Continue where you left off.';
 
 const SHOW_IMAGE_TYPES: Record<string, string> = {
@@ -125,12 +128,12 @@ function mapCommands(commands: SdkSlashCommand[]): SlashCommand[] {
 
 // Each attachment follows the user's text under the token the composer wrote for it, so the text can point at it.
 // Files are handed over as paths Claude can read with its own tools; only images travel inside the message.
-function attachmentBlocks(attachments: Attachment[]): Array<Record<string, unknown>> {
-  return attachments.flatMap((attachment) => {
+function attachmentBlocks(attachments: Attachment[]): Block[] {
+  return attachments.flatMap((attachment): Block[] => {
     if (attachment.kind === 'file') return [{ type: 'text', text: `[File #${attachment.number}: ${attachment.name}] ${attachment.path}` }];
     return [
       { type: 'text', text: `[Image #${attachment.number}]` },
-      { type: 'image', source: { type: 'base64', media_type: attachment.mediaType, data: readFileSync(attachment.path).toString('base64') } },
+      { type: 'image', source: { type: 'base64', media_type: attachment.mediaType as 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp', data: readFileSync(attachment.path).toString('base64') } },
     ];
   });
 }
@@ -209,15 +212,20 @@ export class Sessions {
   }
 
   snapshot(): SessionSnapshot[] {
-    return [...this.live.values()].map((session) => ({
-      sessionId: session.sessionId,
+    return [...this.live.keys()].map((sessionId) => this.snapshotOf(sessionId));
+  }
+
+  snapshotOf(sessionId: string): SessionSnapshot {
+    const session = this.get(sessionId);
+    return {
+      sessionId,
       cut: session.state === 'running' || session.state === 'waiting',
       model: session.chosen.model,
       effort: session.chosen.effort,
       permissionMode: session.settings.permissionMode,
       queue: session.queue,
       interrupted: session.interrupted,
-    }));
+    };
   }
 
   async restore(snapshot: SessionSnapshot): Promise<void> {
@@ -230,45 +238,56 @@ export class Sessions {
     session.queue = snapshot.queue;
     session.interrupted = snapshot.interrupted;
     this.notifyQueue(session);
-    if (snapshot.cut) this.deliver(session, CUT_SHORT, []);
+    if (snapshot.cut) this.deliver(session, [{ type: 'text', text: CUT_SHORT }], [{ type: 'text', text: CUT_SHORT }]);
   }
 
   send(sessionId: string, text: string, attachments: Attachment[]): void {
-    const session = this.get(sessionId);
-    // Not awaited: the prompt goes out at once, and a failed naming call is reported on the settings screen.
-    if (session.created) void this.naming.created(sessionId, session.cwd, text);
-    else void this.naming.prompted(sessionId, session.cwd, text);
-    session.created = false;
-    this.deliver(session, text, attachments);
-  }
-
-  private deliver(session: LiveSession, text: string, attachments: Attachment[]): void {
-    session.interrupted = false;
-    const blocks = attachmentBlocks(attachments);
     // The API rejects an empty text block, so a prompt that is only attachments carries none.
-    const textBlocks = text.length > 0 ? [{ type: 'text', text }] : [];
-    const message = {
-      type: 'user',
-      message: { role: 'user', content: [...textBlocks, ...blocks] },
-      parent_tool_use_id: null,
-      origin: { kind: 'human' },
-      uuid: randomUUID(),
-    } as SDKUserMessage;
-    session.input.push(message);
-    // The SDK does not echo prompts back, and every client has to see what another one sent.
+    const textBlocks: Block[] = text.length > 0 ? [{ type: 'text', text }] : [];
     // The echo points at the uploaded images instead of carrying their bytes to every client.
-    const echoed = attachments.flatMap((attachment) => {
+    const echoed = attachments.flatMap((attachment): Block[] => {
       if (attachment.kind === 'file') return [{ type: 'text', text: `[File #${attachment.number}: ${attachment.name}] ${attachment.path}` }];
       return [
         { type: 'text', text: `[Image #${attachment.number}]` },
         { type: 'image', source: { type: 'url', url: `/api/uploads?path=${encodeURIComponent(attachment.path)}` } },
       ];
     });
+    this.prompt(sessionId, text, [...textBlocks, ...attachmentBlocks(attachments)], [...textBlocks, ...echoed]);
+  }
+
+  // Sends a prompt whose content is already built, such as an edited one that keeps the images of the original.
+  // Returns the id of the prompt's message.
+  sendContent(sessionId: string, text: string, content: Block[]): string {
+    return this.prompt(sessionId, text, content, content);
+  }
+
+  private prompt(sessionId: string, text: string, content: Block[], echo: Block[]): string {
+    const session = this.get(sessionId);
+    // Not awaited: the prompt goes out at once, and a failed naming call is reported on the settings screen.
+    if (session.created) void this.naming.created(sessionId, session.cwd, text);
+    else void this.naming.prompted(sessionId, session.cwd, text);
+    session.created = false;
+    return this.deliver(session, content, echo);
+  }
+
+  private deliver(session: LiveSession, content: Block[], echo: Block[]): string {
+    session.interrupted = false;
+    const uuid = randomUUID();
+    const message = {
+      type: 'user',
+      message: { role: 'user', content },
+      parent_tool_use_id: null,
+      origin: { kind: 'human' },
+      uuid,
+    } as SDKUserMessage;
+    session.input.push(message);
+    // The SDK does not echo prompts back, and every client has to see what another one sent.
     session.channel.emit('sdk', {
       ...message,
       timestamp: new Date().toISOString(),
-      message: { role: 'user', content: [...textBlocks, ...echoed] },
+      message: { role: 'user', content: echo },
     });
+    return uuid;
   }
 
   enqueue(sessionId: string, text: string, attachments: Attachment[]): void {

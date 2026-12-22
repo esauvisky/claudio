@@ -1,9 +1,10 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 import hljs from 'highlight.js/lib/common';
 import { marked } from 'marked';
 import { type Picture, type Segment, type Step, type Task, activityName, activityWords, currentTurnSteps, groupTurns } from '../chat.js';
-import { CheckIcon, ChevronIcon, CopyIcon } from '../icons.js';
+import { CheckIcon, ChevronIcon, CopyIcon, PencilIcon } from '../icons.js';
+import { Link } from '../nav.js';
 import { clock, fullTime, shortDuration, stamp, useNow } from '../time.js';
 import WorkflowCard from './WorkflowCard.js';
 
@@ -106,6 +107,64 @@ function CopyText({ text, label }: { text: string; label: string }) {
     </button>
   );
 }
+
+// The text of a message being edited in place of the message. Ctrl+Enter or Cmd+Enter saves, Escape cancels.
+function EditBox({ initial, note, onSave, onCancel }: { initial: string; note: string; onSave: (text: string) => void; onCancel: () => void }) {
+  const [text, setText] = useState(initial);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const element = field.current!;
+    element.style.height = 'auto';
+    element.style.height = `${element.scrollHeight + 2}px`;
+  }, [text]);
+  const save = (): void => {
+    if (text.trim().length > 0 && text !== initial) onSave(text);
+  };
+  return (
+    <div className="edit-box">
+      <textarea
+        ref={field}
+        className="field edit-field"
+        value={text}
+        autoFocus
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') onCancel();
+          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) save();
+        }}
+      />
+      <div className="edit-actions">
+        <span className="edit-note">{note}</span>
+        <button className="button" onClick={onCancel}>
+          Cancel
+        </button>
+        <button className="button accent" disabled={text.trim().length === 0 || text === initial} onClick={save}>
+          Save
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function EditButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button className="copy message-edit" aria-label={label} title={label} onClick={onClick}>
+      <PencilIcon />
+    </button>
+  );
+}
+
+// A segment's key is its message's id and the index of its block in the message's content.
+function messageOf(key: string): { messageId: string; block: number } {
+  const [messageId, block] = key.split(':');
+  return { messageId: messageId!, block: Number(block) };
+}
+
+// A link from a prompt to the clone it was edited in, or from a clone's edited prompt to the original. `to` is
+// null when the original session is gone.
+export type PromptLink = { to: string | null; label: string };
+
+export type EditMessage = (messageId: string, block: number, text: string) => void;
 
 // What an unanswered tool call is doing: running, waiting on the user, or null once its turn is over.
 export type Pending = 'running' | 'waiting' | null;
@@ -361,6 +420,12 @@ type Props = {
   loaded: boolean;
   now: number;
   turnStartedAt: number | undefined;
+  // Links under prompts, by the id of the prompt's message.
+  promptLinks: Map<string, PromptLink[]>;
+  // Null while a prompt cannot be edited: the computer is not connected, or this is a workflow agent's transcript.
+  onEditPrompt: EditMessage | null;
+  // Null while a reply cannot be edited: as for prompts, and while a turn is in progress or a terminal holds the session.
+  onEditReply: EditMessage | null;
   onOpenImage: OpenImage;
 };
 
@@ -373,9 +438,14 @@ export default function Conversation({
   loaded,
   now,
   turnStartedAt,
+  promptLinks,
+  onEditPrompt,
+  onEditReply,
   onOpenImage,
 }: Props) {
   const turns = useMemo(() => groupTurns(segments), [segments]);
+  // The key of the segment being edited.
+  const [editing, setEditing] = useState<string | null>(null);
 
   if (segments.length === 0 && !loaded) {
     return (
@@ -422,49 +492,97 @@ export default function Conversation({
                   if (showDurationOnUser && turn.endedAt !== undefined && turn.durationMs !== undefined) {
                     titleParts.push(`Replied ${fullTime(turn.endedAt)} (${shortDuration(turn.durationMs)})`);
                   }
+                  const { messageId, block } = messageOf(segment.key);
+                  const links = promptLinks.get(messageId);
+                  if (editing === segment.key && onEditPrompt !== null) {
+                    return (
+                      <EditBox
+                        key={segment.key}
+                        initial={segment.text}
+                        note="Sends in a clone of this session, from this point on. This session stays as it is."
+                        onCancel={() => setEditing(null)}
+                        onSave={(text) => {
+                          setEditing(null);
+                          onEditPrompt(messageId, block, text);
+                        }}
+                      />
+                    );
+                  }
                   return (
-                    <div className="said-row" key={segment.key}>
-                      <div className="said-gutter">
-                        {segment.text.length > 0 && <CopyText text={segment.text} label="Copy your message" />}
-                        {segment.at !== undefined && (
-                          <time
-                            className="said-time"
-                            dateTime={new Date(segment.at).toISOString()}
-                            title={titleParts.join(' · ')}
-                          >
-                            {stamp(segment.at, now)}
-                            {showDurationOnUser && turn.durationMs !== undefined && ` · ${shortDuration(turn.durationMs)}`}
-                          </time>
-                        )}
+                    <div className="said-group" key={segment.key}>
+                      <div className="said-row">
+                        <div className="said-gutter">
+                          {segment.text.length > 0 && onEditPrompt !== null && <EditButton label="Edit in a clone" onClick={() => setEditing(segment.key)} />}
+                          {segment.text.length > 0 && <CopyText text={segment.text} label="Copy your message" />}
+                          {segment.at !== undefined && (
+                            <time
+                              className="said-time"
+                              dateTime={new Date(segment.at).toISOString()}
+                              title={titleParts.join(' · ')}
+                            >
+                              {stamp(segment.at, now)}
+                              {showDurationOnUser && turn.durationMs !== undefined && ` · ${shortDuration(turn.durationMs)}`}
+                            </time>
+                          )}
+                        </div>
+                        <div className="said">
+                          {segment.text.length > 0 && <p>{segment.text}</p>}
+                          {segment.attachments.length > 0 && (
+                            <div className="said-attachments">
+                              {segment.attachments.map(({ name, picture }, index) =>
+                                picture === null ? (
+                                  <span className="said-file" key={index}>
+                                    {name}
+                                  </span>
+                                ) : (
+                                  <button
+                                    className="thumb"
+                                    key={index}
+                                    title={name}
+                                    onClick={() => onOpenImage(picture.src, name)}
+                                    aria-label={`Open ${name}`}
+                                  >
+                                    <img src={picture.src} alt="" />
+                                  </button>
+                                ),
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                      <div className="said">
-                        {segment.text.length > 0 && <p>{segment.text}</p>}
-                        {segment.attachments.length > 0 && (
-                          <div className="said-attachments">
-                            {segment.attachments.map(({ name, picture }, index) =>
-                              picture === null ? (
-                                <span className="said-file" key={index}>
-                                  {name}
-                                </span>
-                              ) : (
-                                <button
-                                  className="thumb"
-                                  key={index}
-                                  title={name}
-                                  onClick={() => onOpenImage(picture.src, name)}
-                                  aria-label={`Open ${name}`}
-                                >
-                                  <img src={picture.src} alt="" />
-                                </button>
-                              ),
-                            )}
-                          </div>
-                        )}
-                      </div>
+                      {/* Absent for a prompt that was never edited. */}
+                      {links !== undefined && (
+                        <p className="said-links">
+                          {links.map((link, index) =>
+                            link.to === null ? (
+                              <span key={index}>{link.label}</span>
+                            ) : (
+                              <Link to={`/s/${link.to}`} key={index}>
+                                {link.label}
+                              </Link>
+                            ),
+                          )}
+                        </p>
+                      )}
                     </div>
                   );
                 }
-                case 'reply':
+                case 'reply': {
+                  if (editing === segment.key && onEditReply !== null) {
+                    const { messageId, block } = messageOf(segment.key);
+                    return (
+                      <EditBox
+                        key={segment.key}
+                        initial={segment.text}
+                        note="Rewrites this reply in the session. Claude reads the new text from the next turn on."
+                        onCancel={() => setEditing(null)}
+                        onSave={(text) => {
+                          setEditing(null);
+                          onEditReply(messageId, block, text);
+                        }}
+                      />
+                    );
+                  }
                   return (
                     <div className="reply" key={segment.key}>
                       <Markdown text={segment.text} sessionId={sessionId} onOpenImage={onOpenImage} />
@@ -478,10 +596,12 @@ export default function Conversation({
                             {stamp(segment.at, now)}
                           </time>
                         )}
+                        {onEditReply !== null && <EditButton label="Edit this reply" onClick={() => setEditing(segment.key)} />}
                         <CopyText text={segment.text} label="Copy this reply" />
                       </div>
                     </div>
                   );
+                }
                 case 'note':
                   return (
                     <p className="quiet note" key={segment.key}>
