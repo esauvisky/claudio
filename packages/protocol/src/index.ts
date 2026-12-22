@@ -35,8 +35,6 @@ export type SessionSummary = {
 export type DaemonSettings = {
   // The model that names sessions, one of GET /api/models; null while naming is off.
   namingModel: string | null;
-  // When naming was last switched on: only sessions with a prompt after this are named.
-  namingSince: number | null;
   lastNamingRun: number | null;
   // The reason the last naming call failed, until a later call succeeds.
   lastNamingError: string | null;

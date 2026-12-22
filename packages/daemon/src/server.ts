@@ -45,7 +45,7 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
   const catalog = new Catalog();
   const naming = new Naming(catalog);
   const push = new Push(config, naming);
-  const sessions = new Sessions(config, push);
+  const sessions = new Sessions(config, push, naming);
   const monitor = new TerminalMonitor(catalog);
   const seen = new Seen();
   const protocol = new ProtocolServer(catalog, sessions, monitor, new Takeover(catalog, sessions, monitor), push, seen, naming);
@@ -254,7 +254,6 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
   return async () => {
     writeFileSync(reopenPath, JSON.stringify(sessions.snapshot()));
     hooks.stop();
-    naming.stop();
     await app.close();
   };
 }

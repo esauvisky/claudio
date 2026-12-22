@@ -12,8 +12,8 @@ function NamingStatus({ settings }: { settings: DaemonSettings }) {
   if (settings.namingModel === null) return null;
   return (
     <p className="quiet panel-note">
-      Names sessions with a prompt since {new Date(settings.namingSince!).toLocaleString()}, in one call every 10 minutes at most, and renames a
-      session after its 3rd, 9th and 27th prompt when its topic moved.{' '}
+      Names a session as claudio sends its first prompt or takes it over from a terminal, and renames it as its 3rd, 9th and 27th prompt is
+      sent when its topic moved.{' '}
       {settings.lastNamingRun === null ? 'No naming call yet.' : `Last call ${ago(settings.lastNamingRun, now)}.`}
     </p>
   );

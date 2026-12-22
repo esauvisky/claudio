@@ -22,6 +22,7 @@ import type { AnswerPayload, Attachment, DaemonMessage, QueuedPrompt, SessionSta
 import { z } from 'zod';
 import { SessionChannel } from './channel.js';
 import type { Config } from './config.js';
+import type { Naming } from './naming.js';
 import { type Push, cut, oneLine } from './push.js';
 
 type PendingRequest = {
@@ -53,6 +54,8 @@ type LiveSession = {
   lastTurnEmpty: boolean;
   // The model and effort the user picked; null keeps the one Claude Code loads from its settings.
   chosen: { model: string | null; effort: string | null };
+  // A session claudio created has no transcript until its first prompt is sent.
+  created: boolean;
 };
 
 // What a restart has to carry over for a session the daemon holds, since only the old Claude process knew it.
@@ -164,6 +167,7 @@ export class Sessions {
   constructor(
     private config: Config,
     private push: Push,
+    private naming: Naming,
   ) {
     // Inherited by every Claude process the SDK spawns: makes it report running/idle/requires_action transitions.
     process.env.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS = '1';
@@ -226,11 +230,19 @@ export class Sessions {
     session.queue = snapshot.queue;
     session.interrupted = snapshot.interrupted;
     this.notifyQueue(session);
-    if (snapshot.cut) this.send(snapshot.sessionId, CUT_SHORT, []);
+    if (snapshot.cut) this.deliver(session, CUT_SHORT, []);
   }
 
   send(sessionId: string, text: string, attachments: Attachment[]): void {
     const session = this.get(sessionId);
+    // Not awaited: the prompt goes out at once, and a failed naming call is reported on the settings screen.
+    if (session.created) void this.naming.created(sessionId, session.cwd, text);
+    else void this.naming.prompted(sessionId, session.cwd, text);
+    session.created = false;
+    this.deliver(session, text, attachments);
+  }
+
+  private deliver(session: LiveSession, text: string, attachments: Attachment[]): void {
     session.interrupted = false;
     const blocks = attachmentBlocks(attachments);
     // The API rejects an empty text block, so a prompt that is only attachments carries none.
@@ -411,6 +423,7 @@ export class Sessions {
       interrupted: false,
       lastTurnEmpty: false,
       chosen: { model: null, effort: null },
+      created: identity.sessionId !== undefined,
       // Settings, permission mode, plugins, agents and hooks are left out on purpose: the CLI then loads them
       // exactly as it does in a terminal. The user's own MCP servers still load; claudio adds one of its own.
       // The env is the daemon's own plus the session's id, which `claudio restart` run in the session reads.

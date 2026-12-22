@@ -48,7 +48,6 @@ describe('scanTranscript', () => {
     scanTranscript(path, scan);
     expect(scan).toMatchObject({
       prompts: 8,
-      lastPromptAt: Date.parse('2026-12-19T09:08:00.000Z'),
       recent: ['and the signup one', 'prompt 0', 'prompt 1', 'prompt 2', 'prompt 3', 'prompt 4'],
       lastReply: 'Done.',
     });

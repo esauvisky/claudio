@@ -7,37 +7,33 @@ import type { Catalog } from './catalog.js';
 import { stateDir } from './config.js';
 import { type ContentBlock, isMainMessage, isPrompt, type TranscriptRow } from './transcript.js';
 
-const FIRST_SWEEP_MS = 60_000;
-const SWEEP_MS = 10 * 60_000;
-const BATCH_SIZE = 20;
 const RECENT_PROMPTS = 6;
 const PROMPT_CHARS = 200;
 const REPLY_CHARS = 300;
 const SYSTEM_PROMPT =
-  'You name coding-agent sessions for a session list. For each session you get its folder, the last prompts of ' +
-  'the user, the start of the last reply, and its current name if it has one. Give each session a title of 3 to 7 ' +
-  'words in sentence case, without quotes and without a trailing period, that names the concrete task. If the ' +
-  'current name still fits, return it unchanged.';
+  'You name a coding-agent session for a session list. You get its folder, the last prompts of the user, the ' +
+  'start of the last reply, and its current name if it has one. Answer with only a title of 3 to 7 words in ' +
+  'sentence case, without quotes and without a trailing period, that names the concrete task. If the current ' +
+  'name still fits, return it unchanged.';
 
-type StoredSettings = Pick<DaemonSettings, 'namingModel' | 'namingSince'>;
+type StoredSettings = Pick<DaemonSettings, 'namingModel'>;
 
 // prompts is the session's prompt count when it was named.
 type Names = Record<string, { title: string; prompts: number }>;
 
 // A session about to be named. `current` is its name so far; absent for one that was never named.
-type Due = { sessionId: string; cwd: string; prompts: number; scan: TranscriptScan; current: string | undefined };
+type Due = { sessionId: string; cwd: string; prompts: number; recent: string[]; reply: string; current: string | undefined };
 
 // What naming needs from a transcript, kept up to date by reading only what was appended since the last sweep.
 export type TranscriptScan = {
   offset: number;
   prompts: number;
-  lastPromptAt: number;
   recent: string[];
   lastReply: string;
 };
 
 export function emptyScan(): TranscriptScan {
-  return { offset: 0, prompts: 0, lastPromptAt: 0, recent: [], lastReply: '' };
+  return { offset: 0, prompts: 0, recent: [], lastReply: '' };
 }
 
 // A session is named at its 1st, 3rd, 9th, 27th... prompt, so long sessions cost few calls.
@@ -80,12 +76,12 @@ export function scanTranscript(path: string, scan: TranscriptScan): void {
     // Slash commands, their output and injected reminders arrive as prompts wrapped in tags; they are not the user's words.
     if (text.startsWith('<')) continue;
     scan.prompts += 1;
-    scan.lastPromptAt = Date.parse(row.timestamp);
     scan.recent = [...scan.recent, text.slice(0, PROMPT_CHARS)].slice(-RECENT_PROMPTS);
   }
 }
 
-// Names sessions with a model the user picked, in one batched call per sweep.
+// Names a session with a model the user picked: as claudio sends its 1st, 3rd, 9th, 27th... prompt, and when
+// claudio takes it over from a terminal.
 export class Naming {
   private settingsPath = join(stateDir(), 'settings.json');
   private namesPath = join(stateDir(), 'names.json');
@@ -94,27 +90,23 @@ export class Naming {
   private scans = new Map<string, TranscriptScan>();
   private lastRun: number | null = null;
   private lastError: string | null = null;
-  private timer: NodeJS.Timeout;
-  private stopped = false;
   private claudePath = execSync('which claude').toString().trim();
 
   constructor(private catalog: Catalog) {
     // Missing files mean naming was never configured.
     this.stored = existsSync(this.settingsPath)
       ? (JSON.parse(readFileSync(this.settingsPath, 'utf8')) as StoredSettings)
-      : { namingModel: null, namingSince: null };
+      : { namingModel: null };
     this.names = existsSync(this.namesPath) ? (JSON.parse(readFileSync(this.namesPath, 'utf8')) as Names) : {};
-    this.timer = setTimeout(() => void this.sweep(), FIRST_SWEEP_MS);
   }
 
   settings(): Omit<DaemonSettings, 'searchModel'> {
-    return { ...this.stored, lastNamingRun: this.lastRun, lastNamingError: this.lastError };
+    return { namingModel: this.stored.namingModel, lastNamingRun: this.lastRun, lastNamingError: this.lastError };
   }
 
   // The caller has checked the model against the list Claude Code offers.
   setModel(model: string | null): void {
-    const switchedOn = this.stored.namingModel === null && model !== null;
-    this.stored = { namingModel: model, namingSince: switchedOn ? Date.now() : this.stored.namingSince };
+    this.stored = { namingModel: model };
     writeFileSync(this.settingsPath, JSON.stringify(this.stored, null, 2));
   }
 
@@ -123,22 +115,35 @@ export class Naming {
     return this.names[sessionId]?.title;
   }
 
-  stop(): void {
-    this.stopped = true;
-    clearTimeout(this.timer);
+  // The first prompt of a session claudio just created, which has no transcript yet.
+  async created(sessionId: string, cwd: string, text: string): Promise<void> {
+    await this.prompt(sessionId, cwd, emptyScan(), text);
   }
 
-  private async sweep(): Promise<void> {
+  // A prompt claudio is sending, before Claude writes it to the transcript.
+  async prompted(sessionId: string, cwd: string, text: string): Promise<void> {
+    await this.prompt(sessionId, cwd, this.scanOf(sessionId), text);
+  }
+
+  private async prompt(sessionId: string, cwd: string, scan: TranscriptScan, text: string): Promise<void> {
+    const { namingModel } = this.stored;
+    if (namingModel === null) return;
+    // A slash command or a prompt that is only attachments is not counted, as in the transcript scan.
+    if (text.length === 0 || text.startsWith('/')) return;
+    const named = this.names[sessionId];
+    const prompts = scan.prompts + 1;
+    // A session that was never named is due at its first prompt.
+    if (prompts < nextThreshold(named === undefined ? 0 : named.prompts)) return;
+    const recent = [...scan.recent, text.slice(0, PROMPT_CHARS)].slice(-RECENT_PROMPTS);
     try {
-      await this.nameDue();
+      await this.name(namingModel, { sessionId, cwd, prompts, recent, reply: scan.lastReply, current: named?.title });
     } catch (error) {
       this.failed(error);
     }
-    if (!this.stopped) this.timer = setTimeout(() => void this.sweep(), SWEEP_MS);
   }
 
   // Names one session now, whatever its prompt count. Asked for when a session is taken over from a terminal:
-  // such a session may never have been named, since naming only follows sessions prompted after it was switched on.
+  // its prompts there never passed through claudio.
   async nameNow(sessionId: string): Promise<void> {
     const { namingModel } = this.stored;
     if (namingModel === null) return;
@@ -148,7 +153,14 @@ export class Naming {
       const scan = this.scanOf(sessionId);
       // Nothing the user wrote yet, so nothing to name it after.
       if (scan.prompts === 0) return;
-      await this.nameBatch(namingModel, [{ sessionId, cwd: session.cwd!, prompts: scan.prompts, scan, current: this.names[sessionId]?.title }]);
+      await this.name(namingModel, {
+        sessionId,
+        cwd: session.cwd!,
+        prompts: scan.prompts,
+        recent: scan.recent,
+        reply: scan.lastReply,
+        current: this.names[sessionId]?.title,
+      });
     } catch (error) {
       this.failed(error);
     }
@@ -171,39 +183,12 @@ export class Naming {
     return scan;
   }
 
-  private async nameDue(): Promise<void> {
-    const { namingModel, namingSince } = this.stored;
-    if (namingModel === null) return;
-    // set whenever naming is on
-    const since = namingSince!;
-    const sessions = (await listSessions())
-      .filter((session) => session.lastModified > since)
-      .sort((a, b) => a.lastModified - b.lastModified);
-    const due: Due[] = [];
-    for (const session of sessions) {
-      const scan = this.scanOf(session.sessionId);
-      const named = this.names[session.sessionId];
-      // A session that was never named is due at its first prompt.
-      const namedAt = named === undefined ? 0 : named.prompts;
-      if (scan.lastPromptAt > since && scan.prompts >= nextThreshold(namedAt)) {
-        due.push({ sessionId: session.sessionId, cwd: session.cwd!, prompts: scan.prompts, scan, current: named?.title });
-      }
-    }
-    if (due.length > 0) await this.nameBatch(namingModel, due.slice(0, BATCH_SIZE));
-  }
-
-  private async nameBatch(namingModel: string, batch: Due[]): Promise<void> {
+  private async name(namingModel: string, due: Due): Promise<void> {
     // current is left out of the JSON for a session that was never named.
-    const input = batch.map((entry, i) => ({
-      i,
-      folder: basename(entry.cwd),
-      current: entry.current,
-      prompts: entry.scan.recent,
-      reply: entry.scan.lastReply,
-    }));
+    const input = { folder: basename(due.cwd), current: due.current, prompts: due.recent, reply: due.reply };
     let result: SDKResultMessage | undefined;
     for await (const message of query({
-      prompt: `Answer with JSON only: an object mapping each i to its title.\n${JSON.stringify(input)}`,
+      prompt: JSON.stringify(input),
       options: {
         model: namingModel,
         pathToClaudeCodeExecutable: this.claudePath,
@@ -223,13 +208,7 @@ export class Naming {
     if (result === undefined) throw new Error('the naming call ended without a result');
     if (result.subtype !== 'success') throw new Error(`the naming call failed (${result.subtype}): ${result.errors.join('; ')}`);
     if (result.is_error) throw new Error(`the naming call failed: ${result.result}`);
-    const titles = JSON.parse(result.result.trim().replace(/^```(?:json)?\s*|\s*```$/g, '')) as Record<string, unknown>;
-    const named = batch.map((entry, i) => {
-      const title = titles[String(i)];
-      if (typeof title !== 'string') throw new Error(`the naming answer has no title for session ${i}: ${result.result}`);
-      return { ...entry, title };
-    });
-    for (const entry of named) this.names[entry.sessionId] = { title: entry.title, prompts: entry.prompts };
+    this.names[due.sessionId] = { title: result.result.trim(), prompts: due.prompts };
     writeFileSync(this.namesPath, JSON.stringify(this.names, null, 2));
     this.lastRun = Date.now();
     this.lastError = null;
