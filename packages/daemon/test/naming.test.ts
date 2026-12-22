@@ -46,4 +46,16 @@ describe('scanTranscript', () => {
       lastReply: 'Done.',
     });
   });
+
+  it('keeps the start and the end of a long reply, where its question is', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'claudio-naming-')), 'session.jsonl');
+    const start = 'The credits patch adds GOOGLE_ONE_AI to every request.';
+    const end = 'Do you want me to drop the credits commit?';
+    writeFileSync(path, reply(`${start}${'x'.repeat(3000)}${end}`));
+    const scan = emptyScan();
+    scanTranscript(path, scan);
+    expect(scan.lastReply.startsWith(start)).toBe(true);
+    expect(scan.lastReply.endsWith(end)).toBe(true);
+    expect(scan.lastReply).toHaveLength(600 + '\n[...]\n'.length + 900);
+  });
 });

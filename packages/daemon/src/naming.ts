@@ -9,12 +9,15 @@ import { type ContentBlock, isMainMessage, isPrompt, type TranscriptRow } from '
 
 const RECENT_PROMPTS = 6;
 const PROMPT_CHARS = 200;
-const REPLY_CHARS = 300;
+const REPLY_START_CHARS = 600;
+const REPLY_END_CHARS = 900;
 const SYSTEM_PROMPT =
-  'You name a coding-agent session for a session list. You get its folder, the last prompts of the user, the ' +
-  'start of the last reply, and its current name if it has one. Answer with only a title of 3 to 7 words in ' +
-  'sentence case, without quotes and without a trailing period, that names the concrete task. If the current ' +
-  'name still fits, return it unchanged.';
+  'You name a coding-agent session for a session list, after what the user wants done now. You get its folder, its ' +
+  'current name if it has one, the earlier prompts of the user, the last reply of the agent (a long one with its ' +
+  'middle left out) and the latest prompt. Name the task of the latest prompt. A short one such as "yes, drop it" ' +
+  'answers the reply: find there what the user agreed to, and name that thing with its own words. The earlier ' +
+  'prompts are only background. Return the current name unchanged when the latest prompt continues the task it ' +
+  'names. Answer with only a title of 3 to 7 words in sentence case, without quotes and without a trailing period.';
 
 type StoredSettings = Pick<DaemonSettings, 'namingModel'>;
 
@@ -58,7 +61,12 @@ export function scanTranscript(path: string, scan: TranscriptScan): void {
   for (const row of rows) {
     if (row.type === 'assistant') {
       const text = (row.message.content as ContentBlock[]).find((block) => block.type === 'text');
-      if (text !== undefined) scan.lastReply = text.text.slice(0, REPLY_CHARS);
+      if (text === undefined) continue;
+      // A reply says what it is about at its start and asks the user at its end.
+      scan.lastReply =
+        text.text.length > REPLY_START_CHARS + REPLY_END_CHARS
+          ? `${text.text.slice(0, REPLY_START_CHARS)}\n[...]\n${text.text.slice(-REPLY_END_CHARS)}`
+          : text.text;
       continue;
     }
     if (!isPrompt(row)) continue;
@@ -180,7 +188,13 @@ export class Naming {
 
   private async name(namingModel: string, due: Due): Promise<void> {
     // current is left out of the JSON for a session that was never named.
-    const input = { folder: basename(due.cwd), current: due.current, prompts: due.recent, reply: due.reply };
+    const input = {
+      folder: basename(due.cwd),
+      current: due.current,
+      earlierPrompts: due.recent.slice(0, -1),
+      reply: due.reply,
+      latestPrompt: due.recent.at(-1),
+    };
     let result: SDKResultMessage | undefined;
     for await (const message of query({
       prompt: JSON.stringify(input),
