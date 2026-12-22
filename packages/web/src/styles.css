@@ -1238,8 +1238,8 @@ textarea:disabled {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
-  background: var(--side);
+  /* Drawn like a tool row, so a folded run is no louder than the rows that arrive live. */
+  padding: 4px 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
   list-style: none;
@@ -1251,7 +1251,6 @@ textarea:disabled {
 
 .turn > summary:hover {
   background: var(--hover);
-  color: var(--ink);
 }
 
 .work-label {
