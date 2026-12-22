@@ -324,7 +324,6 @@ type Props = {
   loaded: boolean;
   now: number;
   turnStartedAt: number | undefined;
-  activeTurnIndex?: number | null;
   onOpenImage: OpenImage;
 };
 
@@ -337,7 +336,6 @@ export default function Conversation({
   loaded,
   now,
   turnStartedAt,
-  activeTurnIndex = null,
   onOpenImage,
 }: Props) {
   const turns = useMemo(() => groupTurns(segments), [segments]);
@@ -365,7 +363,6 @@ export default function Conversation({
   return (
     <>
       {turns.map((turn) => {
-        const isActive = turn.userIndex !== null && turn.userIndex === activeTurnIndex;
         // Identify the last finished work-group in this turn that has regular (non-image, non-workflow) steps,
         // so it can carry the turn's finish time and duration on its own line with zero extra height.
         let lastWorkKey: string | null = null;
@@ -379,12 +376,7 @@ export default function Conversation({
         const showDurationOnUser = lastWorkKey === null && turn.durationMs !== undefined;
 
         return (
-          <section
-            className="turn-block"
-            key={turn.key}
-            data-user-turn={turn.userIndex !== null ? String(turn.userIndex) : undefined}
-            data-active={isActive ? 'true' : undefined}
-          >
+          <section className="turn-block" key={turn.key}>
             {turn.segments.map((segment) => {
               switch (segment.kind) {
                 case 'said': {

@@ -531,8 +531,6 @@ export function extractWorkflowMeta(args: Record<string, unknown>): { name: stri
 // all work and assistant replies until the next user message.
 export type TurnGroup = {
   key: string;
-  // 0-based index among user turns; null for leading segments before any user message.
-  userIndex: number | null;
   startedAt?: number;
   endedAt?: number;
   durationMs?: number;
@@ -541,13 +539,11 @@ export type TurnGroup = {
 
 export function groupTurns(segments: Segment[]): TurnGroup[] {
   const groups: TurnGroup[] = [];
-  let userCount = 0;
 
   for (const segment of segments) {
     if (segment.kind === 'said') {
       groups.push({
         key: segment.key,
-        userIndex: userCount++,
         startedAt: segment.at,
         endedAt: segment.at,
         segments: [segment],
@@ -558,7 +554,6 @@ export function groupTurns(segments: Segment[]): TurnGroup[] {
     if (current === undefined) {
       current = {
         key: segment.key,
-        userIndex: null,
         startedAt: segment.kind === 'reply' ? segment.at : undefined,
         endedAt: segment.kind === 'reply' ? segment.at : undefined,
         segments: [],

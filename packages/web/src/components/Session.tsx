@@ -10,7 +10,7 @@ import type {
   SlashCommand,
 } from '@claudio/protocol';
 import { api } from '../api.js';
-import { type ChatItem, type Task, type WritingBlock, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, groupTurns, toChatItem, toSegments, upsertItem } from '../chat.js';
+import { type ChatItem, type Task, type WritingBlock, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, toChatItem, toSegments, upsertItem } from '../chat.js';
 import { ArrowDownIcon, BackIcon, MoreIcon, StarIcon, TerminalIcon } from '../icons.js';
 import { Link } from '../nav.js';
 import { toggleFavorite, useFavorites } from '../prefs.js';
@@ -75,7 +75,6 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
   const [queued, setQueued] = useState<QueuedPrompt[]>([]);
   const [image, setImage] = useState<ViewedImage | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
-  const [activeTurnIndex, setActiveTurnIndex] = useState<number | null>(null);
   const favorites = useFavorites();
   const now = useNow(30_000);
 
@@ -143,6 +142,9 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
         setError(message.message);
         return;
       case 'sessionCreated':
+        return;
+      // The list's own socket keeps the arrangement; the daemon sends it to every socket.
+      case 'listPrefs':
         return;
       // The list's own socket keeps the arrangement; the daemon sends it to every socket.
       case 'listPrefs':
@@ -217,65 +219,6 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
       ),
     [items, writing, folder],
   );
-  const userTurnCount = useMemo(
-    () => groupTurns(segments).filter((turn) => turn.userIndex !== null).length,
-    [segments],
-  );
-
-  useEffect(() => {
-    setActiveTurnIndex(null);
-  }, [sessionId]);
-
-  const focusTurn = (index: number): void => {
-    if (userTurnCount === 0) return;
-    const clamped = Math.max(0, Math.min(userTurnCount - 1, index));
-    setActiveTurnIndex(clamped);
-    stickToBottom.current = false;
-    const target = chat.current?.querySelector<HTMLElement>(`[data-user-turn="${clamped}"]`);
-    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  const stepTurn = (delta: -1 | 1): void => {
-    if (userTurnCount === 0) return;
-    if (activeTurnIndex !== null) {
-      focusTurn(activeTurnIndex + delta);
-      return;
-    }
-    const scroller = chat.current;
-    if (scroller === null) {
-      focusTurn(userTurnCount - 1);
-      return;
-    }
-    const nodes = [...scroller.querySelectorAll<HTMLElement>('[data-user-turn]')];
-    const top = scroller.scrollTop + 24;
-    if (delta === -1) {
-      const above = nodes.findLast((el) => el.offsetTop < top - 4);
-      focusTurn(above !== undefined ? Number(above.dataset.userTurn) : 0);
-    } else {
-      const below = nodes.find((el) => el.offsetTop > top + 4);
-      focusTurn(below !== undefined ? Number(below.dataset.userTurn) : userTurnCount - 1);
-    }
-  };
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (document.querySelector('dialog[open]') !== null) return;
-      if (event.key === 'Escape' && activeTurnIndex !== null) {
-        setActiveTurnIndex(null);
-        return;
-      }
-      if (event.key !== 'PageUp' && event.key !== 'PageDown') return;
-      const activeEl = document.activeElement;
-      if (activeEl instanceof HTMLTextAreaElement && activeEl.scrollHeight > activeEl.clientHeight + 2) return;
-      if (userTurnCount === 0) return;
-      event.preventDefault();
-      stepTurn(event.key === 'PageUp' ? -1 : 1);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTurnIndex, userTurnCount]);
-
   // Records where the view stands relative to the end and to a pending request; returns whether it is at the end.
   const measure = (): boolean => {
     const element = chat.current!;
@@ -522,7 +465,6 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
               loaded={loaded}
               now={now}
               turnStartedAt={summary === undefined ? undefined : summary.turnStartedAt}
-              activeTurnIndex={activeTurnIndex}
               onOpenImage={(src, name) => setImage({ src, name })}
             />
             {requests.map((request) => (
