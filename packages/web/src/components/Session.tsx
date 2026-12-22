@@ -29,6 +29,8 @@ const CHAT_PADDING_PX = 20;
 // How much of a request has to show before it counts as on screen.
 const REQUEST_PEEK_PX = 40;
 const COPIED_MS = 2000;
+// How long the end of the conversation has to stay on screen before its last message counts as seen.
+const READ_MS = 3000;
 
 const STATE_WORDS: Record<SessionState, string> = {
   stored: 'stored',
@@ -78,6 +80,7 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
   const now = useNow(30_000);
 
   const connection = useRef<Connection>(null);
+  const reading = useRef(false);
   const composer = useRef<ComposerHandle>(null);
   const chat = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -161,6 +164,7 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
       onOpen: () => {
         live.send({ type: 'watch', sessionId });
         live.send({ type: 'visibility', sessionId, visible: document.visibilityState === 'visible' });
+        if (reading.current) live.send({ type: 'reading', sessionId, reading: true });
       },
       onMessage,
       onConnection: setConnected,
@@ -176,6 +180,30 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
       live.close();
     };
   }, [sessionId]);
+
+  const atEnd = loaded && !away;
+  useEffect(() => {
+    const live = connection.current!;
+    let timer: number | undefined;
+    const report = (value: boolean): void => {
+      if (reading.current === value) return;
+      reading.current = value;
+      // While the socket is reconnecting there is nothing to tell; onOpen reports reading again.
+      if (live.isOpen()) live.send({ type: 'reading', sessionId, reading: value });
+    };
+    const update = (): void => {
+      clearTimeout(timer);
+      if (atEnd && document.visibilityState === 'visible') timer = window.setTimeout(() => report(true), READ_MS);
+      else report(false);
+    };
+    update();
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', update);
+      report(false);
+    };
+  }, [atEnd, sessionId]);
 
   const folder = summary === undefined ? null : summary.cwd;
   const segments = useMemo(

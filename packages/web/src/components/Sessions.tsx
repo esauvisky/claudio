@@ -74,7 +74,7 @@ function RowMeta({ session, now }: { session: SessionSummary; now: number }) {
 
 function Row({ session, active, favorite, now }: { session: SessionSummary; active: boolean; favorite: boolean; now: number }) {
   return (
-    <div className="row" data-state={session.state} data-unread={session.unread === true && !active ? '' : undefined}>
+    <div className="row" data-state={session.state} data-unread={session.unread === true ? '' : undefined}>
       <Link
         to={`/s/${session.sessionId}`}
         className="row-link"

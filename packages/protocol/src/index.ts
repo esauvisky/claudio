@@ -87,7 +87,9 @@ export type ClientMessage =
   // which is the only way out of a turn that waits on a question nobody is at the terminal to answer.
   | { type: 'takeOver'; sessionId: string; force: boolean }
   | { type: 'takeOverCancel'; sessionId: string }
-  | { type: 'visibility'; sessionId: string; visible: boolean };
+  | { type: 'visibility'; sessionId: string; visible: boolean }
+  // The end of the conversation has been on screen for a few seconds (true), or has left it (false).
+  | { type: 'reading'; sessionId: string; reading: boolean };
 
 export type DaemonMessage =
   | { type: 'sessionCreated'; sessionId: string }

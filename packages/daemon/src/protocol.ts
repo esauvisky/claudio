@@ -21,6 +21,7 @@ type Client = {
   socket: WebSocket;
   watching: Set<string>;
   visible: Set<string>;
+  reading: Set<string>;
 };
 
 export class ProtocolServer {
@@ -37,7 +38,7 @@ export class ProtocolServer {
   ) {}
 
   accept(socket: WebSocket): void {
-    const client: Client = { id: randomUUID(), socket, watching: new Set(), visible: new Set() };
+    const client: Client = { id: randomUUID(), socket, watching: new Set(), visible: new Set(), reading: new Set() };
     this.clients.add(client);
     socket.on('message', (data) => {
       // A failed action is reported to the client that asked for it, where the user can read it.
@@ -131,7 +132,12 @@ export class ProtocolServer {
         if (message.visible) client.visible.add(message.sessionId);
         else client.visible.delete(message.sessionId);
         this.push.setVisible(message.sessionId, message.visible);
-        this.seen.setVisible(message.sessionId, message.visible);
+        return;
+      case 'reading':
+        if (client.reading.has(message.sessionId) === message.reading) return;
+        if (message.reading) client.reading.add(message.sessionId);
+        else client.reading.delete(message.sessionId);
+        this.seen.setReading(message.sessionId, message.reading);
         return;
     }
   }
@@ -204,7 +210,7 @@ export class ProtocolServer {
     }
     for (const sessionId of client.visible) {
       this.push.setVisible(sessionId, false);
-      this.seen.setVisible(sessionId, false);
     }
+    for (const sessionId of client.reading) this.seen.setReading(sessionId, false);
   }
 }
