@@ -191,7 +191,7 @@ function shownArgs(step: Step): Record<string, unknown> {
 function ToolRow({ step, task, pending, onOpenImage }: { step: Step; task: Task | undefined; pending: Pending; onOpenImage: OpenImage }) {
   const doing = task === undefined ? null : (task.summary ?? (task.status === 'running' && task.lastTool !== null ? activityName(task.lastTool) : null));
   return (
-    <div className="step">
+    <div className="step" data-step={step.key}>
       <details className="tool">
         <summary>
           <span className="tool-name">{step.name}</span>
@@ -310,6 +310,43 @@ function WorkingLine({ segments, turnStartedAt }: { segments: Segment[]; turnSta
       {doing !== null && <span className="working-doing"> · {doing}</span>}
       {turnStartedAt !== undefined && <span className="working-clock"> · {clock(turnStartedAt, now)}</span>}
     </p>
+  );
+}
+
+// What is running now, pinned over the composer so it shows wherever the chat is scrolled: the turn in progress, and
+// every task a tool call started that has not ended, since those outlast their turn. A task opens to its row.
+export function RunningTray({
+  segments,
+  tasks,
+  pending,
+  turnStartedAt,
+  onShowStep,
+}: {
+  segments: Segment[];
+  tasks: Map<string, Task>;
+  pending: Pending;
+  turnStartedAt: number | undefined;
+  onShowStep: (key: string) => void;
+}) {
+  const running = segments.flatMap((segment) => (segment.kind === 'work' ? segment.steps : [])).filter((step) => taskOf(step, tasks)?.status === 'running');
+  if (pending !== 'running' && running.length === 0) return null;
+  return (
+    <div className="running-tray">
+      {pending === 'running' && <WorkingLine segments={segments} turnStartedAt={turnStartedAt} />}
+      {running.map((step) => {
+        const task = taskOf(step, tasks)!;
+        const doing = task.summary ?? (task.lastTool !== null ? activityName(task.lastTool) : null);
+        return (
+          <button type="button" className="running-item" key={step.key} onClick={() => onShowStep(step.key)}>
+            <span className="tool-name">{step.name}</span>
+            <StepPreview step={step} />
+            {doing !== null && <span className="running-doing">{doing}</span>}
+            <span className="tool-status running">running</span>
+            <ChevronIcon className="tool-chevron" />
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -525,7 +562,6 @@ export default function Conversation({
           </section>
         );
       })}
-      {pending === 'running' && <WorkingLine segments={segments} turnStartedAt={turnStartedAt} />}
     </>
   );
 }

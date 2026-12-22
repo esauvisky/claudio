@@ -1177,6 +1177,53 @@ textarea:disabled {
   line-height: 1.5;
 }
 
+/* What runs now, over the composer: the turn's working line and one row per running task. */
+.running-tray {
+  display: grid;
+  gap: 2px;
+  width: min(var(--column), 100%);
+  max-height: 30vh;
+  margin: 0 auto 6px;
+  padding: 4px;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font-size: var(--t-sm);
+}
+
+.running-tray > .working {
+  padding: 4px 10px;
+}
+
+.running-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 10px;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.running-item:hover {
+  background: var(--hover);
+}
+
+.running-doing {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--accent-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .working {
   overflow: hidden;
   color: var(--soft);

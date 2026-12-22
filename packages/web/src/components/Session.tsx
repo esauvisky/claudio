@@ -17,7 +17,7 @@ import { toggleFavorite, useFavorites } from '../prefs.js';
 import { ago, useNow } from '../time.js';
 import { Connection } from '../ws.js';
 import Composer, { type ComposerHandle } from './Composer.js';
-import Conversation, { type Pending } from './Conversation.js';
+import Conversation, { type Pending, RunningTray } from './Conversation.js';
 import ImageViewer, { type ViewedImage } from './ImageViewer.js';
 import RequestCard, { type Request } from './Requests.js';
 import SessionControls, { type Settings, settingsSummary } from './SessionControls.js';
@@ -146,9 +146,6 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
       // The list's own socket keeps the arrangement; the daemon sends it to every socket.
       case 'listPrefs':
         return;
-      // The list's own socket keeps the arrangement; the daemon sends it to every socket.
-      case 'listPrefs':
-        return;
     }
   };
 
@@ -271,6 +268,17 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
   const jumpToLatest = (): void => {
     stickToBottom.current = true;
     chat.current!.scrollTop = chat.current!.scrollHeight;
+  };
+
+  // Unfolds the rows that hold a step and opens the step itself, then brings it into view.
+  const showStep = (key: string): void => {
+    const row = chat.current!.querySelector<HTMLElement>(`[data-step="${CSS.escape(key)}"]`)!;
+    for (let fold = row.parentElement!.closest('details'); fold !== null; fold = fold.parentElement!.closest('details')) fold.open = true;
+    const own = row.querySelector<HTMLDetailsElement>(':scope > details.tool');
+    // A workflow's card has no fold of its own.
+    if (own !== null) own.open = true;
+    stickToBottom.current = false;
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
   const resumeCommand = `claude --resume ${sessionId}`;
@@ -528,6 +536,13 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
       </div>
 
       <div className="composer-wrap">
+        <RunningTray
+          segments={segments}
+          tasks={tasks}
+          pending={pending}
+          turnStartedAt={summary === undefined ? undefined : summary.turnStartedAt}
+          onShowStep={showStep}
+        />
         <Composer
           ref={composer}
           sessionId={sessionId}

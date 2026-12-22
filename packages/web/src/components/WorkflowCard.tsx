@@ -181,7 +181,7 @@ export default function WorkflowCard({ sessionId, folder, step, task, now, onOpe
   const failPct = counts.total > 0 ? (counts.failed / counts.total) * 100 : 0;
 
   return (
-    <div className="wf-card" data-status={status}>
+    <div className="wf-card" data-status={status} data-step={step.key}>
       <div className="wf-head">
         <div className="wf-head-main">
           <div className="wf-title-row">
