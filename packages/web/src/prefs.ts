@@ -75,6 +75,21 @@ export function setSideWidth(width: number): void {
   notify();
 }
 
+// The folder the last session was started in (null for none), picked again on the New session screen for a while.
+const LATEST_FOLDER = 'claudio.latestFolder';
+const LATEST_FOLDER_MS = 60 * 60 * 1000;
+
+export function latestFolder(): string | null {
+  const stored = localStorage.getItem(LATEST_FOLDER);
+  if (stored === null) return null;
+  const { path, at } = JSON.parse(stored) as { path: string | null; at: number };
+  return Date.now() - at < LATEST_FOLDER_MS ? path : null;
+}
+
+export function setLatestFolder(path: string | null): void {
+  localStorage.setItem(LATEST_FOLDER, JSON.stringify({ path, at: Date.now() }));
+}
+
 // The root font size in px. Every text size in the app is in rem, so this scales all of it at once.
 export const TEXT_SIZES = [13, 14, 15, 16, 17, 18];
 const TEXT_SIZE = 'claudio.textSize';

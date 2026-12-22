@@ -9,7 +9,7 @@ import Sessions, { ViewSwitch } from './components/Sessions.js';
 import Settings from './components/Settings.js';
 import { GearIcon, LogoMark, Wordmark } from './icons.js';
 import { Link, navigate, usePath } from './nav.js';
-import { SIDE_WIDTH, setSideWidth, startListPrefs, useListPrefsReady, useSideWidth } from './prefs.js';
+import { SIDE_WIDTH, latestFolder, setSideWidth, startListPrefs, useListPrefsReady, useSideWidth } from './prefs.js';
 
 const REFRESH_MS = 5000;
 
@@ -195,7 +195,7 @@ export default function App() {
       {view === 'new' && (
         <NewSession
           key={path}
-          initialFolder={path === '/new' ? null : decodeURIComponent(path.slice('/new'.length))}
+          initialFolder={path === '/new' ? latestFolder() : decodeURIComponent(path.slice('/new'.length))}
           recentFolders={[...Map.groupBy(sessions, (session) => session.cwd).keys()].filter((cwd) => cwd.length > 0)}
         />
       )}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Attachment } from '@claudio/protocol';
 import { api } from '../api.js';
 import { Link, navigate } from '../nav.js';
+import { setLatestFolder } from '../prefs.js';
 import { Connection } from '../ws.js';
 import Composer, { type ComposerHandle } from './Composer.js';
 import Sheet from './Sheet.js';
@@ -67,6 +68,7 @@ export default function NewSession({ initialFolder, recentFolders }: { initialFo
         }
         if (message.type === 'sessionCreated') {
           connection.close();
+          setLatestFolder(folder);
           navigate(`/s/${message.sessionId}`);
         }
       },
