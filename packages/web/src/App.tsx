@@ -1,6 +1,7 @@
 import { type CSSProperties, useCallback, useEffect, useState } from 'react';
 import type { DaemonSettings, SessionSummary } from '@claudio/protocol';
 import { ApiError, api } from './api.js';
+import Agent from './components/Agent.js';
 import NewSession from './components/NewSession.js';
 import Pair from './components/Pair.js';
 import Session from './components/Session.js';
@@ -61,7 +62,15 @@ export default function App() {
     return startListPrefs();
   }, [paired]);
 
-  const sessionId = path.startsWith('/s/') ? path.slice('/s/'.length) : null;
+  // /s/<session>, /s/<session>/agent/<agent> for an agent the Agent tool started, and
+  // /s/<session>/workflow/<run>/agent/<agent> for an agent of a workflow run.
+  const [sessionId, ...rest] = path.startsWith('/s/') ? path.slice('/s/'.length).split('/') : [null];
+  const agentRoute =
+    rest.length === 2 && rest[0] === 'agent'
+      ? { agentId: rest[1]!, runId: null }
+      : rest.length === 4 && rest[0] === 'workflow' && rest[2] === 'agent'
+        ? { agentId: rest[3]!, runId: rest[1]! }
+        : null;
   useEffect(() => {
     // Alt+Up and Alt+Down step through the sessions the sidebar shows, in its order.
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -73,7 +82,7 @@ export default function App() {
       ];
       if (paths.length === 0) return;
       event.preventDefault();
-      const index = sessionId === null ? -1 : paths.indexOf(`/s/${sessionId}`);
+      const index = paths.indexOf(path);
       const next =
         index === -1
           ? event.key === 'ArrowDown'
@@ -85,7 +94,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [sessionId]);
+  }, [path]);
 
   const onSettings = path === '/settings';
   useEffect(() => {
@@ -133,7 +142,7 @@ export default function App() {
             The list is not updating. {listError}
           </p>
         )}
-        <Sessions sessions={sessions} activeId={sessionId} searchModel={searchModel} onChanged={refresh} />
+        <Sessions sessions={sessions} activeId={sessionId} activePath={path} searchModel={searchModel} onChanged={refresh} />
         <div className="side-foot">
           <Link to="/settings" className="foot-link" aria-current={view === 'settings' ? 'page' : undefined}>
             <GearIcon />
@@ -164,7 +173,16 @@ export default function App() {
         />
       </aside>
 
-      {sessionId !== null && (
+      {sessionId !== null && agentRoute !== null && (
+        <Agent
+          key={path}
+          sessionId={sessionId}
+          agentId={agentRoute.agentId}
+          runId={agentRoute.runId}
+          parent={sessions.find((session) => session.sessionId === sessionId)}
+        />
+      )}
+      {sessionId !== null && agentRoute === null && (
         <Session
           key={sessionId}
           sessionId={sessionId}

@@ -20,13 +20,14 @@ import { DeepSearch } from './search.js';
 import { Seen } from './seen.js';
 import { ListPrefsStore } from './listPrefs.js';
 import { Clones } from './clones.js';
+import { AgentsCache, agentTranscriptPath } from './agents.js';
 import { ProtocolServer } from './protocol.js';
 import { Push } from './push.js';
 import { type SessionSnapshot, Sessions } from './sessions.js';
 import { Takeover } from './takeover.js';
 import { TerminalMonitor } from './terminal.js';
 import { lastRowAt, turnActivity } from './transcript.js';
-import { isValidAgentId, isValidRunId, readWorkflow, readWorkflowAgent } from './workflows.js';
+import { isValidAgentId, isValidRunId, readAgentMessages, readWorkflow, readWorkflowAgent } from './workflows.js';
 
 const COOKIE = 'claudio_token';
 const YEAR_SECONDS = 365 * 24 * 60 * 60;
@@ -58,6 +59,7 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
   const seen = new Seen();
   const listPrefs = new ListPrefsStore();
   const clones = new Clones();
+  const agentsCache = new AgentsCache();
   const protocol = new ProtocolServer(catalog, sessions, monitor, new Takeover(catalog, sessions, monitor), push, seen, naming, listPrefs, clones);
   const hooks = new Hooks(push, sessions);
   const search = new DeepSearch(catalog, naming);
@@ -128,12 +130,20 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
 
   app.get('/api/sessions', async () => {
     const summaries = await catalog.list(sessions.states());
-    return summaries.map((summary) => ({
+    const paths = catalog.transcriptPaths();
+    const started = catalog.processesStartedAt();
+    return summaries.map((summary) => {
+      // Absent for a session no process holds.
+      const liveSince = started.get(summary.sessionId);
+      const children = agentsCache.get(summary.sessionId, paths.get(summary.sessionId)!, summary.lastModified, liveSince === undefined ? null : liveSince);
+      return {
       ...summary,
       waitingFor: sessions.waitingFor(summary.sessionId),
       request: sessions.request(summary.sessionId),
       autoTitle: naming.title(summary.sessionId),
       cloneOf: clones.of(summary.sessionId),
+      ...(children.agents.length > 0 && { agents: children.agents }),
+      ...(children.workflows.length > 0 && { workflows: children.workflows }),
       // Only a session between turns has an answer waiting to be read. A Claude Code process left open touches
       // its transcript about hourly without writing to it, so a newer mtime only makes the last row worth reading.
       unread:
@@ -143,7 +153,8 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
       ...(summary.state === 'running' || summary.state === 'waiting'
         ? turnActivity(catalog.transcriptPath(summary.sessionId))
         : {}),
-    }));
+      };
+    });
   });
 
   app.post(
@@ -157,6 +168,11 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
   app.get('/api/sessions/:sessionId/messages', (request: FastifyRequest<{ Params: { sessionId: string } }>) =>
     catalog.history(request.params.sessionId),
   );
+
+  app.get('/api/sessions/:sessionId/agents/:agentId', (request: FastifyRequest<{ Params: { sessionId: string; agentId: string } }>) => {
+    const { sessionId, agentId } = request.params;
+    return { agentId, messages: readAgentMessages(agentTranscriptPath(catalog.transcriptPath(sessionId), agentId, null)) };
+  });
 
   app.get(
     '/api/sessions/:sessionId/workflows/:runId',
@@ -265,6 +281,7 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
   app.get('/new/*', (_request, reply) => reply.sendFile('index.html'));
   app.get('/settings', (_request, reply) => reply.sendFile('index.html'));
   app.get('/s/:sessionId', (_request, reply) => reply.sendFile('index.html'));
+  app.get('/s/:sessionId/*', (_request, reply) => reply.sendFile('index.html'));
 
   await app.listen({ host: config.bind, port: config.port });
   return async () => {

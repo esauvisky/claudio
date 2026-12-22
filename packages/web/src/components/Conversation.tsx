@@ -166,6 +166,9 @@ export type PromptLink = { to: string | null; label: string };
 
 export type EditMessage = (messageId: string, block: number, text: string) => void;
 
+// The page of the subagent a step started or writes to, null for a step about none.
+export type AgentPath = (step: Step) => string | null;
+
 // What an unanswered tool call is doing: running, waiting on the user, or null once its turn is over.
 export type Pending = 'running' | 'waiting' | null;
 
@@ -247,7 +250,20 @@ function shownArgs(step: Step): Record<string, unknown> {
 
 // One tool call, or one stretch of thinking: a row that opens to its arguments and its result. Images a
 // tool returned show under the row without opening it.
-function ToolRow({ step, task, pending, onOpenImage }: { step: Step; task: Task | undefined; pending: Pending; onOpenImage: OpenImage }) {
+function ToolRow({
+  step,
+  task,
+  pending,
+  agentPath,
+  onOpenImage,
+}: {
+  step: Step;
+  task: Task | undefined;
+  pending: Pending;
+  // The page of the subagent the step started or writes to, null when it is about none.
+  agentPath: string | null;
+  onOpenImage: OpenImage;
+}) {
   const doing = task === undefined ? null : (task.summary ?? (task.status === 'running' && task.lastTool !== null ? activityName(task.lastTool) : null));
   return (
     <div className="step" data-step={step.key}>
@@ -256,6 +272,11 @@ function ToolRow({ step, task, pending, onOpenImage }: { step: Step; task: Task 
           <span className="tool-name">{step.name}</span>
           <StepPreview step={step} />
           <StepStatus step={step} task={task} pending={pending} />
+          {agentPath !== null && (
+            <Link to={agentPath} className="tool-open" title="Open the agent's conversation">
+              Open agent
+            </Link>
+          )}
           <ChevronIcon className="tool-chevron" />
         </summary>
         {Object.keys(step.args).length > 0 ? <Fields args={shownArgs(step)} /> : step.input.length > 0 && <pre>{step.input}</pre>}
@@ -312,11 +333,13 @@ function WorkGroup({
   steps,
   tasks,
   turnMeta,
+  agentPath,
   onOpenImage,
 }: {
   steps: Step[];
   tasks: Map<string, Task>;
   turnMeta?: { endedAt?: number; durationMs?: number; now: number };
+  agentPath: AgentPath;
   onOpenImage: OpenImage;
 }) {
   const byName = Map.groupBy(steps, (step) => step.name);
@@ -351,7 +374,7 @@ function WorkGroup({
       </summary>
       <div className="tools">
         {steps.map((step) => (
-          <ToolRow step={step} task={taskOf(step, tasks)} pending={null} onOpenImage={onOpenImage} key={step.key} />
+          <ToolRow step={step} task={taskOf(step, tasks)} pending={null} agentPath={agentPath(step)} onOpenImage={onOpenImage} key={step.key} />
         ))}
       </div>
     </details>
@@ -379,12 +402,14 @@ export function RunningTray({
   tasks,
   pending,
   turnStartedAt,
+  agentPath,
   onShowStep,
 }: {
   segments: Segment[];
   tasks: Map<string, Task>;
   pending: Pending;
   turnStartedAt: number | undefined;
+  agentPath: AgentPath;
   onShowStep: (key: string) => void;
 }) {
   const running = segments.flatMap((segment) => (segment.kind === 'work' ? segment.steps : [])).filter((step) => taskOf(step, tasks)?.status === 'running');
@@ -395,13 +420,27 @@ export function RunningTray({
       {running.map((step) => {
         const task = taskOf(step, tasks)!;
         const doing = task.summary ?? (task.lastTool !== null ? activityName(task.lastTool) : null);
-        return (
-          <button type="button" className="running-item" key={step.key} onClick={() => onShowStep(step.key)}>
+        const content = (
+          <>
             <span className="tool-name">{step.name}</span>
             <StepPreview step={step} />
             {doing !== null && <span className="running-doing">{doing}</span>}
             <span className="tool-status running">running</span>
             <ChevronIcon className="tool-chevron" />
+          </>
+        );
+        // A subagent opens to its own conversation, anything else to its row in this one.
+        const path = agentPath(step);
+        if (path !== null) {
+          return (
+            <Link to={path} className="running-item" key={step.key}>
+              {content}
+            </Link>
+          );
+        }
+        return (
+          <button type="button" className="running-item" key={step.key} onClick={() => onShowStep(step.key)}>
+            {content}
           </button>
         );
       })}
@@ -426,6 +465,7 @@ type Props = {
   onEditPrompt: EditMessage | null;
   // Null while a reply cannot be edited: as for prompts, and while a turn is in progress or a terminal holds the session.
   onEditReply: EditMessage | null;
+  agentPath: AgentPath;
   onOpenImage: OpenImage;
 };
 
@@ -441,6 +481,7 @@ export default function Conversation({
   promptLinks,
   onEditPrompt,
   onEditReply,
+  agentPath,
   onOpenImage,
 }: Props) {
   const turns = useMemo(() => groupTurns(segments), [segments]);
@@ -627,17 +668,16 @@ export default function Conversation({
                                 ? { endedAt: turn.endedAt, durationMs: turn.durationMs, now }
                                 : undefined
                             }
+                            agentPath={agentPath}
                             onOpenImage={onOpenImage}
                           />
                         )}
                         {workflows.map((step) => (
                           <WorkflowCard
                             sessionId={sessionId}
-                            folder={folder}
                             step={step}
                             task={taskOf(step, tasks)}
                             now={now}
-                            onOpenImage={onOpenImage}
                             key={step.key}
                           />
                         ))}
@@ -655,11 +695,9 @@ export default function Conversation({
                           return (
                             <WorkflowCard
                               sessionId={sessionId}
-                              folder={folder}
                               step={step}
                               task={taskOf(step, tasks)}
                               now={now}
-                              onOpenImage={onOpenImage}
                               key={step.key}
                             />
                           );
@@ -672,7 +710,7 @@ export default function Conversation({
                             </p>
                           );
                         }
-                        return <ToolRow step={step} task={taskOf(step, tasks)} pending={own} onOpenImage={onOpenImage} key={step.key} />;
+                        return <ToolRow step={step} task={taskOf(step, tasks)} pending={own} agentPath={agentPath(step)} onOpenImage={onOpenImage} key={step.key} />;
                       })}
                     </div>
                   );

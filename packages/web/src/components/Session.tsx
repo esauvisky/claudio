@@ -10,7 +10,7 @@ import type {
   SlashCommand,
 } from '@claudio/protocol';
 import { api } from '../api.js';
-import { type ChatItem, type Task, type WritingBlock, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, toChatItem, toSegments, upsertItem } from '../chat.js';
+import { type ChatItem, type Step, type Task, type WritingBlock, agentOf, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, toChatItem, toSegments, upsertItem } from '../chat.js';
 import { ArrowDownIcon, BackIcon, BranchIcon, MoreIcon, StarIcon, TerminalIcon } from '../icons.js';
 import { Link, navigate } from '../nav.js';
 import { toggleFavorite, useFavorites } from '../prefs.js';
@@ -384,6 +384,15 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   const title = summary === undefined ? 'New session' : titleOf(summary);
   const cloneOf = summary === undefined ? undefined : summary.cloneOf;
 
+  const agentPath = (step: Step): string | null => {
+    const named = agentOf(step);
+    if (named !== null) return `/s/${sessionId}/agent/${named}`;
+    // An Agent call that has not answered yet names no agent; the list knows the agent by the call that started it.
+    if (step.toolUseId === null || summary === undefined || summary.agents === undefined) return null;
+    const listed = summary.agents.find((agent) => agent.toolUseId === step.toolUseId);
+    return listed === undefined ? null : `/s/${sessionId}/agent/${listed.agentId}`;
+  };
+
   const promptLinks = new Map<string, PromptLink[]>();
   for (const clone of clones) {
     const { messageId } = clone.cloneOf!;
@@ -524,6 +533,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
               now={now}
               turnStartedAt={summary === undefined ? undefined : summary.turnStartedAt}
               promptLinks={promptLinks}
+              agentPath={agentPath}
               onEditPrompt={connected ? (messageId, block, text) => send({ type: 'editPrompt', sessionId, messageId, block, text }) : null}
               onEditReply={
                 connected && owner !== 'terminal' && pending === null && state !== 'conflict'
@@ -598,6 +608,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           tasks={tasks}
           pending={pending}
           turnStartedAt={summary === undefined ? undefined : summary.turnStartedAt}
+          agentPath={agentPath}
           onShowStep={showStep}
         />
         <Composer

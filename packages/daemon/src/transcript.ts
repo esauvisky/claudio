@@ -92,6 +92,38 @@ export function lastRowAt(path: string): number | undefined {
   }
 }
 
+// When the owner last prompted the session, undefined when they never did. Tool results, task notifications,
+// messages from other sessions and slash command output come back as user rows too. The window read from the end
+// grows until it holds a prompt.
+export function lastPromptAt(path: string): number | undefined {
+  const size = statSync(path).size;
+  const fd = openSync(path, 'r');
+  try {
+    for (let window = 256 * 1024; ; window *= 4) {
+      const start = Math.max(0, size - window);
+      const buffer = Buffer.alloc(size - start);
+      readSync(fd, buffer, 0, buffer.length, start);
+      const lines = buffer.toString('utf8').split('\n');
+      lines.pop();
+      if (start > 0) lines.shift();
+      const prompt = lines
+        .filter((line) => line.length > 0)
+        .map((line) => JSON.parse(line) as TranscriptRow & { origin?: { kind: string } })
+        .findLast(
+          (row) =>
+            isMainMessage(row) &&
+            isPrompt(row) &&
+            (row.origin === undefined || row.origin.kind === 'human') &&
+            !(typeof row.message.content === 'string' ? row.message.content : row.message.content.find((block) => block.type === 'text')!.text).startsWith('<'),
+        );
+      if (prompt !== undefined) return Date.parse(prompt.timestamp);
+      if (start === 0) return undefined;
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
 // When the current turn started, and the tool call it made last, read from the end of the transcript.
 export function turnActivity(path: string): { activity?: SessionActivity; turnStartedAt?: number } {
   const size = statSync(path).size;

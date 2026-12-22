@@ -745,6 +745,26 @@ textarea:disabled {
   background: var(--hover);
 }
 
+/* A session's subagents and workflow runs under it: smaller, and greyed out once finished. */
+.child-row .row-title {
+  font-size: var(--t-sm);
+  font-weight: 400;
+}
+
+.child-row:not([data-running]) .row-link {
+  opacity: 0.55;
+}
+
+.child-row[data-running] .dot {
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.child-more {
+  margin: 0 0 2px 39px;
+  color: var(--soft);
+  font-size: var(--t-xs);
+}
+
 /* A clone sits under the session it was cloned from, one step in per clone. */
 .row[style*='--depth'] {
   margin-left: calc(var(--depth) * 14px);
@@ -1901,36 +1921,6 @@ textarea:disabled {
   overflow-wrap: anywhere;
 }
 
-.wf-sheet-content {
-  display: grid;
-  gap: 12px;
-  max-height: min(76dvh, 720px);
-  overflow-y: auto;
-  padding-right: 2px;
-}
-
-.wf-sheet-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  color: var(--soft);
-  font-size: var(--t-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.wf-sheet-refresh {
-  margin-left: auto;
-  min-height: 28px;
-  padding: 2px 10px;
-}
-
-.wf-sheet-thread {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 .copy-done,
 .copy[data-copied] .copy-idle {
   display: none;
@@ -2239,6 +2229,21 @@ textarea:disabled {
   color: var(--accent-text);
   font-weight: 600;
   animation: pulse 1.4s ease-in-out infinite;
+}
+
+.tool-open {
+  flex: none;
+  color: var(--accent-text);
+}
+
+.tool-open:hover {
+  text-decoration: underline;
+}
+
+.agent-notice {
+  width: min(var(--column), 100%);
+  margin: 0 auto 4px;
+  font-size: var(--t-xs);
 }
 
 .tool-chevron {
@@ -3033,10 +3038,6 @@ textarea:disabled {
   .folder-sheet {
     width: min(32rem, calc(100% - 32px));
   }
-
-  .wf-sheet {
-    width: min(46rem, calc(100% - 32px));
-  }
 }
 
 /* Touch: targets a thumb can hit, and text fields iOS does not zoom into */
@@ -3151,6 +3152,7 @@ textarea:disabled {
 
 @media (prefers-reduced-motion: reduce) {
   .working-pulse,
+  .child-row[data-running] .dot,
   .tool-status.running,
   .skeleton span,
   .sheet[open] {

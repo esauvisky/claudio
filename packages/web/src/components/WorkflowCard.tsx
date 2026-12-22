@@ -8,28 +8,16 @@ import {
   type WorkflowRunData,
   extractWorkflowMeta,
   extractWorkflowRunId,
-  toChatItem,
-  toSegments,
 } from '../chat.js';
 import { ChevronIcon, RefreshIcon } from '../icons.js';
-import { fullTime, shortDuration, stamp } from '../time.js';
-import Conversation, { type OpenImage } from './Conversation.js';
-import Sheet from './Sheet.js';
-
-type AgentTranscriptResponse = {
-  agentId: string;
-  meta: Record<string, unknown> | null;
-  result: unknown;
-  messages: unknown[];
-};
+import { navigate } from '../nav.js';
+import { shortDuration } from '../time.js';
 
 type Props = {
   sessionId: string;
-  folder: string | null;
   step: Step;
   task: Task | undefined;
   now: number;
-  onOpenImage: OpenImage;
 };
 
 function countAgents(agents: WorkflowAgentProgress[]): { total: number; done: number; running: number; failed: number; queued: number } {
@@ -66,19 +54,14 @@ function mergeAgents(stored: WorkflowAgentProgress[] | undefined, live: Workflow
 }
 
 // A Workflow tool call rendered as a phase-grouped card showing every individual agent.
-// Clicking any agent opens its full individual transcript in a sheet.
-export default function WorkflowCard({ sessionId, folder, step, task, now, onOpenImage }: Props) {
+// Clicking any agent opens its own page with its conversation.
+export default function WorkflowCard({ sessionId, step, task, now }: Props) {
   const runId = step.result === null ? null : extractWorkflowRunId(step.result.text);
   const scriptMeta = useMemo(() => extractWorkflowMeta(step.args), [step.args]);
 
   const [runData, setRunData] = useState<WorkflowRunData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-
-  const [selectedAgent, setSelectedAgent] = useState<WorkflowAgentProgress | null>(null);
-  const [agentTranscript, setAgentTranscript] = useState<AgentTranscriptResponse | null>(null);
-  const [agentLoading, setAgentLoading] = useState(false);
-  const [agentError, setAgentError] = useState<string | null>(null);
 
   const fetchWorkflow = useCallback(() => {
     if (runId === null) return;
@@ -99,34 +82,6 @@ export default function WorkflowCard({ sessionId, folder, step, task, now, onOpe
   useEffect(() => {
     fetchWorkflow();
   }, [fetchWorkflow, task?.status]);
-
-  const fetchAgent = useCallback(
-    (agent: WorkflowAgentProgress) => {
-      if (runId === null || agent.agentId === undefined) return;
-      setAgentLoading(true);
-      setAgentError(null);
-      api<AgentTranscriptResponse>(
-        `/api/sessions/${encodeURIComponent(sessionId)}/workflows/${encodeURIComponent(runId)}/agents/${encodeURIComponent(agent.agentId)}`,
-      ).then(
-        (data) => {
-          setAgentTranscript(data);
-          setAgentLoading(false);
-        },
-        (err: unknown) => {
-          setAgentError(String(err));
-          setAgentLoading(false);
-        },
-      );
-    },
-    [sessionId, runId],
-  );
-
-  const openAgent = (agent: WorkflowAgentProgress): void => {
-    setSelectedAgent(agent);
-    setAgentTranscript(null);
-    setAgentError(null);
-    if (agent.agentId !== undefined) fetchAgent(agent);
-  };
 
   const title = task?.workflowName ?? runData?.workflowName ?? scriptMeta.name ?? 'Workflow';
   const summary = runData?.summary ?? scriptMeta.description ?? (task !== undefined && task.description.length > 0 ? task.description : null);
@@ -167,14 +122,6 @@ export default function WorkflowCard({ sessionId, folder, step, task, now, onOpe
     if (unphased.length > 0) result.push({ title: null, agents: unphased });
     return result;
   }, [phases, agents, status]);
-
-  const agentSegments = useMemo(() => {
-    if (agentTranscript === null) return [];
-    const items = agentTranscript.messages.map((m) => toChatItem(m)).filter((item) => item !== null);
-    return toSegments(items, folder);
-  }, [agentTranscript, folder]);
-
-  const emptyTasks = useMemo(() => new Map<string, Task>(), []);
 
   const donePct = counts.total > 0 ? (counts.done / counts.total) * 100 : 0;
   const runPct = counts.total > 0 ? (counts.running / counts.total) * 100 : 0;
@@ -264,7 +211,7 @@ export default function WorkflowCard({ sessionId, folder, step, task, now, onOpe
                         key={agent.index}
                         data-state={agent.state}
                         disabled={!clickable}
-                        onClick={() => openAgent(agent)}
+                        onClick={() => navigate(`/s/${sessionId}/workflow/${runId}/agent/${agent.agentId}`)}
                       >
                         <span className={`wf-dot wf-dot-${agent.state}`} aria-hidden="true" />
                         <span className="wf-agent-main">
@@ -318,87 +265,6 @@ export default function WorkflowCard({ sessionId, folder, step, task, now, onOpe
         </div>
       )}
 
-      <Sheet
-        open={selectedAgent !== null}
-        title={selectedAgent === null ? '' : selectedAgent.label}
-        className="sheet wf-sheet"
-        onClose={() => setSelectedAgent(null)}
-      >
-        {selectedAgent !== null && (
-          <div className="wf-sheet-content">
-            <div className="wf-sheet-meta">
-              <span className={`wf-status wf-status-${selectedAgent.state}`}>{selectedAgent.state}</span>
-              {selectedAgent.phaseTitle !== undefined && <span>{selectedAgent.phaseTitle}</span>}
-              {selectedAgent.model !== undefined && <span>{selectedAgent.model}</span>}
-              {selectedAgent.durationMs !== undefined && <span>{shortDuration(selectedAgent.durationMs)}</span>}
-              {selectedAgent.startedAt !== undefined && (
-                <time dateTime={new Date(selectedAgent.startedAt).toISOString()} title={fullTime(selectedAgent.startedAt)}>
-                  {stamp(selectedAgent.startedAt, now)}
-                </time>
-              )}
-              {selectedAgent.agentId !== undefined && (
-                <button
-                  type="button"
-                  className="button wf-sheet-refresh"
-                  onClick={() => fetchAgent(selectedAgent)}
-                  disabled={agentLoading}
-                >
-                  Refresh
-                </button>
-              )}
-            </div>
-
-            {selectedAgent.error !== undefined && (
-              <p className="notice error" role="alert">
-                {selectedAgent.error}
-              </p>
-            )}
-
-            {agentLoading && <p className="quiet">Loading agent transcript…</p>}
-            {agentError !== null && (
-              <p className="notice error" role="alert">
-                {agentError}
-              </p>
-            )}
-
-            {!agentLoading && agentTranscript !== null && (
-              <div className="wf-sheet-thread">
-                {agentSegments.length > 0 ? (
-                  <Conversation
-                    sessionId={sessionId}
-                    folder={folder}
-                    segments={agentSegments}
-                    tasks={emptyTasks}
-                    pending={selectedAgent.state === 'running' ? 'running' : null}
-                    loaded={true}
-                    now={now}
-                    turnStartedAt={selectedAgent.startedAt}
-                    promptLinks={new Map()}
-                    onEditPrompt={null}
-                    onEditReply={null}
-                    onOpenImage={onOpenImage}
-                  />
-                ) : (
-                  <p className="quiet">No transcript messages recorded yet.</p>
-                )}
-                {agentTranscript.result !== undefined && (
-                  <details className="wf-extra" open>
-                    <summary>
-                      <span>Returned result</span>
-                      <ChevronIcon className="tool-chevron" />
-                    </summary>
-                    <pre>
-                      {typeof agentTranscript.result === 'string'
-                        ? agentTranscript.result
-                        : JSON.stringify(agentTranscript.result, null, 2)}
-                    </pre>
-                  </details>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </Sheet>
     </div>
   );
 }

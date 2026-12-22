@@ -464,6 +464,18 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
   return segments;
 }
 
+// The subagent a step started or writes to: the agent the Agent tool's answer names, or the one SendMessage
+// addresses by id. Null for any other step, for an Agent call that has not answered yet, and for an agent
+// SendMessage addresses by name.
+export function agentOf(step: Step): string | null {
+  if ((step.tool === 'Agent' || step.tool === 'Task') && step.result !== null) {
+    const match = /agentId: (a[0-9a-f]+)/.exec(step.result.text);
+    return match === null ? null : match[1]!;
+  }
+  if (step.tool === 'SendMessage' && typeof step.args.to === 'string' && /^a[0-9a-f]{16}$/.test(step.args.to)) return step.args.to;
+  return null;
+}
+
 // The steps since the user last spoke: the work of the turn in progress, or of the last one.
 export function currentTurnSteps(segments: Segment[]): Step[] {
   const lastSaid = segments.findLastIndex((segment) => segment.kind === 'said');

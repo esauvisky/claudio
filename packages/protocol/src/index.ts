@@ -31,6 +31,34 @@ export type SessionSummary = {
   autoTitle?: string;
   // Set on a session claudio cloned from another when a prompt of that one was edited.
   cloneOf?: CloneOf;
+  // The subagents and workflow runs that are running, or were touched since the session's last prompt. Absent
+  // when the session never started one.
+  agents?: AgentSummary[];
+  workflows?: WorkflowSummary[];
+};
+
+// A subagent: one the Agent tool started, or one agent of a workflow run.
+export type AgentSummary = {
+  agentId: string;
+  label: string;
+  // The kind of agent the Agent tool asked for; absent for a workflow's agents.
+  agentType?: string;
+  // Absent when Claude Code did not record it.
+  model?: string;
+  running: boolean;
+  lastModified: number;
+  // The Agent tool call that started it. Absent for a workflow's agents, and on transcripts from Claude Code
+  // versions that did not record it.
+  toolUseId?: string;
+};
+
+export type WorkflowSummary = {
+  runId: string;
+  // Absent until the run has finished and written its summary.
+  name?: string;
+  running: boolean;
+  lastModified: number;
+  agents: AgentSummary[];
 };
 
 // `messageId` is the parent's prompt that was edited, `promptId` the clone's prompt that replaced it.
@@ -114,6 +142,14 @@ export type ClientMessage =
   | { type: 'editPrompt'; sessionId: string; messageId: string; block: number; text: string }
   // Rewrites the text of one of Claude's replies in the session's transcript, in place.
   | { type: 'editReply'; sessionId: string; messageId: string; block: number; text: string }
+  // Streams the rows a subagent appends to its transcript from now on, as `event` messages of the session.
+  // `runId` names the workflow run of a workflow's agent, null for one the Agent tool started.
+  | { type: 'watchAgent'; sessionId: string; agentId: string; runId: string | null }
+  | { type: 'unwatchAgent'; sessionId: string; agentId: string; runId: string | null }
+  // Stops the subagent the Agent tool call started, in a session the daemon holds.
+  | { type: 'stopAgent'; sessionId: string; toolUseId: string }
+  // Asks the session to pass the text on to its subagent with SendMessage: sent now between turns, queued during one.
+  | { type: 'messageAgent'; sessionId: string; agentId: string; text: string }
   | { type: 'visibility'; sessionId: string; visible: boolean }
   // The end of the conversation has been on screen for a few seconds (true), or has left it (false).
   | { type: 'reading'; sessionId: string; reading: boolean };

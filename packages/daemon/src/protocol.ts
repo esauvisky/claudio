@@ -13,7 +13,9 @@ import type { Seen } from './seen.js';
 import type { Block, Sessions } from './sessions.js';
 import type { Takeover } from './takeover.js';
 import { openTerminalWindow, type TerminalMonitor } from './terminal.js';
-import { rewriteReply } from './transcript.js';
+import { agentTranscriptPath } from './agents.js';
+import { SessionChannel } from './channel.js';
+import { rewriteReply, TranscriptTail } from './transcript.js';
 
 const KEEP_ALIVE_MS = 30_000;
 const TERMINAL_POLL_MS = 250;
@@ -25,7 +27,13 @@ type Client = {
   watching: Set<string>;
   visible: Set<string>;
   reading: Set<string>;
+  // The subagent transcripts the client follows, by agentKey.
+  agents: Map<string, TranscriptTail>;
 };
+
+function agentKey(sessionId: string, agentId: string, runId: string | null): string {
+  return `${sessionId}/${runId}/${agentId}`;
+}
 
 export class ProtocolServer {
   private clients = new Set<Client>();
@@ -47,7 +55,7 @@ export class ProtocolServer {
   }
 
   accept(socket: WebSocket): void {
-    const client: Client = { id: randomUUID(), socket, watching: new Set(), visible: new Set(), reading: new Set() };
+    const client: Client = { id: randomUUID(), socket, watching: new Set(), visible: new Set(), reading: new Set(), agents: new Map() };
     this.clients.add(client);
     this.send(client, { type: 'listPrefs', prefs: this.listPrefs.get() });
     socket.on('message', (data) => {
@@ -144,6 +152,32 @@ export class ProtocolServer {
       }
       case 'editReply':
         await this.editReply(message.sessionId, message.messageId, message.block, message.text);
+        return;
+      case 'watchAgent': {
+        const key = agentKey(message.sessionId, message.agentId, message.runId);
+        if (client.agents.has(key)) return;
+        const channel = new SessionChannel(message.sessionId);
+        channel.subscribe(client.id, (event) => this.send(client, event));
+        const path = agentTranscriptPath(this.catalog.transcriptPath(message.sessionId), message.agentId, message.runId);
+        client.agents.set(key, new TranscriptTail(path, channel));
+        return;
+      }
+      case 'unwatchAgent': {
+        const key = agentKey(message.sessionId, message.agentId, message.runId);
+        client.agents.get(key)!.stop();
+        client.agents.delete(key);
+        return;
+      }
+      case 'stopAgent':
+        await this.sessions.stopTask(message.sessionId, message.toolUseId);
+        return;
+      case 'messageAgent':
+        if (!this.sessions.has(message.sessionId)) await this.open(message.sessionId);
+        this.sessions.enqueue(
+          message.sessionId,
+          `Pass the message below on to your subagent ${message.agentId} with SendMessage, word for word, and do nothing else with it.\n\n${message.text}`,
+          [],
+        );
         return;
       case 'visibility':
         if (client.visible.has(message.sessionId) === message.visible) return;
@@ -275,5 +309,6 @@ export class ProtocolServer {
       this.push.setVisible(sessionId, false);
     }
     for (const sessionId of client.reading) this.seen.setReading(sessionId, false);
+    for (const tail of client.agents.values()) tail.stop();
   }
 }

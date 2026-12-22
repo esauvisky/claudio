@@ -43,6 +43,16 @@ export function isDescendantOf(pid: number, ancestor: number): boolean {
   return false;
 }
 
+// When the system booted, in ms, and how many clock ticks a second /proc counts in: a process's start time in
+// /proc is in ticks since boot. Linux reports 100 ticks a second on every architecture.
+const BOOTED_AT = Number(/^btime (\d+)$/m.exec(readFileSync('/proc/stat', 'utf8'))![1]) * 1000;
+const TICKS_PER_SECOND = 100;
+
+// When a registered process started, in ms since the epoch.
+export function startedAt(entry: RegistryEntry): number {
+  return BOOTED_AT + (Number(entry.procStart) / TICKS_PER_SECOND) * 1000;
+}
+
 export function ownerOf(entry: RegistryEntry, daemonPid: number): 'daemon' | 'terminal' {
   return isDescendantOf(entry.pid, daemonPid) ? 'daemon' : 'terminal';
 }
@@ -143,6 +153,29 @@ export class Catalog {
 
   async history(sessionId: string): Promise<SessionMessage[]> {
     return getSessionMessages(sessionId);
+  }
+
+  // When the process that holds each live session started, by session id; the earliest when two hold one.
+  processesStartedAt(): Map<string, number> {
+    const started = new Map<string, number>();
+    for (const entry of registryEntries().filter(isProcessAlive)) {
+      const at = startedAt(entry);
+      const earlier = started.get(entry.sessionId);
+      if (earlier === undefined || at < earlier) started.set(entry.sessionId, at);
+    }
+    return started;
+  }
+
+  // Every session's transcript, by session id, found with one pass over the projects folder.
+  transcriptPaths(): Map<string, string> {
+    const projectsDir = join(homedir(), '.claude', 'projects');
+    const paths = new Map<string, string>();
+    for (const project of readdirSync(projectsDir)) {
+      for (const name of readdirSync(join(projectsDir, project))) {
+        if (name.endsWith('.jsonl')) paths.set(name.slice(0, -'.jsonl'.length), join(projectsDir, project, name));
+      }
+    }
+    return paths;
   }
 
   transcriptPath(sessionId: string): string {

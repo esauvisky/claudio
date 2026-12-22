@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
-import type { AnswerPayload, ListFilters, ListHolder, ListSection, ListView, PendingRequest, SessionSummary } from '@claudio/protocol';
+import type { AgentSummary, AnswerPayload, ListFilters, ListHolder, ListSection, ListView, PendingRequest, SessionSummary, WorkflowSummary } from '@claudio/protocol';
 import { postJson } from '../api.js';
 import { activityName } from '../chat.js';
 import { BranchIcon, ChevronIcon, CloseIcon, FilterIcon, PlusIcon, StarIcon, TerminalIcon } from '../icons.js';
@@ -89,6 +89,107 @@ function nested(list: SessionSummary[]): Array<{ session: SessionSummary; depth:
     if (session.cloneOf === undefined || !ids.has(session.cloneOf.sessionId)) visit(session, 0);
   }
   return ordered;
+}
+
+// How many subagents or workflow runs show under a row before the rest fold into "more".
+const CHILDREN_SHOWN = 5;
+
+// Rows under a session or a workflow run, the first few showing and the rest behind a "more" toggle.
+function Children<T>({ items, render }: { items: T[]; render: (item: T) => ReactNode }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, CHILDREN_SHOWN);
+  return (
+    <>
+      {shown.map(render)}
+      {items.length > CHILDREN_SHOWN && (
+        <button className="text-button child-more" onClick={() => setAll(!all)}>
+          {all ? 'Show fewer' : `${items.length - CHILDREN_SHOWN} more`}
+        </button>
+      )}
+    </>
+  );
+}
+
+// A subagent or a workflow run under its session: running ones pulse, finished ones are greyed out.
+function ChildRow({ to, label, meta, running, active, depth }: { to: string; label: string; meta: string; running: boolean; active: boolean; depth: number }) {
+  return (
+    <div className="row child-row" data-running={running ? '' : undefined} style={{ '--depth': depth } as CSSProperties}>
+      <Link to={to} className="row-link" aria-current={active ? 'page' : undefined}>
+        <span className="dot" data-state={running ? 'running' : undefined} />
+        <span className="row-title">{label}</span>
+        <span className="row-sub">
+          <span>{running ? 'working' : 'finished'}</span>
+          {meta.length > 0 && <span>{meta}</span>}
+        </span>
+      </Link>
+    </div>
+  );
+}
+
+function agentMeta(agent: AgentSummary, now: number): string {
+  return [agent.agentType, agent.model, agent.running ? null : ago(agent.lastModified, now)].filter((part) => part !== null && part !== undefined).join(' · ');
+}
+
+function SessionChildren({ session, depth, activePath, now }: { session: SessionSummary; depth: number; activePath: string; now: number }) {
+  type Child = { kind: 'agent'; agent: AgentSummary } | { kind: 'workflow'; workflow: WorkflowSummary };
+  // Absent when the session never started one.
+  const children: Child[] = [
+    ...(session.workflows === undefined ? [] : session.workflows.map((workflow): Child => ({ kind: 'workflow', workflow }))),
+    ...(session.agents === undefined ? [] : session.agents.map((agent): Child => ({ kind: 'agent', agent }))),
+  ];
+  if (children.length === 0) return null;
+  const base = `/s/${session.sessionId}`;
+  return (
+    <Children
+      items={children}
+      render={(child) => {
+        if (child.kind === 'agent') {
+          const to = `${base}/agent/${child.agent.agentId}`;
+          return (
+            <ChildRow
+              key={child.agent.agentId}
+              to={to}
+              label={child.agent.label}
+              meta={agentMeta(child.agent, now)}
+              running={child.agent.running}
+              active={activePath === to}
+              depth={depth + 1}
+            />
+          );
+        }
+        const { workflow } = child;
+        return (
+          <div className="child-group" key={workflow.runId}>
+            <ChildRow
+              to={base}
+              label={workflow.name === undefined ? 'Workflow' : `Workflow ${workflow.name}`}
+              meta={`${workflow.agents.length} ${workflow.agents.length === 1 ? 'agent' : 'agents'}${workflow.running ? '' : ` · ${ago(workflow.lastModified, now)}`}`}
+              running={workflow.running}
+              active={false}
+              depth={depth + 1}
+            />
+            <Children
+              items={workflow.agents}
+              render={(agent) => {
+                const to = `${base}/workflow/${workflow.runId}/agent/${agent.agentId}`;
+                return (
+                  <ChildRow
+                    key={agent.agentId}
+                    to={to}
+                    label={agent.label}
+                    meta={agentMeta(agent, now)}
+                    running={agent.running}
+                    active={activePath === to}
+                    depth={depth + 2}
+                  />
+                );
+              }}
+            />
+          </div>
+        );
+      }}
+    />
+  );
 }
 
 function Row({ session, depth, active, favorite, now }: { session: SessionSummary; depth: number; active: boolean; favorite: boolean; now: number }) {
@@ -229,6 +330,8 @@ function NeedsYouCard({ session, favorite, now, onChanged }: { session: SessionS
 type Props = {
   sessions: SessionSummary[];
   activeId: string | null;
+  // The open page, so a subagent's row can show as open.
+  activePath: string;
   // The model Deep search asks; null while it is off in Settings.
   searchModel: string | null;
   onChanged: () => void;
@@ -366,7 +469,7 @@ export function ViewSwitch() {
   );
 }
 
-export default function Sessions({ sessions, activeId, searchModel, onChanged }: Props) {
+export default function Sessions({ sessions, activeId, activePath, searchModel, onChanged }: Props) {
   const [query, setQuery] = useState('');
   const [deep, setDeep] = useState<Deep>({ status: 'idle' });
   const { view, filters, collapsed, folders: toggled } = useListPrefs();
@@ -401,7 +504,10 @@ export default function Sessions({ sessions, activeId, searchModel, onChanged }:
   const folders = Map.groupBy(visible, (session) => session.cwd);
 
   const row = (session: SessionSummary, depth = 0) => (
-    <Row session={session} depth={depth} active={session.sessionId === activeId} favorite={favorites.has(session.sessionId)} now={now} key={session.sessionId} />
+    <div className="row-group" key={session.sessionId}>
+      <Row session={session} depth={depth} active={activePath === `/s/${session.sessionId}`} favorite={favorites.has(session.sessionId)} now={now} />
+      <SessionChildren session={session} depth={depth} activePath={activePath} now={now} />
+    </div>
   );
 
   // A section folds away when the owner closes it, on every device.

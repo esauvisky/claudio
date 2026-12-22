@@ -56,6 +56,8 @@ type LiveSession = {
   chosen: { model: string | null; effort: string | null };
   // A session claudio created has no transcript until its first prompt is sent.
   created: boolean;
+  // The task each background task's tool call started, by the call's id, for stopping it.
+  tasks: Map<string, string>;
 };
 
 // What a restart has to carry over for a session the daemon holds, since only the old Claude process knew it.
@@ -332,6 +334,13 @@ export class Sessions {
     });
   }
 
+  async stopTask(sessionId: string, toolUseId: string): Promise<void> {
+    const session = this.get(sessionId);
+    const taskId = session.tasks.get(toolUseId);
+    if (taskId === undefined) throw new Error('This agent was not started by the Claude process claudio runs for the session now, so it cannot be stopped from here.');
+    await session.query.stopTask(taskId);
+  }
+
   async interrupt(sessionId: string): Promise<void> {
     const session = this.get(sessionId);
     session.interrupted = true;
@@ -443,6 +452,7 @@ export class Sessions {
       lastTurnEmpty: false,
       chosen: { model: null, effort: null },
       created: identity.sessionId !== undefined,
+      tasks: new Map(),
       // Settings, permission mode, plugins, agents and hooks are left out on purpose: the CLI then loads them
       // exactly as it does in a terminal. The user's own MCP servers still load; claudio adds one of its own.
       // The env is the daemon's own plus the session's id, which `claudio restart` run in the session reads.
@@ -543,6 +553,11 @@ export class Sessions {
     // A status message names the permission mode only when the mode changed.
     if (message.type === 'system' && message.subtype === 'status' && message.permissionMode !== undefined) {
       this.setSettings(session, { permissionMode: message.permissionMode });
+      return;
+    }
+    // A task with no tool call behind it, such as a Monitor, has no row to stop it from.
+    if (message.type === 'system' && message.subtype === 'task_started' && message.tool_use_id !== undefined) {
+      session.tasks.set(message.tool_use_id, message.task_id);
       return;
     }
     if (message.type === 'system' && message.subtype === 'commands_changed') {

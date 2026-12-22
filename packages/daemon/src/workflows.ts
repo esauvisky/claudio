@@ -233,6 +233,21 @@ export function readWorkflow(sessionDir: string, runId: string): WorkflowRunReco
   };
 }
 
+// The messages of a subagent's transcript. Every row is marked isSidechain because it belongs to a subagent;
+// in that agent's own transcript its rows are the primary thread, so the mark goes.
+export function readAgentMessages(path: string): unknown[] {
+  const messages: unknown[] = [];
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
+    if (line.length === 0) continue;
+    const row = JSON.parse(line) as Record<string, unknown>;
+    if (row.type !== 'user' && row.type !== 'assistant') continue;
+    if (row.isMeta === true || row.isSynthetic === true) continue;
+    const { isSidechain: _ignored, ...clean } = row;
+    messages.push(clean);
+  }
+  return messages;
+}
+
 export function readWorkflowAgent(sessionDir: string, runId: string, agentId: string): WorkflowAgentTranscript | null {
   if (!isValidRunId(runId)) throw new Error(`invalid workflow run id: ${runId}`);
   if (!isValidAgentId(agentId)) throw new Error(`invalid workflow agent id: ${agentId}`);
@@ -240,18 +255,7 @@ export function readWorkflowAgent(sessionDir: string, runId: string, agentId: st
   const transcriptPath = join(subagentDir, `agent-${agentId}.jsonl`);
   if (!existsSync(transcriptPath)) return null;
 
-  const messages: unknown[] = [];
-  for (const line of readFileSync(transcriptPath, 'utf8').split('\n')) {
-    if (line.length === 0) continue;
-    const row = JSON.parse(line) as Record<string, unknown>;
-    if (row.type !== 'user' && row.type !== 'assistant') continue;
-    if (row.isMeta === true || row.isSynthetic === true) continue;
-    // Workflow agent transcripts mark every row isSidechain: true because they belong to a subagent;
-    // when viewing that agent's own transcript, its rows are the primary thread.
-    const { isSidechain: _ignored, ...clean } = row;
-    messages.push(clean);
-  }
-
+  const messages = readAgentMessages(transcriptPath);
   const journal = readJournal(subagentDir);
   const resultEntry = journal.findLast((entry) => entry.type === 'result' && entry.agentId === agentId);
   return {
