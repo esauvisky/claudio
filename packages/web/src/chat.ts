@@ -66,6 +66,8 @@ function toolPreview(name: string, args: Record<string, unknown>): string {
     if (meta.name !== null) return meta.name;
     if (meta.description !== null) return meta.description;
   }
+  // SendMessage and some MCP tools take an optional one-line summary of the call, written for this row.
+  if (typeof args.summary === 'string' && args.summary.trim().length > 0) return args.summary.trim();
   // Bash, Agent and many MCP tools take an optional description of the call, which reads better than its command.
   if (typeof args.description === 'string' && args.description.trim().length > 0) return args.description.trim();
   // The first string argument is the command, path or pattern for nearly every tool.

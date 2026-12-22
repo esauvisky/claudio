@@ -177,6 +177,15 @@ function taskOf(step: Step, tasks: Map<string, Task>): Task | undefined {
   return step.toolUseId === null ? undefined : tasks.get(step.toolUseId);
 }
 
+// The harness writes a SendMessage call back with fields derived from its own: the recipient again, and the
+// message cut short as content.
+const SEND_MESSAGE_ECHOES = ['type', 'recipient', 'recipient_kind', 'content'];
+
+function shownArgs(step: Step): Record<string, unknown> {
+  if (step.name !== 'SendMessage') return step.args;
+  return Object.fromEntries(Object.entries(step.args).filter(([name]) => !SEND_MESSAGE_ECHOES.includes(name)));
+}
+
 // One tool call, or one stretch of thinking: a row that opens to its arguments and its result. Images a
 // tool returned show under the row without opening it.
 function ToolRow({ step, task, pending, onOpenImage }: { step: Step; task: Task | undefined; pending: Pending; onOpenImage: OpenImage }) {
@@ -190,7 +199,7 @@ function ToolRow({ step, task, pending, onOpenImage }: { step: Step; task: Task 
           <StepStatus step={step} task={task} pending={pending} />
           <ChevronIcon className="tool-chevron" />
         </summary>
-        {Object.keys(step.args).length > 0 ? <Fields args={step.args} /> : step.input.length > 0 && <pre>{step.input}</pre>}
+        {Object.keys(step.args).length > 0 ? <Fields args={shownArgs(step)} /> : step.input.length > 0 && <pre>{step.input}</pre>}
         {step.result !== null && step.result.text.length > 0 && (
           <>
             <p className="tool-label">{step.result.isError ? 'Error' : 'Result'}</p>
@@ -202,7 +211,9 @@ function ToolRow({ step, task, pending, onOpenImage }: { step: Step; task: Task 
             <p className="tool-label">Task</p>
             <p className="task">
               {task.status}
-              {doing !== null && ` · ${doing}`} · {task.toolUses} {task.toolUses === 1 ? 'tool' : 'tools'} · {duration(task.durationMs)}
+              {doing !== null && ` · ${doing}`}
+              {/* A task reports its counts with its first progress, after its first tool; a resumed agent starts again from none. */}
+              {task.durationMs > 0 && ` · ${task.toolUses} ${task.toolUses === 1 ? 'tool' : 'tools'} · ${duration(task.durationMs)}`}
             </p>
           </>
         )}

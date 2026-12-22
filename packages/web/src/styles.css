@@ -3088,6 +3088,7 @@ textarea:disabled {
 }
 
 .task {
+  padding: 4px 12px 10px;
   color: var(--soft);
   font-size: var(--t-xs);
   font-variant-numeric: tabular-nums;
