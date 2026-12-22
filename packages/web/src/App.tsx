@@ -7,7 +7,7 @@ import Session from './components/Session.js';
 import Sessions, { ViewSwitch } from './components/Sessions.js';
 import Settings from './components/Settings.js';
 import { GearIcon, LogoMark, Wordmark } from './icons.js';
-import { Link, usePath } from './nav.js';
+import { Link, navigate, usePath } from './nav.js';
 import { SIDE_WIDTH, setSideWidth, useSideWidth } from './prefs.js';
 
 const REFRESH_MS = 5000;
@@ -47,6 +47,32 @@ export default function App() {
     };
   }, [paired, refresh]);
 
+  const sessionId = path.startsWith('/s/') ? path.slice('/s/'.length) : null;
+  useEffect(() => {
+    // Alt+Up and Alt+Down step through the sessions the sidebar shows, in its order.
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+      // A card links to its session more than once.
+      const paths = [
+        ...new Set([...document.querySelectorAll<HTMLAnchorElement>('.side .row-link, .side .card-head')].map((link) => link.pathname)),
+      ];
+      if (paths.length === 0) return;
+      event.preventDefault();
+      const index = sessionId === null ? -1 : paths.indexOf(`/s/${sessionId}`);
+      const next =
+        index === -1
+          ? event.key === 'ArrowDown'
+            ? 0
+            : paths.length - 1
+          : Math.max(0, Math.min(paths.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)));
+      navigate(paths[next]!);
+      document.querySelector(`.side a[href="${paths[next]}"]`)!.scrollIntoView({ block: 'nearest' });
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sessionId]);
+
   const onSettings = path === '/settings';
   useEffect(() => {
     // Read again on leaving the settings screen, where the Deep search model is picked.
@@ -72,7 +98,6 @@ export default function App() {
     );
   }
 
-  const sessionId = path.startsWith('/s/') ? path.slice('/s/'.length) : null;
   // /new/<folder> is New session with that folder already picked.
   const newSession = path === '/new' || path.startsWith('/new/');
   const view = sessionId !== null ? 'session' : newSession ? 'new' : path === '/settings' ? 'settings' : 'list';
