@@ -1,4 +1,4 @@
-import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
@@ -31,6 +31,12 @@ const COOKIE = 'claudio_token';
 const YEAR_SECONDS = 365 * 24 * 60 * 60;
 const UPLOADS_DIR = join(homedir(), '.cache', 'claudio', 'uploads');
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../web/dist');
+// The protocol types this daemon started with, hashed the same way the web build hashes the ones it was built with.
+// Every response carries it, so a page from another build says so instead of waiting on messages that never come.
+const PROTOCOL_HASH = createHash('sha256')
+  .update(readFileSync(join(dirname(fileURLToPath(import.meta.resolve('@claudio/protocol'))), 'index.d.ts')))
+  .digest('hex')
+  .slice(0, 12);
 const FILE_TYPES: Record<string, string> = {
   png: 'image/png',
   jpg: 'image/jpeg',
@@ -84,6 +90,9 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
   await app.register(fastifyMultipart, { limits: { fileSize: config.uploadMaxBytes } });
   await app.register(fastifyWebsocket);
   await app.register(fastifyStatic, { root: WEB_ROOT });
+  app.addHook('onSend', async (_request, reply) => {
+    reply.header('x-claudio-protocol', PROTOCOL_HASH);
+  });
 
   // The token cookie is the only credential, so every API route and the socket check it; the origin check
   // keeps another site opened in the same browser from using that cookie.
