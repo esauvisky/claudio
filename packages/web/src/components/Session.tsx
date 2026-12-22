@@ -302,6 +302,21 @@ export default function Session({ sessionId, summary, onStateChange }: Props) {
     measure();
   }, [segments, requests]);
 
+  // The working line, queued prompts and notices change the height without a new segment, and so does a composer that
+  // grows or a keyboard that opens: a view that follows the end keeps following it.
+  useEffect(() => {
+    const element = chat.current!;
+    const observer = new ResizeObserver(() => {
+      if (!stickToBottom.current) return;
+      if (element.querySelector('.request') !== null) showRequest();
+      else element.scrollTop = element.scrollHeight;
+      measure();
+    });
+    observer.observe(element);
+    observer.observe(element.querySelector('.column')!);
+    return () => observer.disconnect();
+  }, []);
+
   const send = (message: ClientMessage): void => {
     setError('');
     connection.current!.send(message);
