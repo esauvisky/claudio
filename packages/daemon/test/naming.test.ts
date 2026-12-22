@@ -2,7 +2,7 @@ import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { emptyScan, nextThreshold, scanTranscript } from '../src/naming.js';
+import { emptyScan, scanTranscript } from '../src/naming.js';
 
 const row = (value: object): string => `${JSON.stringify(value)}\n`;
 const prompt = (text: string, timestamp: string) =>
@@ -13,12 +13,6 @@ const reply = (text: string) =>
     timestamp: '2026-12-19T10:00:00.000Z',
     message: { content: [{ type: 'text', text }, { type: 'tool_use', name: 'Read', input: {} }] },
   });
-
-describe('nextThreshold', () => {
-  it('is the next power of 3 above the prompt count at the last naming', () => {
-    expect([0, 1, 2, 3, 8, 9, 26, 27].map(nextThreshold)).toEqual([1, 3, 3, 9, 9, 27, 27, 81]);
-  });
-});
 
 describe('scanTranscript', () => {
   it('counts real prompts across sweeps, keeps the last ones and the last reply, and rereads a half-written row', () => {

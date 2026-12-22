@@ -18,11 +18,10 @@ const SYSTEM_PROMPT =
 
 type StoredSettings = Pick<DaemonSettings, 'namingModel'>;
 
-// prompts is the session's prompt count when it was named.
-type Names = Record<string, { title: string; prompts: number }>;
+type Names = Record<string, { title: string }>;
 
 // A session about to be named. `current` is its name so far; absent for one that was never named.
-type Due = { sessionId: string; cwd: string; prompts: number; recent: string[]; reply: string; current: string | undefined };
+type Due = { sessionId: string; cwd: string; recent: string[]; reply: string; current: string | undefined };
 
 // What naming needs from a transcript, kept up to date by reading only what was appended since the last sweep.
 export type TranscriptScan = {
@@ -36,11 +35,9 @@ export function emptyScan(): TranscriptScan {
   return { offset: 0, prompts: 0, recent: [], lastReply: '' };
 }
 
-// A session is named at its 1st, 3rd, 9th, 27th... prompt, so long sessions cost few calls.
-export function nextThreshold(prompts: number): number {
-  let threshold = 1;
-  while (threshold <= prompts) threshold *= 3;
-  return threshold;
+// A fenced block in a prompt is usually pasted output, often from another session, and says little about the task.
+function withoutCode(text: string): string {
+  return text.replace(/```[\s\S]*?(```|$)/g, '').trim();
 }
 
 export function scanTranscript(path: string, scan: TranscriptScan): void {
@@ -76,12 +73,13 @@ export function scanTranscript(path: string, scan: TranscriptScan): void {
     // Slash commands, their output and injected reminders arrive as prompts wrapped in tags; they are not the user's words.
     if (text.startsWith('<')) continue;
     scan.prompts += 1;
-    scan.recent = [...scan.recent, text.slice(0, PROMPT_CHARS)].slice(-RECENT_PROMPTS);
+    const words = withoutCode(text);
+    if (words.length > 0) scan.recent = [...scan.recent, words.slice(0, PROMPT_CHARS)].slice(-RECENT_PROMPTS);
   }
 }
 
-// Names a session with a model the user picked: as claudio sends its 1st, 3rd, 9th, 27th... prompt, and when
-// claudio takes it over from a terminal.
+// Names a session with a model the user picked: as claudio sends each prompt, and when claudio takes it over from
+// a terminal. The model keeps the current name while it still fits.
 export class Naming {
   private settingsPath = join(stateDir(), 'settings.json');
   private namesPath = join(stateDir(), 'names.json');
@@ -128,21 +126,19 @@ export class Naming {
   private async prompt(sessionId: string, cwd: string, scan: TranscriptScan, text: string): Promise<void> {
     const { namingModel } = this.stored;
     if (namingModel === null) return;
-    // A slash command or a prompt that is only attachments is not counted, as in the transcript scan.
-    if (text.length === 0 || text.startsWith('/')) return;
-    const named = this.names[sessionId];
-    const prompts = scan.prompts + 1;
-    // A session that was never named is due at its first prompt.
-    if (prompts < nextThreshold(named === undefined ? 0 : named.prompts)) return;
-    const recent = [...scan.recent, text.slice(0, PROMPT_CHARS)].slice(-RECENT_PROMPTS);
+    // A slash command, and a prompt with nothing but attachments or code, says nothing new about the task.
+    if (text.startsWith('/')) return;
+    const words = withoutCode(text);
+    if (words.length === 0) return;
+    const recent = [...scan.recent, words.slice(0, PROMPT_CHARS)].slice(-RECENT_PROMPTS);
     try {
-      await this.name(namingModel, { sessionId, cwd, prompts, recent, reply: scan.lastReply, current: named?.title });
+      await this.name(namingModel, { sessionId, cwd, recent, reply: scan.lastReply, current: this.names[sessionId]?.title });
     } catch (error) {
       this.failed(error);
     }
   }
 
-  // Names one session now, whatever its prompt count. Asked for when a session is taken over from a terminal:
+  // Names one session now. Asked for when a session is taken over from a terminal:
   // its prompts there never passed through claudio.
   async nameNow(sessionId: string): Promise<void> {
     const { namingModel } = this.stored;
@@ -156,7 +152,6 @@ export class Naming {
       await this.name(namingModel, {
         sessionId,
         cwd: session.cwd!,
-        prompts: scan.prompts,
         recent: scan.recent,
         reply: scan.lastReply,
         current: this.names[sessionId]?.title,
@@ -208,7 +203,7 @@ export class Naming {
     if (result === undefined) throw new Error('the naming call ended without a result');
     if (result.subtype !== 'success') throw new Error(`the naming call failed (${result.subtype}): ${result.errors.join('; ')}`);
     if (result.is_error) throw new Error(`the naming call failed: ${result.result}`);
-    this.names[due.sessionId] = { title: result.result.trim(), prompts: due.prompts };
+    this.names[due.sessionId] = { title: result.result.trim() };
     writeFileSync(this.namesPath, JSON.stringify(this.names, null, 2));
     this.lastRun = Date.now();
     this.lastError = null;
