@@ -320,7 +320,8 @@ export type Segment =
   | { kind: 'said'; key: string; text: string; attachments: SaidAttachment[]; at?: number }
   | { kind: 'reply'; key: string; text: string; at?: number }
   | { kind: 'note'; key: string; label: string }
-  | { kind: 'work'; key: string; steps: Step[] };
+  // `at` is when the run last moved: its latest call or result.
+  | { kind: 'work'; key: string; steps: Step[]; at?: number };
 
 function xmlTag(text: string, tag: string): string | null {
   const open = `<${tag}>`;
@@ -383,11 +384,18 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
   const prefix = folder === null || folder.length === 0 ? null : `${folder}/`;
   const segments: Segment[] = [];
   const stepsById = new Map<string, Step>();
+  // The run each tool call is in, so its result moves that run's time.
+  const workById = new Map<string, Extract<Segment, { kind: 'work' }>>();
 
-  const addStep = (step: Step): void => {
-    const last = segments.at(-1);
-    if (last !== undefined && last.kind === 'work') last.steps.push(step);
-    else segments.push({ kind: 'work', key: step.key, steps: [step] });
+  const addStep = (step: Step, at: number | undefined): Extract<Segment, { kind: 'work' }> => {
+    let work = segments.at(-1);
+    if (work === undefined || work.kind !== 'work') {
+      work = { kind: 'work', key: step.key, steps: [] };
+      segments.push(work);
+    }
+    work.steps.push(step);
+    if (at !== undefined) work.at = at;
+    return work;
   };
 
   for (const item of items) {
@@ -415,7 +423,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
             return;
           }
           if (item.origin !== undefined && item.origin.kind === 'task-notification') {
-            addStep(taskNotificationStep(key, block.text));
+            addStep(taskNotificationStep(key, block.text), item.at);
             return;
           }
           if (item.origin !== undefined && item.origin.kind === 'peer') {
@@ -432,7 +440,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
               args: { from: sender },
               input: '',
               result: { text: body, pictures: [], isError: false },
-            });
+            }, item.at);
             return;
           }
           if (item.origin !== undefined && item.origin.kind === 'channel') {
@@ -446,7 +454,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
               args: { server: item.origin.server },
               input: '',
               result: { text: block.text, pictures: [], isError: false },
-            });
+            }, item.at);
             return;
           }
           const localTag = block.text.startsWith('<local-command-stdout>')
@@ -492,7 +500,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
         case 'thinking':
           // Stored transcripts keep only the signature of a thinking block, so its text is empty there.
           if (block.text.length > 0) {
-            addStep({ key, kind: 'thinking', toolUseId: null, tool: 'Thinking', name: 'Thinking', preview: block.text, args: {}, input: block.text, result: null });
+            addStep({ key, kind: 'thinking', toolUseId: null, tool: 'Thinking', name: 'Thinking', preview: block.text, args: {}, input: block.text, result: null }, item.at);
           }
           return;
         case 'tool_use': {
@@ -508,15 +516,19 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
             result: null,
           };
           stepsById.set(block.id, step);
-          addStep(step);
+          workById.set(block.id, addStep(step, item.at));
           return;
         }
         case 'tool_result': {
           const result = { text: block.text, pictures: block.pictures, isError: block.isError };
           const step = stepsById.get(block.toolUseId);
           // The call is missing when a client joins mid-turn and the replay starts after it.
-          if (step === undefined) addStep({ key, kind: 'tool', toolUseId: block.toolUseId, tool: '', name: 'Tool result', preview: '', args: {}, input: '', result });
-          else step.result = result;
+          if (step === undefined) {
+            addStep({ key, kind: 'tool', toolUseId: block.toolUseId, tool: '', name: 'Tool result', preview: '', args: {}, input: '', result }, item.at);
+            return;
+          }
+          step.result = result;
+          if (item.at !== undefined) workById.get(block.toolUseId)!.at = item.at;
           return;
         }
         case 'other':
@@ -636,9 +648,10 @@ export function groupTurns(segments: Segment[]): TurnGroup[] {
       groups.push(current);
     }
     current.segments.push(segment);
-    if (segment.kind === 'reply' && segment.at !== undefined) {
+    if ((segment.kind === 'reply' || segment.kind === 'work') && segment.at !== undefined) {
       if (current.startedAt === undefined) current.startedAt = segment.at;
-      current.endedAt = segment.at;
+      // A call's result can arrive after text that follows the call.
+      current.endedAt = current.endedAt === undefined ? segment.at : Math.max(current.endedAt, segment.at);
     }
   }
 

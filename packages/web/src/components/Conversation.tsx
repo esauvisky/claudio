@@ -550,7 +550,13 @@ export default function Conversation({
 
   return (
     <>
-      {turns.map((turn) => {
+      {turns.map((turn, turnIndex) => {
+        // A turn is still going while the session works on it: the last one, or one with a call that has not
+        // answered, since prompts sent during a turn start turns of their own after it. It has no finish time yet.
+        const unfinished =
+          pending !== null &&
+          (turnIndex === turns.length - 1 ||
+            turn.segments.some((seg) => seg.kind === 'work' && seg.steps.some((step) => step.kind !== 'thinking' && step.result === null)));
         // Identify the last finished work-group in this turn that has regular (non-image, non-workflow) steps,
         // so it can carry the turn's finish time and duration on its own line with zero extra height.
         let lastWorkKey: string | null = null;
@@ -561,7 +567,8 @@ export default function Conversation({
           const regular = seg.steps.filter((s) => s.kind !== 'image' && s.tool !== 'Workflow');
           if (regular.length > 0) lastWorkKey = seg.key;
         }
-        const showDurationOnUser = lastWorkKey === null && turn.durationMs !== undefined;
+        if (unfinished) lastWorkKey = null;
+        const showDurationOnUser = !unfinished && lastWorkKey === null && turn.durationMs !== undefined;
 
         return (
           <section className="turn-block" key={turn.key}>
