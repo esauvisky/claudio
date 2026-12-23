@@ -1,7 +1,7 @@
 import { type CSSProperties, type ReactNode, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 import hljs from 'highlight.js/lib/common';
-import { marked } from 'marked';
+import { type Token, marked } from 'marked';
 import { postJson } from '../api.js';
 import { type Picture, type Segment, type Step, type Task, activityName, activityWords, currentTurnSteps, groupTurns } from '../chat.js';
 import { CheckIcon, ChevronIcon, CopyIcon, PencilIcon } from '../icons.js';
@@ -58,21 +58,40 @@ function flashCopied(button: HTMLElement): void {
   }, COPIED_MS);
 }
 
+// Questions are mostly written as plain text, where <name> is a placeholder and __DEV__ a name: both show as typed.
+function showAsTyped(token: Token): void {
+  if (token.type === 'html' || (token.type === 'strong' && token.raw.startsWith('__'))) {
+    Object.assign(token, { type: 'text', text: token.raw, tokens: undefined });
+  }
+}
+
+// The label or description of an option: only what fits inside a line, and no links, since the whole option is one control.
+export function optionHtml(text: string): string {
+  return DOMPurify.sanitize(marked.parseInline(text, { async: false, walkTokens: showAsTyped }), {
+    ALLOWED_TAGS: ['strong', 'em', 'del', 'code'],
+    ALLOWED_ATTR: [],
+  });
+}
+
 // Memoised because a streaming reply re-renders the whole conversation on every delta.
-const Markdown = memo(function Markdown({
+export const Markdown = memo(function Markdown({
   text,
+  question = false,
   sessionId,
   onOpenImage,
   onError,
 }: {
   text: string;
+  question?: boolean;
   sessionId: string;
   onOpenImage: OpenImage;
   onError: (message: string) => void;
 }) {
   const parsed = marked.parse(text, {
     async: false,
+    breaks: question,
     walkTokens: (token) => {
+      if (question) showAsTyped(token);
       if (token.type === 'image' && !/^(https?|data):/.test(token.href)) token.href = filesUrl(sessionId, token.href);
       if (token.type === 'link' && token.href.startsWith('file://')) {
         // Marked leaves title null or undefined when the markdown link has no explicit title.

@@ -6,6 +6,7 @@ import { BranchIcon, CheckIcon, ChevronIcon, CloseIcon, FilterIcon, PlusIcon, St
 import { Link, navigate } from '../nav.js';
 import { toggleFavorite, updateListPrefs, useFavorites, useListPrefs } from '../prefs.js';
 import { ago, clock, span, useNow } from '../time.js';
+import { Markdown, optionHtml } from './Conversation.js';
 
 export function folderName(cwd: string): string {
   // cwd is empty for transcripts written before Claude Code recorded it
@@ -279,7 +280,7 @@ function SwipeToRead({ sessionId, onChanged, children }: { sessionId: string; on
   );
 }
 
-type Question = { question: string; multiSelect: boolean; options: Array<{ label: string; description: string }> };
+type Question = { question: string; header: string; multiSelect: boolean; options: Array<{ label: string; description: string }> };
 
 // A permission, or a single question with one answer to pick, fits a row of buttons; anything longer is answered in the session.
 function fitsInline(request: PendingRequest): boolean {
@@ -288,7 +289,19 @@ function fitsInline(request: PendingRequest): boolean {
   return questions.length === 1 && !questions[0]!.multiSelect;
 }
 
-function InlineAnswer({ request, busy, onAnswer }: { request: PendingRequest; busy: boolean; onAnswer: (result: AnswerPayload) => void }) {
+function InlineAnswer({
+  request,
+  sessionId,
+  busy,
+  onAnswer,
+  onError,
+}: {
+  request: PendingRequest;
+  sessionId: string;
+  busy: boolean;
+  onAnswer: (result: AnswerPayload) => void;
+  onError: (message: string) => void;
+}) {
   if (request.kind === 'permission') {
     const permission = request.payload as { toolName: string; input: Record<string, unknown>; canAlwaysAllow: boolean };
     const target = Object.values(permission.input).find((value) => typeof value === 'string');
@@ -317,7 +330,11 @@ function InlineAnswer({ request, busy, onAnswer }: { request: PendingRequest; bu
   const question = (request.payload as { questions: Question[] }).questions[0]!;
   return (
     <>
-      <p className="card-ask">{question.question}</p>
+      <div>
+        <p className="card-ask">{question.header}</p>
+        {/* The image viewer belongs to the session, so an image opens the session. */}
+        <Markdown text={question.question} question sessionId={sessionId} onOpenImage={() => navigate(`/s/${sessionId}`)} onError={onError} />
+      </div>
       <div className="card-options">
         {question.options.map((option) => (
           <button
@@ -326,8 +343,8 @@ function InlineAnswer({ request, busy, onAnswer }: { request: PendingRequest; bu
             disabled={busy}
             onClick={() => onAnswer({ kind: 'question', answers: { [question.question]: option.label } })}
           >
-            <span className="option-label">{option.label}</span>
-            {option.description.length > 0 && <span className="option-desc">{option.description}</span>}
+            <span className="option-label" dangerouslySetInnerHTML={{ __html: optionHtml(option.label) }} />
+            {option.description.length > 0 && <span className="option-desc" dangerouslySetInnerHTML={{ __html: optionHtml(option.description) }} />}
           </button>
         ))}
       </div>
@@ -364,7 +381,7 @@ function NeedsYouCard({ session, favorite, now, onChanged }: { session: SessionS
         <FavoriteButton sessionId={session.sessionId} favorite={favorite} />
       </div>
       {session.state === 'conflict' && <p className="card-note">Close the extra terminal, then continue here.</p>}
-      {inline && <InlineAnswer request={session.request!} busy={busy} onAnswer={answer} />}
+      {inline && <InlineAnswer request={session.request!} sessionId={session.sessionId} busy={busy} onAnswer={answer} onError={setError} />}
       {session.state === 'waiting' && session.owner === 'daemon' && !inline && (
         <Link to={open} className="text-button card-open">
           Open to answer

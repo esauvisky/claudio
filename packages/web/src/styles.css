@@ -16,6 +16,7 @@
   --amber-text: #a14a00;
   --red-text: #b91c1c;
   --red-line: #fca5a5;
+  --chosen: #e8effd;
 
   /* Syntax colors for code blocks in replies. */
   --syn-keyword: #a626a4;
@@ -54,6 +55,7 @@
     --amber-text: #fbbf24;
     --red-text: #fca5a5;
     --red-line: #7f1d1d;
+    --chosen: #1b2740;
 
     --syn-keyword: #d8a6f5;
     --syn-string: #a5d6a7;
@@ -2165,7 +2167,9 @@ textarea:disabled {
   margin-top: 0.25em;
 }
 
-.md code {
+.md code,
+.option-label code,
+.option-desc code {
   padding: 0.1em 0.35em;
   background: var(--side);
   border-radius: 5px;
@@ -2466,10 +2470,15 @@ textarea:disabled {
 .question {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
   padding: 0;
   border: 0;
+}
+
+.question-text {
+  margin-top: -8px;
+  font-size: var(--t-read);
 }
 
 .question + .question {
@@ -2477,13 +2486,32 @@ textarea:disabled {
   border-top: 1px solid var(--line);
 }
 
+/* The choices of one question: a single list, a hairline between two of them. */
+.options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
 .option {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0 10px;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  padding: 8px 12px;
+}
+
+.option + .option {
+  border-top: 1px solid var(--line);
+}
+
+/* The corners of the list, less its border: a row's fill and focus ring follow them. */
+.option:first-child {
+  border-radius: 11px 11px 0 0;
+}
+
+.option:last-child {
+  border-radius: 0 0 11px 11px;
 }
 
 /* A touch screen reports a hover where a swipe starts, which would look like a choice. */
@@ -2494,40 +2522,44 @@ textarea:disabled {
 }
 
 .option:has(input:checked) {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--chosen);
 }
 
 .option:has(input:focus-visible) {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
-.option input {
+/* Centred on the first line of the label, at any text size. */
+.option input:not(.field) {
   grid-row: 1 / span 2;
-  margin: 4px 0 0;
+  align-self: start;
+  width: 16px;
+  height: 16px;
+  margin: calc((1.5em - 16px) / 2) 0 0;
 }
 
 .option input:focus-visible {
   outline: 0;
 }
 
-/* The owner's own answer: the choice mark, and the field it is typed in. */
+/* The owner's own answer: the choice mark, and the field it is typed in, whose text lines up with the labels. */
 .option.own {
-  display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 3px 3px 3px 10px;
+  padding-block: 1px;
 }
 
-.option.own input {
+.option.own input:not(.field) {
+  grid-row: 1;
+  align-self: center;
   margin: 0;
 }
 
 .option.own .field {
-  flex: 1;
-  min-width: 0;
-  border-color: transparent;
+  padding-inline: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
 }
 
 .option-label {

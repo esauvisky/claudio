@@ -678,6 +678,8 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
                   stickToBottom.current = true;
                   send({ type: 'answer', sessionId, requestId: request.requestId, result });
                 }}
+                onOpenImage={(src, name) => setImage({ src, name })}
+                onError={setError}
               />
             ))}
             {queued.map((prompt) => (

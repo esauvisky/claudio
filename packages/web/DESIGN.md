@@ -16,6 +16,7 @@ colors:
   amber-text: "#a14a00"
   red-text: "#b91c1c"
   red-line: "#fca5a5"
+  chosen: "#e8effd"
   bg-dark: "#18181b"
   side-dark: "#111113"
   hover-dark: "#232327"
@@ -28,6 +29,7 @@ colors:
   amber-text-dark: "#fbbf24"
   red-text-dark: "#fca5a5"
   red-line-dark: "#7f1d1d"
+  chosen-dark: "#1b2740"
 typography:
   headline:
     fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
@@ -160,12 +162,15 @@ components:
     textColor: "{colors.ink}"
     rounded: "{rounded.card}"
     padding: "12px"
+  option-list:
+    rounded: "{rounded.block}"
   option:
     textColor: "{colors.ink}"
-    rounded: "{rounded.block}"
-    padding: "6px 10px"
+    padding: "8px 12px"
   option-hover:
     backgroundColor: "{colors.hover}"
+  option-chosen:
+    backgroundColor: "{colors.chosen}"
   composer:
     backgroundColor: "{colors.bg}"
     textColor: "{colors.ink}"
@@ -220,7 +225,8 @@ This system replaced a dense, ruled, black-white-red direction that the owner re
 A neutral zinc scale with three signal hues, each tied to one meaning. Every colour is a custom property on `:root`; the `-dark` entries in the frontmatter are the values the same property takes under `prefers-color-scheme: dark`. `accent` and `on-accent` do not change between modes.
 
 ### Primary
-- **Action Blue** (`accent`, #2563eb): the fill of the primary button, the text selection, the focus ring, the border of a chosen option, the native accent of radios and checkboxes, and the dot of a running session. White (`on-accent`) is the only text that sits on it.
+- **Action Blue** (`accent`, #2563eb): the fill of the primary button, the text selection, the focus ring, the native accent of radios and checkboxes, and the dot of a running session. White (`on-accent`) is the only text that sits on it.
+- **Chosen Tint** (`chosen`, #e8effd; dark #1b2740): the fill of a chosen option on a request card, always with its checked radio or checkbox. Used for nothing else.
 - **Link Blue** (`accent-text`, #1d4ed8; dark #93c5fd): blue as text on a neutral ground: links in replies, text buttons, the word "working" in a session header and "running" on a tool row.
 
 ### Secondary
@@ -257,8 +263,8 @@ A neutral zinc scale with three signal hues, each tied to one meaning. Every col
 
 ### Hierarchy
 - **Headline** (650, 1.125rem / 18px, 1.5): the word "Claudio" in the sidebar, on the pairing screen and on the crash screen. One per screen.
-- **Title** (600, 1rem / 16px, 1.5): the session title in the header and the question on a request card.
-- **Body, reading** (400, 1rem / 16px, 1.6): Claude's replies and the composer's text. Replies are capped by the 46.25rem column. Headings inside a reply are 650 at 1.3em, 1.15em and 1em.
+- **Title** (600, 1rem / 16px, 1.5): the session title in the header and the short title of a question on a request card.
+- **Body, reading** (400, 1rem / 16px, 1.6): Claude's replies, the text of a question in a session and the composer's text. Replies are capped by the 46.25rem column. Headings inside a reply are 650 at 1.3em, 1.15em and 1em.
 - **Body** (400, 0.9375rem / 15px, 1.5): the interface default: the owner's messages, field text, empty states. Row titles are this size at 500; option labels and panel titles at 600; folder names at 550.
 - **Label** (550, 0.8125rem / 13px): button text.
 - **Small** (400, 0.8125rem / 13px): the meta line under a session title, tool rows, notices, picker values, option descriptions, hints. A state word or a tool name inside it is 600.
@@ -303,9 +309,9 @@ Flat. Depth is one tonal step (the sidebar against the ground) and hairlines. Ca
 
 ## Shapes
 
-Soft, with the radius growing with the size of the thing. Controls are pills (999px): buttons, pickers, attachment chips. Rows are 10px: session rows, tool rows, fields, folder rows, slash commands. Blocks inside a card or the column are 12px: options, notices, code blocks, the argument table of a permission request. Cards are 16px: request cards, panels, the slash menu. The owner's message is a 20px bubble and the composer is 20px. Dots, the back control and the attachment remove control are circles.
+Soft, with the radius growing with the size of the thing. Controls are pills (999px): buttons, pickers, attachment chips. Rows are 10px: session rows, tool rows, fields, folder rows, slash commands. Blocks inside a card or the column are 12px: the list of options, notices, code blocks, the argument table of a permission request. Cards are 16px: request cards, panels, the slash menu. The owner's message is a 20px bubble and the composer is 20px. Dots, the back control and the attachment remove control are circles.
 
-Borders are 1px in `line`. The two places a line is heavier both mean "this one" in blue: the chosen option (its border turns blue and gains a 1px inset ring, 2px in effect) and the focus ring (2px, offset 2px). Icons are three inline SVG strokes at 1.5px in the current text colour: a chevron on tool rows, a back chevron, a cross to remove an attachment.
+Borders are 1px in `line`. The one place a line is heavier is the focus ring, in blue (2px, offset 2px; inside the edge on an option). Icons are three inline SVG strokes at 1.5px in the current text colour: a chevron on tool rows, a back chevron, a cross to remove an attachment.
 
 ## Components
 
@@ -328,8 +334,8 @@ Small, quiet pills; one of them per group is blue.
 - **Style:** an attachment is a Sidebar Zinc pill with 13px text, the name cut at 16rem, and a round remove control (32px by 30px, 40px on touch) that turns Selected Zinc on hover.
 
 ### Cards / Containers
-- **Request card:** a question or a permission request at the end of the conversation. Paper ground, hairline border, 16px radius, 16px padding, 12px between parts, no shadow and no colour. The question is a Title; a second question is separated by a hairline and 14px. Actions sit in a row at the bottom, primary first, with a soft hint beside a disabled primary saying what is missing.
-- **Option:** a full-width label wrapping a native radio or checkbox: hairline border, 12px radius, 9px 12px padding, a 600 label over a soft 13px description. Hover Zinc on hover; chosen, the border turns Action Blue with a 1px inset ring.
+- **Request card:** a question or a permission request at the end of the conversation. Paper ground, hairline border, 16px radius, 16px padding, 12px between parts, no shadow and no colour. A question is its short title as a Title, then its text in markdown at the reading size and regular weight; a second question is separated by a hairline and 14px. In a question a line break is kept, and a `<name>` or `__NAME__` shows as typed. Actions sit in a row at the bottom, primary first, with a soft hint beside a disabled primary saying what is missing.
+- **Options:** one list per question: a hairline border, 12px radius, a hairline between two rows. Each row is a full-width label wrapping a native radio or checkbox, 8px 12px padding, a 600 label over a soft 13px description, both with bold, italics and inline code only. Hover Zinc on hover; chosen, the row is filled with Chosen Tint. The last row is the owner's own answer: the same mark beside a field with no border, its text in line with the labels.
 - **Panel:** the grouping on the new-session and standalone screens: hairline border, 16px radius, 8px padding, a 600 title, rows inside.
 - **Notice:** a line of state at the top of the column: Sidebar Zinc fill, 12px radius, 10px 14px padding, soft 13px text, an optional default button at its right. As an error it has no fill, a Failure Hairline border and Failure Red text, and it shows the reason as given.
 
@@ -344,7 +350,7 @@ Small, quiet pills; one of them per group is blue.
 - **Image viewer:** a full-screen dialog on a fixed black ground with white controls in either theme, the image contained in the screen, browser pinch zoom, and one Save button.
 
 ### Home screen
-- **Needs-you card:** a 16px card per waiting session: the dot, title and meta line at its head, then the request. A permission shows the tool, its first argument in a 3-line mono block, and Allow once, Always allow and (pushed to the far end) Deny. A single question with one answer shows its options as full-width option buttons. Anything longer, and a request in a terminal, links into the session.
+- **Needs-you card:** a 16px card per waiting session: the dot, title and meta line at its head, then the request. A permission shows the tool, its first argument in a 3-line mono block, and Allow once, Always allow and (pushed to the far end) Deny. A single question with one answer shows its short title and its text as on the request card, at the interface size, and its options as separate full-width buttons, since a tap on one sends it. Anything longer, and a request in a terminal, links into the session.
 - **Filter button:** a round icon control at the right end of the search field; with filters on it turns ink and carries an Action Blue count badge. It opens a floating menu (paper, hairline, 16px radius, the floating-menu shadow) of checkbox rows, a "Held by" radio group under a hairline, and Clear filters.
 - **Filter chip:** a 26px Selected Zinc pill (32px on touch) per filter that is on, with a cross; a tap turns that filter off.
 - **View switch:** a Selected Zinc pill track holding Status and Folders; the chosen one is a paper pill with a hairline and ink text, the other soft.
@@ -391,7 +397,7 @@ Small, quiet pills; one of them per group is blue.
 - **Don't** bring back the rejected direction: dense ruled modules, heavy rules, high contrast, black-white-red.
 - **Don't** use red, or any fill colour, to call attention to a question or a permission request; a request card is a plain bordered card and amber in the list is what points to it.
 - **Don't** use amber for decoration, warnings or anything other than a session that needs the owner.
-- **Don't** draw a line heavier than 1px, except the 2px blue of a focus ring or a chosen option.
+- **Don't** draw a line heavier than 1px, except the 2px blue of a focus ring.
 - **Don't** add a shadow to anything that is part of the page; only layers that float over content have one.
 - **Don't** fade a control with opacity to disable it.
 - **Don't** set text in uppercase or add letter-spacing.
