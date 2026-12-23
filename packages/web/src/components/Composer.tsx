@@ -1,30 +1,8 @@
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { Attachment, SlashCommand } from '@claudio/protocol';
-import { uploadFile } from '../api.js';
+import { LIMITS_NOTICE, fits, lastNumber, loadDraft, numberFiles, saveDraft, token, uploadNumbered } from '../drafts.js';
 import { ArrowUpIcon, ChevronIcon, CloseIcon, PaperclipIcon, StopIcon } from '../icons.js';
 import Sheet from './Sheet.js';
-
-const MAX_IMAGES = 5;
-const MAX_FILES = 10;
-
-type Attached = { attachment: Attachment; label: string };
-
-// What the owner was writing in a session, kept on this device until it is sent.
-type Draft = { text: string; attached: Attached[] };
-
-const draftKey = (sessionId: string): string => `claudio.draft.${sessionId}`;
-
-// What the message text calls an attachment, so the owner can point at it; the daemon labels the attachment with the same.
-function token(number: number, fileName: string | null): string {
-  return fileName === null ? `[Image #${number}]` : `[File #${number}: ${fileName}]`;
-}
-
-const lastNumber = (attachments: Attachment[]): number => Math.max(0, ...attachments.map((attachment) => attachment.number));
-
-function loadDraft(sessionId: string): Draft {
-  const stored = localStorage.getItem(draftKey(sessionId));
-  return stored === null ? { text: '', attached: [] } : (JSON.parse(stored) as Draft);
-}
 
 // A tap elsewhere takes the focus away before it lands, and folding right then would move what is under the finger.
 const FOLD_MS = 200;
@@ -70,8 +48,7 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
   const filePicker = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (draft.length === 0 && attached.length === 0) localStorage.removeItem(draftKey(sessionId));
-    else localStorage.setItem(draftKey(sessionId), JSON.stringify({ text: draft, attached } satisfies Draft));
+    saveDraft(sessionId, { text: draft, attached });
   }, [sessionId, draft, attached]);
 
   // Opening a session or the new-session screen puts the cursor in the field, except on a touch screen, where it
@@ -123,27 +100,21 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
   };
 
   const attach = async (files: File[]): Promise<void> => {
-    const isImage = (file: File): boolean => file.type.startsWith('image/');
-    const images = attached.filter((entry) => entry.attachment.kind === 'image').length + files.filter(isImage).length;
-    if (images > MAX_IMAGES || attached.length + files.length - images > MAX_FILES) {
-      onError(`A message takes at most ${MAX_IMAGES} images and ${MAX_FILES} files.`);
+    if (!fits(attached, files)) {
+      onError(LIMITS_NOTICE);
       return;
     }
     // The tokens go in at the cursor right away, as in the Claude Code CLI, while the files upload.
-    const numbers = files.map(() => ++numbered.current);
-    const labels = files.map((file, index) => token(numbers[index]!, isImage(file) ? null : file.name));
+    const entries = numberFiles(files, numbered.current);
+    numbered.current += files.length;
     const field = input.current!;
-    field.setRangeText(`${labels.join(' ')} `, field.selectionStart, field.selectionEnd, 'end');
+    field.setRangeText(`${entries.map((entry) => entry.label).join(' ')} `, field.selectionStart, field.selectionEnd, 'end');
     write(field.value);
     setUploading((count) => count + files.length);
     try {
-      for (const [index, file] of files.entries()) {
-        const upload = await uploadFile(sessionId, file);
-        const number = numbers[index]!;
-        const attachment: Attachment = isImage(file)
-          ? { kind: 'image', number, path: upload.path, mediaType: upload.mediaType }
-          : { kind: 'file', number, path: upload.path, name: upload.name };
-        setAttached((current) => [...current, { attachment, label: labels[index]! }]);
+      for (const entry of entries) {
+        const uploaded = await uploadNumbered(sessionId, entry);
+        setAttached((current) => [...current, uploaded]);
       }
     } finally {
       setUploading((count) => count - files.length);

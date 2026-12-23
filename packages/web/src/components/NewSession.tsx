@@ -13,7 +13,7 @@ function nameOf(path: string): string {
 }
 
 // The composer's draft and uploads belong to a session that does not exist yet, so they are kept under this name.
-const DRAFT_ID = 'new';
+export const DRAFT_ID = 'new';
 
 // initialFolder is null when no folder is picked: the session then starts in the home folder on the computer.
 export default function NewSession({ initialFolder, recentFolders }: { initialFolder: string | null; recentFolders: string[] }) {

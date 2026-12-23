@@ -2827,6 +2827,11 @@ textarea:disabled {
   margin: 4px;
 }
 
+.shared-item {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .path-form {
   display: flex;
   gap: 8px;

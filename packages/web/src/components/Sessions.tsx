@@ -7,7 +7,7 @@ import { Link, navigate } from '../nav.js';
 import { toggleFavorite, updateListPrefs, useFavorites, useListPrefs } from '../prefs.js';
 import { ago, clock, span, useNow } from '../time.js';
 
-function folderName(cwd: string): string {
+export function folderName(cwd: string): string {
   // cwd is empty for transcripts written before Claude Code recorded it
   if (cwd.length === 0) return 'no folder recorded';
   return cwd.slice(cwd.lastIndexOf('/') + 1) || '/';

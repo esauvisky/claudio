@@ -25,7 +25,7 @@ A web and phone UI for the Claude Code sessions on your computer. claudio runs a
 - **Deep search.** Describe a session in your own words ("the one where I fixed the timezone bug") and a model you pick finds it among your newest sessions. Plain search filters by title and folder without a model.
 - **Unread tracking.** A session that answered since you last had it on screen, on any device, is marked unread.
 - **Push notifications** when a session needs you or finishes, including terminal sessions through Claude Code hooks.
-- **Installable PWA** with an app icon and a home screen launch on phones.
+- **Installable PWA** with an app icon and a home screen launch on phones. Installed from Chrome on Android, Claudio is in the share menu: share files, text or a link from any app, then pick a new session or a recent one. It goes into that session's draft and is sent when you send it.
 - **Resizable sidebar** on the desktop and an adjustable text size, kept per device.
 
 <p align="center">

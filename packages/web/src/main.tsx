@@ -13,3 +13,6 @@ createRoot(root).render(
     <App />
   </ErrorScreen>,
 );
+
+// It receives what other apps share, so it has to be there before notifications are ever turned on.
+void navigator.serviceWorker.register('/service-worker.js');

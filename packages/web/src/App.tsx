@@ -7,6 +7,7 @@ import Pair from './components/Pair.js';
 import Session from './components/Session.js';
 import Sessions, { ViewSwitch } from './components/Sessions.js';
 import Settings from './components/Settings.js';
+import Share from './components/Share.js';
 import { GearIcon, LogoMark, Wordmark } from './icons.js';
 import { Link, navigate, usePath } from './nav.js';
 import { SIDE_WIDTH, latestFolder, setSideWidth, startListPrefs, useListPrefsReady, useSideWidth } from './prefs.js';
@@ -123,7 +124,7 @@ export default function App() {
 
   // /new/<folder> is New session with that folder already picked.
   const newSession = path === '/new' || path.startsWith('/new/');
-  const view = sessionId !== null ? 'session' : newSession ? 'new' : path === '/settings' ? 'settings' : 'list';
+  const view = sessionId !== null ? 'session' : newSession ? 'new' : path === '/settings' ? 'settings' : path === '/share' ? 'share' : 'list';
 
   return (
     <div className="app" data-view={view} style={{ '--side-width': `${sideWidth}px` } as CSSProperties}>
@@ -200,6 +201,7 @@ export default function App() {
         />
       )}
       {view === 'settings' && <Settings />}
+      {view === 'share' && <Share sessions={sessions} />}
       {view === 'list' && (
         <main className="blank">
           <p className="quiet">Pick a session on the left, or start a new one.</p>

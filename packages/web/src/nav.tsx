@@ -16,6 +16,12 @@ export function navigate(path: string): void {
   for (const listener of listeners) listener();
 }
 
+// Leaves no way back to the current page, for one that has done its job.
+export function redirect(path: string): void {
+  window.history.replaceState(null, '', path);
+  for (const listener of listeners) listener();
+}
+
 export function usePath(): string {
   return useSyncExternalStore(subscribe, () => window.location.pathname);
 }
