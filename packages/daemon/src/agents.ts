@@ -1,10 +1,53 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentSummary, WorkflowSummary } from '@claudio/protocol';
-import { lastPromptAt } from './transcript.js';
+import { lastPromptAt, type ContentBlock } from './transcript.js';
 import { isValidAgentId, isValidRunId, readWorkflow } from './workflows.js';
 
-type AgentMeta = { description: string; agentType: string; model?: string; toolUseId?: string; finished?: boolean };
+type AgentMeta = {
+  description: string;
+  agentType: string;
+  model?: string;
+  toolUseId?: string;
+  finished?: boolean;
+  stoppedByUser?: boolean;
+  sweptByStop?: boolean;
+};
+
+const INTERRUPTED_PREFIX = '[Request interrupted';
+
+// Claude Code omits finished/stoppedByUser in .meta.json when a subagent is stopped via TaskStop,
+// leaving a trailing `[Request interrupted...]` user row in its transcript instead.
+function endedInterrupted(transcriptPath: string): boolean {
+  // The meta file is written before the agent's first transcript row.
+  if (!existsSync(transcriptPath)) return false;
+  const size = statSync(transcriptPath).size;
+  if (size === 0) return false;
+  const fd = openSync(transcriptPath, 'r');
+  try {
+    for (let window = 4096; ; window *= 4) {
+      const start = Math.max(0, size - window);
+      const buffer = Buffer.alloc(size - start);
+      readSync(fd, buffer, 0, buffer.length, start);
+      const lines = buffer.toString('utf8').split('\n');
+      // Drop any partial trailing line still being written.
+      lines.pop();
+      if (start > 0) lines.shift();
+      const line = lines.findLast((candidate) => candidate.length > 0);
+      if (line === undefined) {
+        if (start === 0) return false;
+        continue;
+      }
+      const row = JSON.parse(line) as { type: string; message?: { content: string | ContentBlock[] } };
+      if (row.type !== 'user') return false;
+      const content = row.message!.content;
+      if (typeof content === 'string') return content.startsWith(INTERRUPTED_PREFIX);
+      return content.some((block) => block.type === 'text' && block.text.startsWith(INTERRUPTED_PREFIX));
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
 
 export type SessionAgents = { agents: AgentSummary[]; workflows: WorkflowSummary[] };
 
@@ -39,7 +82,8 @@ export function readSessionAgents(transcriptPath: string, liveSince: number | nu
     const transcript = join(subagents, `agent-${agentId}.jsonl`);
     // The meta file is written before the agent's first row.
     const lastModified = existsSync(transcript) ? statSync(transcript).mtimeMs : statSync(join(subagents, name)).mtimeMs;
-    const running = liveSince !== null && lastModified >= liveSince && meta.finished !== true;
+    const metaStopped = meta.finished === true || meta.stoppedByUser === true || meta.sweptByStop === true;
+    const running = liveSince !== null && lastModified >= liveSince && !metaStopped && !endedInterrupted(transcript);
     if (!running && lastModified < since) continue;
     agents.push({ agentId, label: meta.description, agentType: meta.agentType, model: meta.model, running, lastModified, toolUseId: meta.toolUseId });
   }
