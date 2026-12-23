@@ -120,7 +120,8 @@ export type ClientMessage =
   | { type: 'watch'; sessionId: string }
   | { type: 'open'; sessionId: string }
   // Starts a session with its first prompt. cwd is null when no folder was picked: the session then works in the home folder.
-  | { type: 'create'; cwd: string | null; text: string; attachments: Attachment[]; permissionMode: string | null }
+  // A null model, effort or permission mode leaves the one Claude Code loads from its settings.
+  | { type: 'create'; cwd: string | null; text: string; attachments: Attachment[]; model: string | null; effort: string | null; permissionMode: string | null }
   | { type: 'prompt'; sessionId: string; text: string; attachments: Attachment[] }
   // Sent when the running turn ends, unless that turn was interrupted.
   | { type: 'enqueue'; sessionId: string; text: string; attachments: Attachment[] }

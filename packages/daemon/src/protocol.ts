@@ -87,6 +87,8 @@ export class ProtocolServer {
         return;
       case 'create': {
         const sessionId = this.sessions.create(message.cwd === null ? homedir() : message.cwd, message.permissionMode);
+        if (message.model !== null) await this.sessions.setModel(sessionId, message.model);
+        if (message.effort !== null) await this.sessions.setEffort(sessionId, message.effort);
         // Sent before the client hears of the session: the channel replays the prompt once the client watches it.
         this.sessions.send(sessionId, message.text, message.attachments);
         this.send(client, { type: 'sessionCreated', sessionId });

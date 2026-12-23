@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Attachment } from '@claudio/protocol';
+import type { Attachment, ClientMessage, ModelInfo } from '@claudio/protocol';
 import { api } from '../api.js';
 import { Link, navigate } from '../nav.js';
 import { setLatestFolder } from '../prefs.js';
 import { Connection } from '../ws.js';
 import Composer, { type ComposerHandle } from './Composer.js';
+import SessionControls, { type Settings, settingsSummary } from './SessionControls.js';
 import Sheet from './Sheet.js';
 
 function nameOf(path: string): string {
@@ -25,6 +26,9 @@ export default function NewSession({ initialFolder, recentFolders }: { initialFo
   const [browseError, setBrowseError] = useState('');
   const [error, setError] = useState('');
   const [creating, setCreating] = useState(false);
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  // What the session starts with; null leaves what Claude Code loads from its settings.
+  const [settings, setSettings] = useState<Settings>({ model: null, effort: null, permissionMode: null });
   const composer = useRef<ComposerHandle>(null);
 
   // The browser only moves once the computer has listed a folder, so `browsed` is always one that exists.
@@ -41,6 +45,26 @@ export default function NewSession({ initialFolder, recentFolders }: { initialFo
   };
 
   useEffect(() => browse(browsed), []);
+  useEffect(() => {
+    api<ModelInfo[]>('/api/models').then(setModels, (caught: unknown) => setError(`Cannot load the model list. ${String(caught)}`));
+  }, []);
+
+  // The pickers are the session's own; until the session exists, what they set is kept here and sent with the prompt.
+  const pick = (message: ClientMessage): void => {
+    switch (message.type) {
+      case 'setModel':
+        setSettings((current) => ({ ...current, model: message.model }));
+        return;
+      case 'setEffort':
+        setSettings((current) => ({ ...current, effort: message.effort }));
+        return;
+      case 'setPermissionMode':
+        setSettings((current) => ({ ...current, permissionMode: message.permissionMode }));
+        return;
+      default:
+        throw new Error(`not a setting: ${message.type}`);
+    }
+  };
 
   // Typing past the listed folder narrows its subfolders, so a path can be completed without a request per key.
   const prefix = browsed === '/' ? '/' : `${browsed}/`;
@@ -57,7 +81,7 @@ export default function NewSession({ initialFolder, recentFolders }: { initialFo
     setCreating(true);
     setError('');
     const connection = new Connection({
-      onOpen: () => connection.send({ type: 'create', cwd: folder, text, attachments, permissionMode: null }),
+      onOpen: () => connection.send({ type: 'create', cwd: folder, text, attachments, ...settings }),
       onMessage: (message) => {
         if (message.type === 'error') {
           setError(message.message);
@@ -86,7 +110,7 @@ export default function NewSession({ initialFolder, recentFolders }: { initialFo
         </Link>
         <div className="session-heading">
           <h1 className="session-title">New session</h1>
-          <p className="session-meta plain">Write the first prompt. Model, effort and permissions are set in the session.</p>
+          <p className="session-meta plain">Pick the model and effort, and write the first prompt.</p>
         </div>
       </header>
 
@@ -118,7 +142,10 @@ export default function NewSession({ initialFolder, recentFolders }: { initialFo
           placeholder={folder === null ? 'Ask Claude, in your home folder' : `Ask Claude, in ${nameOf(folder)}`}
           canStop={false}
           onQueue={null}
-          settings={null}
+          settings={{
+            pickers: <SessionControls sessionId={DRAFT_ID} models={models} settings={settings} send={pick} />,
+            summary: settingsSummary(models, settings),
+          }}
           onSend={create}
           onStop={() => {}}
           onError={setError}
