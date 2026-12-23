@@ -138,6 +138,21 @@ function attachmentBlocks(attachments: Attachment[]): Block[] {
   });
 }
 
+// A prompt as Claude gets it, and as the clients see it echoed.
+function promptBlocks(text: string, attachments: Attachment[]): { content: Block[]; echo: Block[] } {
+  // The API rejects an empty text block, so a prompt that is only attachments carries none.
+  const textBlocks: Block[] = text.length > 0 ? [{ type: 'text', text }] : [];
+  // The echo points at the uploaded images instead of carrying their bytes to every client.
+  const echoed = attachments.flatMap((attachment): Block[] => {
+    if (attachment.kind === 'file') return [{ type: 'text', text: `[File #${attachment.number}: ${attachment.name}] ${attachment.path}` }];
+    return [
+      { type: 'text', text: `[Image #${attachment.number}]` },
+      { type: 'image', source: { type: 'url', url: `/api/uploads?path=${encodeURIComponent(attachment.path)}` } },
+    ];
+  });
+  return { content: [...textBlocks, ...attachmentBlocks(attachments)], echo: [...textBlocks, ...echoed] };
+}
+
 // A notification line for a question: its chip and the first sentence of the first question.
 function questionLine(questions: Array<{ header: string; question: string }>): string {
   const more = questions.length > 1 ? ` (+${questions.length - 1} more)` : '';
@@ -258,17 +273,14 @@ export class Sessions {
   }
 
   send(sessionId: string, text: string, attachments: Attachment[]): void {
-    // The API rejects an empty text block, so a prompt that is only attachments carries none.
-    const textBlocks: Block[] = text.length > 0 ? [{ type: 'text', text }] : [];
-    // The echo points at the uploaded images instead of carrying their bytes to every client.
-    const echoed = attachments.flatMap((attachment): Block[] => {
-      if (attachment.kind === 'file') return [{ type: 'text', text: `[File #${attachment.number}: ${attachment.name}] ${attachment.path}` }];
-      return [
-        { type: 'text', text: `[Image #${attachment.number}]` },
-        { type: 'image', source: { type: 'url', url: `/api/uploads?path=${encodeURIComponent(attachment.path)}` } },
-      ];
-    });
-    this.prompt(sessionId, text, [...textBlocks, ...attachmentBlocks(attachments)], [...textBlocks, ...echoed]);
+    const { content, echo } = promptBlocks(text, attachments);
+    this.prompt(sessionId, text, content, echo);
+  }
+
+  // Sends a fork the prompt it was made for. It is not named after it: its title already has the prompt in it.
+  sendFork(sessionId: string, text: string, attachments: Attachment[]): void {
+    const { content, echo } = promptBlocks(text, attachments);
+    this.deliver(this.get(sessionId), content, echo);
   }
 
   // Sends a prompt whose content is already built: an edited one, which keeps the images of the original.

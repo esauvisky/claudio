@@ -4,9 +4,9 @@ import { homedir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { forkSession, getSessionInfo, getSessionMessages } from '@anthropic-ai/claude-agent-sdk';
 import type { WebSocket } from 'ws';
-import type { ClientMessage, DaemonMessage } from '@claudio/protocol';
+import type { Attachment, ClientMessage, DaemonMessage } from '@claudio/protocol';
 import { type Catalog, untilExited } from './catalog.js';
-import type { Clones } from './clones.js';
+import { type Clones, forkPrompt, forkTitle } from './clones.js';
 import type { ListPrefsStore } from './listPrefs.js';
 import type { Naming } from './naming.js';
 import type { Push } from './push.js';
@@ -148,8 +148,12 @@ export class ProtocolServer {
       case 'takeOverCancel':
         this.takeover.cancel(message.sessionId);
         return;
-      case 'editPrompt': {
+      case 'editPrompt':
         await this.editPrompt(message.sessionId, message.messageId, message.block, message.text);
+        return;
+      case 'fork': {
+        const forkId = await this.fork(message.sessionId, message.text, message.attachments);
+        this.send(client, { type: 'sessionCreated', sessionId: forkId });
         return;
       }
       case 'editReply':
@@ -236,6 +240,23 @@ export class ProtocolServer {
     this.attachWatchers(sessionId);
     this.broadcast(sessionId, { type: 'cut', sessionId, messages: messages.slice(0, index) });
     this.sessions.sendContent(sessionId, text, content);
+  }
+
+  // Copies the session as it is now into a new one, which works with the same settings, and sends it the prompt.
+  // Returns the fork's id.
+  private async fork(sessionId: string, text: string, attachments: Attachment[]): Promise<string> {
+    const info = await getSessionInfo(sessionId);
+    if (info === undefined) throw new Error(`session not found: ${sessionId}`);
+    // The name the naming model gave it, when it has one.
+    const title = forkTitle(this.naming.title(sessionId) ?? info.summary, text);
+    const { sessionId: forkId } = await forkSession(sessionId, { title });
+    this.clones.add(forkId, { sessionId, at: Date.now() });
+    await this.sessions.open(forkId);
+    if (this.sessions.has(sessionId)) {
+      await this.sessions.adopt({ ...this.sessions.snapshotOf(sessionId), sessionId: forkId, queue: [], interrupted: false });
+    }
+    if (text.length > 0 || attachments.length > 0) this.sessions.sendFork(forkId, forkPrompt(sessionId, text), attachments);
+    return forkId;
   }
 
   // Rewrites a reply in the transcript between turns. A process the daemon holds has the conversation loaded, so

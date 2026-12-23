@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
+  Attachment,
   ClientMessage,
   DaemonMessage,
   ModelInfo,
@@ -40,13 +41,20 @@ const STATE_WORDS: Record<SessionState, string> = {
   conflict: 'open in more than one place',
 };
 
+// claudio's own command, listed with Claude Code's.
+const FORK: SlashCommand = {
+  name: 'fork',
+  description: 'Copy this session into a new one, open it and send it the prompt. This one goes on undisturbed',
+  argumentHint: '[prompt]',
+};
+
 type Props = {
   sessionId: string;
   // Absent for a session created a moment ago: it reaches the list with its first message.
   summary: SessionSummary | undefined;
-  // The session this one was cloned from; undefined when it is not a clone, or when the original is gone.
+  // The session this one was forked from; undefined when it is not a fork, or when the original is gone.
   parent: SessionSummary | undefined;
-  // The sessions cloned from this one.
+  // The sessions forked from this one.
   clones: SessionSummary[];
   onStateChange: () => void;
 };
@@ -182,7 +190,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
       case 'error':
         setError(message.message);
         return;
-      // A clone of this session with an edited prompt: it goes on there.
+      // The fork this page asked for.
       case 'sessionCreated':
         onStateChange();
         navigate(`/s/${message.sessionId}`);
@@ -332,6 +340,13 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
     connection.current!.send(message);
   };
 
+  // Forks right away when the message is the /fork command, whether it was sent or queued.
+  const say = (type: 'prompt' | 'enqueue', text: string, attachments: Attachment[]): void => {
+    stickToBottom.current = true;
+    if (/^\/fork(\s|$)/.test(text)) send({ type: 'fork', sessionId, text: text.slice('/fork'.length).trim(), attachments });
+    else send({ type, sessionId, text, attachments });
+  };
+
   const jumpToLatest = (): void => {
     stickToBottom.current = true;
     chat.current!.scrollTop = chat.current!.scrollHeight;
@@ -478,15 +493,15 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
               <BranchIcon />
               {cloneOf !== undefined &&
                 (parent === undefined ? (
-                  <span>Clone of a session that is gone</span>
+                  <span>Fork of a session that is gone</span>
                 ) : (
                   <span>
-                    Clone of <Link to={`/s/${parent.sessionId}`}>{titleOf(parent)}</Link>
+                    Fork of <Link to={`/s/${parent.sessionId}`}>{titleOf(parent)}</Link>
                   </span>
                 ))}
               {clones.length > 0 && (
                 <span>
-                  {clones.length === 1 ? 'Clone: ' : `${clones.length} clones: `}
+                  {clones.length === 1 ? 'Fork: ' : `${clones.length} forks: `}
                   {clones.map((clone, index) => (
                     <span key={clone.sessionId}>
                       {index > 0 && ', '}
@@ -663,18 +678,11 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
         <Composer
           ref={composer}
           sessionId={sessionId}
-          commands={commands}
+          commands={[FORK, ...commands]}
           canPrompt={connected && owner !== 'terminal' && state !== 'conflict'}
           placeholder={placeholderFor(connected, state, owner, requests.length > 0)}
           canStop={owner === 'daemon' && pending !== null}
-          onQueue={
-            working
-              ? (text, attachments) => {
-                  stickToBottom.current = true;
-                  send({ type: 'enqueue', sessionId, text, attachments });
-                }
-              : null
-          }
+          onQueue={working ? (text, attachments) => say('enqueue', text, attachments) : null}
           settings={
             owner === 'daemon'
               ? {
@@ -683,10 +691,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
                 }
               : null
           }
-          onSend={(text, attachments) => {
-            stickToBottom.current = true;
-            send({ type: 'prompt', sessionId, text, attachments });
-          }}
+          onSend={(text, attachments) => say('prompt', text, attachments)}
           onStop={() => send({ type: 'interrupt', sessionId })}
           onError={setError}
         />

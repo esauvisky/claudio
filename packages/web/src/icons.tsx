@@ -182,7 +182,7 @@ export function PencilIcon() {
   );
 }
 
-// A branch leaving a line: a session cloned from another.
+// A branch leaving a line: a session forked from another.
 export function BranchIcon() {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">

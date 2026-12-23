@@ -13,7 +13,7 @@ import { SIDE_WIDTH, latestFolder, setSideWidth, startListPrefs, useListPrefsRea
 
 const REFRESH_MS = 5000;
 
-// The session the open one was cloned from. Undefined when it is no clone, and when the original is gone.
+// The session the open one was forked from. Undefined when it is no fork, and when the original is gone.
 function parentOf(sessions: SessionSummary[], sessionId: string): SessionSummary | undefined {
   const summary = sessions.find((session) => session.sessionId === sessionId);
   if (summary === undefined || summary.cloneOf === undefined) return undefined;

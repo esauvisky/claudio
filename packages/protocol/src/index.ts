@@ -139,6 +139,9 @@ export type ClientMessage =
   // Cuts the conversation right before this prompt, ending a turn in progress, and sends the edited prompt in its
   // place. `block` is the index of the prompt's text block in the message's content.
   | { type: 'editPrompt'; sessionId: string; messageId: string; block: number; text: string }
+  // Copies the session as it is now into a new one and sends it the text; an empty text with no attachments sends
+  // nothing. The original goes on undisturbed. Answered with `sessionCreated` for the fork.
+  | { type: 'fork'; sessionId: string; text: string; attachments: Attachment[] }
   // Rewrites the text of one of Claude's replies in the session's transcript, in place.
   | { type: 'editReply'; sessionId: string; messageId: string; block: number; text: string }
   // Streams the rows a subagent appends to its transcript from now on, as `event` messages of the session.

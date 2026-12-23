@@ -18,6 +18,7 @@ A web and phone UI for the Claude Code sessions on your computer. claudio runs a
 - **Attachments.** Files and images are uploaded with the message and appear in the prompt as `[Image #n]` and `[File #n]` tokens.
 - **New sessions from the prompt.** Write the first prompt right away. The folder is optional: without one, the session starts in your home folder. A folder picker offers recent folders and a browser for the computer's folders.
 - **Session controls.** Model, effort and permission mode (ask each time, accept edits, plan only, bypass, auto, deny unlisted) can be changed per session. The composer offers Claude Code's slash commands.
+- **Edit and fork.** Editing one of your messages cuts the session there and sends the new text in its place. `/fork [prompt]` copies the session into a new one, opens it and sends it the prompt, while the original goes on.
 - **Queue or send now.** While Claude works, a message can be queued for when the turn ends, or sent now so Claude reads it at its next step. A queued message can be taken back and edited.
 - **Questions and permissions.** Permission requests (allow once, always allow, deny) and Claude's questions appear as cards in the conversation and can be answered from any device.
 - **Session naming.** Optionally, a model you pick gives each session a short name from its prompts. Names are refreshed after the 3rd, 9th and 27th prompt.

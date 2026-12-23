@@ -209,7 +209,7 @@ function Row({ session, depth, active, favorite, now }: { session: SessionSummar
         <span className="dot" />
         <span className="row-title">
           {session.cloneOf !== undefined && (
-            <span className="row-clone" title="Clone of another session">
+            <span className="row-clone" title="Fork of another session">
               <BranchIcon />
             </span>
           )}
