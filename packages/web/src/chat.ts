@@ -20,9 +20,26 @@ export type ChatItem = {
   blocks: ChatBlock[];
   origin?: MessageOrigin;
   at?: number;
+  // The model that wrote a reply, as the API reports it: what a requested alias such as "fable" was served by.
+  model?: string;
+  // The effort a reply was written with. History and terminal rows carry it, the daemon's live stream does not.
+  effort?: string;
   // Set on the synthetic assistant message Claude Code emits on the live stream for a local slash command's output.
   localCommand?: boolean;
 };
+
+// The model the last reply came from; undefined before the first reply. Claude Code writes its own error rows
+// under the model "<synthetic>", which no model wrote.
+export function answeringModel(items: ChatItem[]): string | undefined {
+  const last = items.findLast((item) => item.model !== undefined && item.model !== '<synthetic>');
+  return last === undefined ? undefined : last.model;
+}
+
+// The effort the last reply that names one was written with; undefined when none does.
+export function answeringEffort(items: ChatItem[]): string | undefined {
+  const last = items.findLast((item) => item.effort !== undefined);
+  return last === undefined ? undefined : last.effort;
+}
 
 type RawBlock = { type: string; [key: string]: unknown };
 
@@ -30,8 +47,9 @@ type RawBlock = { type: string; [key: string]: unknown };
 type RawMessage = {
   type: string;
   uuid: string;
-  message: { content: string | RawBlock[] };
+  message: { content: string | RawBlock[]; model?: string };
   timestamp?: string;
+  effort?: string;
   isMeta?: boolean;
   isSidechain?: boolean;
   isSynthetic?: boolean;
@@ -193,14 +211,24 @@ export function toChatItem(raw: unknown, receivedAt?: number): ChatItem | null {
   // Stored transcript rows carry ISO timestamps; live SDK messages carry one once stamped by the daemon (receivedAt covers live arrivals before restart).
   const at = typeof message.timestamp === 'string' ? Date.parse(message.timestamp) : receivedAt;
   const localCommand = typeof message.local_command_source === 'string';
-  return { id: message.uuid, role: message.type, blocks, origin: message.origin, at, ...(localCommand && { localCommand }) };
+  return {
+    id: message.uuid,
+    role: message.type,
+    blocks,
+    origin: message.origin,
+    at,
+    model: message.message.model,
+    ...(message.effort !== undefined && { effort: message.effort }),
+    ...(localCommand && { localCommand }),
+  };
 }
 
 // History, the replayed buffer and the live stream overlap, so an item that is already shown is replaced.
+// The effort the history gave it stays, since the live stream does not repeat it.
 export function upsertItem(items: ChatItem[], item: ChatItem): ChatItem[] {
   const index = items.findIndex((existing) => existing.id === item.id);
   if (index === -1) return [...items, item];
-  return items.with(index, item);
+  return items.with(index, { ...item, effort: item.effort === undefined ? items[index]!.effort : item.effort });
 }
 
 // Orders stored history and live/replayed items together. Stored items keep their transcript order (negative

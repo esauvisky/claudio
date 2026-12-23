@@ -276,7 +276,7 @@ A full-height grid (`100dvh`): a 300px sidebar and one session beside it. The si
 
 Spacing is written as literal pixel values, not custom properties, and the same few recur: 4px between tool rows, 6px between controls in a cluster, 8px inside small groups, 10px as the inset of rows, 12px between the parts of a card, 14px between turns of the conversation, 16px as card padding, 20px as the page gutter.
 
-There is one layout breakpoint, and the stylesheet is written phone first: the base rules are the phone, and `width >= 760px` adds the sidebar grid. On a phone the sidebar is the home screen and a session is its own screen with a round back control. The gutter is 10px, the session's handoff actions move into a sheet behind a round "more" control, the composer's three pickers become one settings chip that opens them in a sheet, the Commands button is dropped (typing `/` opens the same menu), and the Start button on the new-session screen takes the full width.
+There is one layout breakpoint, and the stylesheet is written phone first: the base rules are the phone, and `width >= 760px` adds the sidebar grid. On a phone the sidebar is the home screen and a session is its own screen with a round back control. The gutter is 10px, the session's details and handoff actions move into a sheet behind a round "more" control, the composer's three pickers become one settings chip that opens them in a sheet, the Commands button is dropped (typing `/` opens the same menu), and the Start button on the new-session screen takes the full width.
 
 Spacing is tight on purpose: 10px between turns, 5px 8px inside a session row, 4px 10px inside a tool row, 6px 13px inside the owner's bubble, a 6px 8px composer.
 
@@ -284,7 +284,7 @@ The home screen has two views, switched at the right end of the sidebar's foot a
 
 Touch is a separate axis, keyed to `pointer: coarse` and not to width. On a touch screen buttons, fields, pickers, folder rows, tool rows, options and slash commands are at least 40px tall, filter chips 34px and text buttons 32px, round icon controls are 40px squares, and every text field, picker and the composer is `max(16px, 1rem)` so iOS does not zoom into it at any text size. The composer pads its bottom by `env(safe-area-inset-bottom)`.
 
-Long values give way in a set order instead of wrapping: titles end in an ellipsis; a path is cut at its head, one whole folder at a time, so the last folder or file name survives; in the session header the parent folders give way first, then the branch, and the state and the folder's own name always show.
+Long values give way in a set order instead of wrapping: titles end in an ellipsis; a path is cut at its head, one whole folder at a time, so the last folder or file name survives; in the session header the title of the fork gives way first, then the parent folders, then the folder's own name and the branch, and the model and the effort always show.
 
 ### Named Rules
 **The One Column Rule.** Whatever is said, asked or typed in a session sits in the same 46.25rem column: messages, tool rows, request cards, notices and the composer share its edges.
@@ -340,7 +340,7 @@ Small, quiet pills; one of them per group is blue.
 - **Slash menu:** opens above the composer at its full width: paper, hairline, 16px radius, 6px padding, the floating-menu shadow. Each command is a 10px-radius row with a mono name over a soft description clamped to two lines; the highlighted one is Selected Zinc.
 
 ### Sheets
-- **Sheet:** a native modal `dialog`. On a phone it rises from the bottom edge (240ms, exponential ease-out, none under reduced motion) with a 16px top radius; on a wide screen it is a centred 26rem panel. A title and a round close control head it; a tap on the scrim, Escape or the close control dismiss it. Used for the session's handoff actions and its settings.
+- **Sheet:** a native modal `dialog`. On a phone it rises from the bottom edge (240ms, exponential ease-out, none under reduced motion) with a 16px top radius; on a wide screen it is a centred 26rem panel. A title and a round close control head it; a tap on the scrim, Escape or the close control dismiss it. Used for the session's settings, and for its details: the whole title, then state, folder, branch, model id and forks as a soft-labelled list, then the handoff actions.
 - **Image viewer:** a full-screen dialog on a fixed black ground with white controls in either theme, the image contained in the screen, browser pinch zoom, and one Save button.
 
 ### Home screen
@@ -350,13 +350,13 @@ Small, quiet pills; one of them per group is blue.
 - **View switch:** a Selected Zinc pill track holding Status and Folders; the chosen one is a paper pill with a hairline and ink text, the other soft.
 - **Folder group:** a `details` with the folder name, its count, an amber dot with "needs you" when a session inside waits, and a chevron. Rows inside it do not repeat the folder.
 - **Row meta:** one line that gives way in order: the folder first, then the activity; the state and the time always show. Times are "just now", "3 min ago", "2 h ago", "yesterday", then a date; a running turn shows a ticking clock in tabular figures, a waiting one "waiting 6 min". The current activity ("Editing bridge.py") is Link Blue.
-- **Favorite:** a star toggle in the session header; a starred row carries a small filled star before its title.
+- **Favorite:** a star toggle at the end of the line under the session's title; a starred row carries a small filled star before its title.
 
 ### Navigation
 - **Session row:** a 10px-radius link with 7px 10px padding: an 8px dot column, a 500 title on one line, and a 12px soft line with the folder name and the state in words. Hover Zinc on hover, Selected Zinc when current. The focus ring is inset (offset -2px) so it is not clipped by the list.
 - **State dot:** soft for idle, Action Blue for running, Needs-You Amber for waiting and for a conflict. A stored session has no dot: nothing is running it.
 - **Groups:** "Today", "This week", "Earlier" as 12px 600 soft labels with 12px above.
-- **Session header:** the title, then one 13px line that leads with the state (amber or blue at 600 when it is waiting or running, soft otherwise), then the path and branch separated by a middle dot, and one handoff action at the right.
+- **Session header:** two lines, always. The title, cut with an ellipsis; then one 13px soft line: the project (the folder's own name), the model by its short name ("Opus 5.6"), the effort, the fork as a Link Blue link behind a branch icon ("4 forks" opens the details sheet), and the favorite star, separated by middle dots. A wide screen adds the state (amber or blue at 600 when it is waiting or running), the time, the parent folders and the branch, and has the handoff actions at the right. A phone leads the line with the state only when the session needs the owner; the working line over the composer says the rest.
 - **Phone:** the list is the home screen; a session shows a 34px (40px on touch) round back control at the left of its header.
 
 ### Conversation

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AgentSummary, DaemonMessage, SessionSummary } from '@claudio/protocol';
 import { api } from '../api.js';
-import { type ChatItem, type Task, toChatItem, toSegments, upsertItem } from '../chat.js';
+import { type ChatItem, type Task, answeringModel, toChatItem, toSegments, upsertItem } from '../chat.js';
 import { BackIcon, ChevronIcon } from '../icons.js';
 import { Link } from '../nav.js';
 import { useNow } from '../time.js';
@@ -101,6 +101,7 @@ export default function Agent({ sessionId, agentId, runId, parent }: Props) {
   const workflow = runId === null || parent === undefined || parent.workflows === undefined ? undefined : parent.workflows.find((run) => run.runId === runId);
 
   const title = agent !== undefined ? agent.label : agentId;
+  const model = answeringModel(items);
   return (
     <main className="session agent-view">
       <header className="session-head">
@@ -114,7 +115,7 @@ export default function Agent({ sessionId, agentId, runId, parent }: Props) {
               {running ? 'working' : 'finished'}
             </span>
             {agent !== undefined && agent.agentType !== undefined && <span className="session-folder">{agent.agentType}</span>}
-            {agent !== undefined && agent.model !== undefined && <span className="session-branch">{agent.model}</span>}
+            {model !== undefined && <span className="session-branch">{model}</span>}
           </p>
           <p className="session-clones">
             {runId === null ? 'Subagent of ' : `Agent of workflow ${workflow !== undefined && workflow.name !== undefined ? workflow.name : runId} in `}

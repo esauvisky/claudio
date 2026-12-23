@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { getSessionMessages, listSessions, type SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { SessionOwner, SessionState, SessionSummary } from '@claudio/protocol';
+import { effortsOf } from './transcript.js';
 
 const EXIT_TIMEOUT_MS = 10_000;
 const EXIT_POLL_MS = 50;
@@ -164,8 +165,13 @@ export class Catalog {
     return summaries;
   }
 
-  async history(sessionId: string): Promise<SessionMessage[]> {
-    return getSessionMessages(sessionId);
+  // The SDK leaves out the effort a reply was written with, so it is read from the transcript.
+  async history(sessionId: string): Promise<Array<SessionMessage & { effort?: string }>> {
+    const messages = await getSessionMessages(sessionId);
+    // A session created a moment ago has no transcript yet.
+    if (messages.length === 0) return messages;
+    const efforts = effortsOf(this.transcriptPath(sessionId));
+    return messages.map((message) => ({ ...message, effort: efforts.get(message.uuid) }));
   }
 
   // When the process that holds each live session started, by session id; the earliest when two hold one.

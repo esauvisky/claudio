@@ -172,6 +172,18 @@ export function rowBefore(path: string, promptId: string): string {
   return row.parentUuid;
 }
 
+// The effort each of Claude's messages was written with, by message id. A model that takes no effort leaves it out.
+export function effortsOf(path: string): Map<string, string> {
+  const lines = readFileSync(path, 'utf8').split('\n');
+  // After the last newline comes nothing, or a row Claude is still writing.
+  lines.pop();
+  const rows = lines
+    .filter((line) => line.includes('"type":"assistant"'))
+    .map((line) => JSON.parse(line) as { type: string; uuid: string; effort?: string })
+    .filter((row) => row.type === 'assistant' && row.effort !== undefined);
+  return new Map(rows.map((row) => [row.uuid, row.effort!]));
+}
+
 // Replaces the text of one block of one of Claude's messages, leaving every other row as it was. The file is
 // replaced whole, so a process that still has the old one open cannot write into the middle of the new one.
 export function rewriteReply(path: string, messageId: string, block: number, text: string): void {

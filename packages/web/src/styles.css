@@ -1076,18 +1076,128 @@ textarea:disabled {
   white-space: normal;
 }
 
-
-.session-time:not(:last-child)::after {
-  content: '·';
-  margin: 0 0.4em;
+.cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.session-parent,
-.session-branch {
+/* The line under a session's title: what it is about, then its star. Always one line; the fork's title gives way
+   first, then the folders above the project, then the project's own name. */
+.session-line {
+  display: flex;
+  align-items: center;
+  color: var(--soft);
+  font-size: var(--t-sm);
+}
+
+.session-facts {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.session-facts > * {
+  display: flex;
+  flex: none;
   min-width: 0;
 }
 
-/* Where a clone came from, and the clones made from this session. */
+.session-facts > :not(:last-child)::after {
+  content: '·';
+  flex: none;
+  margin: 0 0.4em;
+  color: var(--soft);
+  font-weight: 400;
+}
+
+.session-facts > .session-model {
+  max-width: 9rem;
+}
+
+.session-facts > :is(.session-project, .session-git) {
+  flex-shrink: 1;
+}
+
+.session-facts > .session-fork {
+  /* Far above the others: even a share of a pixel would cut their last letter to an ellipsis. */
+  flex-shrink: 99999;
+  align-items: center;
+  gap: 4px;
+  min-width: 2.5rem;
+  /* Taller than its line for a finger, without making the line taller. */
+  margin-block: -8px;
+  padding: 8px 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.session-facts > :is(a, button).session-fork {
+  color: var(--accent-text);
+}
+
+.session-facts > :is(a, button).session-fork:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.session-fork svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+.session-line > .star {
+  margin: -10px -4px;
+}
+
+/* On a phone the line names only what tells sessions apart; the details sheet has the rest, and the line over the
+   composer says that Claude is working. */
+.session-facts > :is(.session-time, .session-git, [data-state='idle'], [data-state='stored'], [data-state='running']),
+.session-held,
+.session-parent,
+.fork-relation {
+  display: none;
+}
+
+.session-details {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+  font-size: var(--t-sm);
+  overflow-wrap: anywhere;
+}
+
+.session-details dt {
+  grid-column: 1;
+  color: var(--soft);
+}
+
+.session-details dd {
+  grid-column: 2;
+  margin: 0;
+}
+
+.session-details a {
+  color: var(--accent-text);
+}
+
+/* The one place a phone shows a session's whole title. */
+.session-sheet .sheet-head {
+  align-items: flex-start;
+}
+
+.session-sheet .sheet-title {
+  padding-block: 5px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* The session an agent belongs to. */
 .session-clones {
   display: flex;
   flex-wrap: wrap;
@@ -1098,17 +1208,11 @@ textarea:disabled {
   overflow-wrap: anywhere;
 }
 
-.session-clones svg {
-  flex: none;
-  width: 13px;
-  height: 13px;
-}
-
 .session-clones a {
   color: var(--accent-text);
 }
 
-.session-state:not(:last-child)::after,
+.session-meta > .session-state:not(:last-child)::after,
 .session-branch::before {
   content: '·';
   margin: 0 0.4em;
@@ -2985,6 +3089,28 @@ textarea:disabled {
   .session-head {
     gap: 10px;
     padding: 6px 16px;
+  }
+
+  .session-facts > :is(.session-time, .session-git, .session-state) {
+    display: flex;
+  }
+
+  .session-facts > .session-fork {
+    min-width: 7rem;
+  }
+
+  .session-held,
+  .fork-relation {
+    display: inline;
+  }
+
+  .session-held {
+    white-space: pre;
+  }
+
+  .session-parent {
+    display: block;
+    flex-shrink: 99999;
   }
 
   .chat {

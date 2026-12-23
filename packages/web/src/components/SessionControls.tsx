@@ -18,10 +18,21 @@ function listedModel(models: ModelInfo[], settings: Settings): ModelInfo | undef
   return models.find((model) => model.value === settings.model || model.resolvedModel === settings.model);
 }
 
+// A model as the header and the settings chip name it. The API's own ids read as names ("claude-opus-5-6" is
+// "Opus 5.6"); an alias or a gateway's id takes the name it is listed under, or stays as it is when it is not listed.
+export function modelName(models: ModelInfo[], id: string): string {
+  const claude = /^claude-([a-z])([a-z]*)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id);
+  if (claude !== null) {
+    const [, initial, rest, major, minor] = claude;
+    return `${initial!.toUpperCase()}${rest} ${major}${minor === undefined ? '' : `.${minor}`}`;
+  }
+  const listed = models.find((model) => model.value === id || model.resolvedModel === id);
+  return (listed === undefined ? id : listed.displayName).replace(/^Claude /, '');
+}
+
 // The three settings in one line, for the chip that opens them on a phone.
 export function settingsSummary(models: ModelInfo[], settings: Settings): string {
-  const listed = listedModel(models, settings);
-  const model = settings.model === null ? 'Default model' : listed === undefined ? settings.model : listed.displayName;
+  const model = settings.model === null ? 'Default model' : modelName(models, settings.model);
   const effort = settings.effort === null ? 'default effort' : settings.effort;
   const mode = PERMISSION_MODES.find((entry) => entry.value === settings.permissionMode);
   return [model, effort, mode === undefined ? 'default permissions' : mode.label].join(' · ');

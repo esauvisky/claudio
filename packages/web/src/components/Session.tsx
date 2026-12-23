@@ -11,7 +11,7 @@ import type {
   SlashCommand,
 } from '@claudio/protocol';
 import { api } from '../api.js';
-import { type ChatItem, type Step, type StreamEvent, type Task, type WritingBlock, agentOf, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, orderItems, toChatItem, toSegments, upsertItem } from '../chat.js';
+import { type ChatItem, type Step, type StreamEvent, type Task, type WritingBlock, agentOf, answeringEffort, answeringModel, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, orderItems, toChatItem, toSegments, upsertItem } from '../chat.js';
 import { ArrowDownIcon, BackIcon, BranchIcon, MoreIcon, StarIcon, TerminalIcon } from '../icons.js';
 import { Link, navigate } from '../nav.js';
 import { toggleFavorite, useFavorites } from '../prefs.js';
@@ -21,7 +21,7 @@ import Composer, { type ComposerHandle } from './Composer.js';
 import Conversation, { type Pending, RunningTray } from './Conversation.js';
 import ImageViewer, { type ViewedImage } from './ImageViewer.js';
 import RequestCard, { type Request, dropAnswers } from './Requests.js';
-import SessionControls, { type Settings, settingsSummary } from './SessionControls.js';
+import SessionControls, { type Settings, modelName, settingsSummary } from './SessionControls.js';
 import { titleOf } from './Sessions.js';
 import Sheet from './Sheet.js';
 
@@ -86,7 +86,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   const [copied, setCopied] = useState(false);
   const [queued, setQueued] = useState<QueuedPrompt[]>([]);
   const [image, setImage] = useState<ViewedImage | null>(null);
-  const [actionsOpen, setActionsOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const favorites = useFavorites();
   const now = useNow(30_000);
 
@@ -371,13 +371,13 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   };
 
   const pending: Pending = state === 'running' ? 'running' : state === 'waiting' ? 'waiting' : null;
-  const held = owner === 'terminal' ? ' in a terminal' : '';
+  const held = owner === 'terminal' && state !== 'stored' && state !== 'conflict' ? ' in a terminal' : '';
   // While Claude works a message can go two ways: into the turn now, or held until the turn ends.
   const working = owner === 'daemon' && state === 'running';
 
-  // The handoff actions for whoever holds the session now: inline on a wide screen, in a sheet on a phone.
+  // The handoff actions for whoever holds the session now: inline on a wide screen, in the details sheet on a phone.
   const act = (message: ClientMessage): void => {
-    setActionsOpen(false);
+    setDetailsOpen(false);
     send(message);
   };
   const actions: ReactNode[] = [];
@@ -450,7 +450,41 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   }
   const favorite = favorites.has(sessionId);
   const title = summary === undefined ? 'New session' : titleOf(summary);
+  // The model the API answered with, which a gateway can serve under another name than the one picked.
+  const model = answeringModel(items);
+  // Null until it is set from the web, so until then it is the one the last reply was written with.
+  const effort = settings.effort === null ? answeringEffort(items) : settings.effort;
+  // A turn in progress has a clock of its own over the composer.
+  const lastMoved = summary === undefined || state === 'running' || state === 'waiting' ? null : ago(summary.lastModified, now);
   const cloneOf = summary === undefined ? undefined : summary.cloneOf;
+
+  // The session at the other end of a fork, one tap away; several of them are listed in the details.
+  const related = parent === undefined ? clones : [parent, ...clones];
+  let fork: ReactNode = null;
+  if (related.length > 1) {
+    fork = (
+      <button className="session-fork" onClick={() => setDetailsOpen(true)}>
+        <BranchIcon />
+        {related.length} forks
+      </button>
+    );
+  } else if (related.length === 1) {
+    const relation = parent === undefined ? 'Fork:' : 'Fork of';
+    fork = (
+      <Link to={`/s/${related[0]!.sessionId}`} className="session-fork" title={`${relation} ${titleOf(related[0]!)}`}>
+        <BranchIcon />
+        <span className="fork-relation">{relation}</span>
+        <span className="cut">{titleOf(related[0]!)}</span>
+      </Link>
+    );
+  } else if (cloneOf !== undefined) {
+    fork = (
+      <span className="session-fork" title="Fork of a session that is gone">
+        <BranchIcon />
+        Fork
+      </span>
+    );
+  }
 
   const agentPath = (step: Step): string | null => {
     const named = agentOf(step);
@@ -468,68 +502,98 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           <BackIcon />
         </Link>
         <div className="session-heading">
-          <h1 className="session-title">{title}</h1>
-          {/* The state and the time always show. The folders above the session's own give way first, then the branch. */}
-          <p className="session-meta">
-            <span className="session-state" data-state={state}>
-              {STATE_WORDS[state]}
-              {state !== 'stored' && state !== 'conflict' && held}
-            </span>
-            {summary !== undefined && state !== 'running' && state !== 'waiting' && <span className="session-time">{ago(summary.lastModified, now)}</span>}
-            {summary !== undefined && summary.cwd.length > 0 && (
-              <>
-                <span className="session-parent" title={summary.cwd}>
-                  <bdi>{summary.cwd.slice(0, summary.cwd.lastIndexOf('/') + 1)}</bdi>
-                </span>
-                <span className="session-folder" title={summary.cwd}>
-                  {summary.cwd.slice(summary.cwd.lastIndexOf('/') + 1)}
-                </span>
-              </>
-            )}
-            {summary !== undefined && summary.gitBranch !== undefined && <span className="session-branch">{summary.gitBranch}</span>}
-          </p>
-          {(cloneOf !== undefined || clones.length > 0) && (
-            <p className="session-clones">
-              <BranchIcon />
-              {cloneOf !== undefined &&
-                (parent === undefined ? (
-                  <span>Fork of a session that is gone</span>
-                ) : (
-                  <span>
-                    Fork of <Link to={`/s/${parent.sessionId}`}>{titleOf(parent)}</Link>
+          <h1 className="session-title cut" title={title}>
+            {title}
+          </h1>
+          {/* A phone shows the project, the model, the effort and the fork, led by the state only when the session needs
+              the owner. The rest of the line is for a wide screen, and is in the details sheet on a phone. */}
+          <div className="session-line">
+            <p className="session-facts">
+              <span className="session-state" data-state={state}>
+                {STATE_WORDS[state]}
+                {held.length > 0 && <span className="session-held">{held}</span>}
+              </span>
+              {lastMoved !== null && <span className="session-time">{lastMoved}</span>}
+              {summary !== undefined && summary.cwd.length > 0 && (
+                <span className="session-project" title={summary.cwd}>
+                  <span className="session-parent cut">
+                    <bdi>{summary.cwd.slice(0, summary.cwd.lastIndexOf('/') + 1)}</bdi>
                   </span>
-                ))}
-              {clones.length > 0 && (
-                <span>
-                  {clones.length === 1 ? 'Fork: ' : `${clones.length} forks: `}
-                  {clones.map((clone, index) => (
-                    <span key={clone.sessionId}>
-                      {index > 0 && ', '}
-                      <Link to={`/s/${clone.sessionId}`}>{titleOf(clone)}</Link>
-                    </span>
-                  ))}
+                  <span className="cut">{summary.cwd.slice(summary.cwd.lastIndexOf('/') + 1)}</span>
                 </span>
               )}
+              {summary !== undefined && summary.gitBranch !== undefined && (
+                <span className="session-git">
+                  <span className="cut">{summary.gitBranch}</span>
+                </span>
+              )}
+              {model !== undefined && (
+                <span className="session-model" title={model}>
+                  <span className="cut">{modelName(models, model)}</span>
+                </span>
+              )}
+              {effort !== undefined && <span title={`Effort: ${effort}`}>{effort}</span>}
+              {fork}
             </p>
-          )}
+            <button
+              className="icon-button star"
+              aria-pressed={favorite}
+              aria-label={favorite ? 'Remove from favorites' : 'Add to favorites'}
+              title={favorite ? 'Remove from favorites' : 'Add to favorites'}
+              onClick={() => toggleFavorite(sessionId)}
+            >
+              <StarIcon filled={favorite} />
+            </button>
+          </div>
         </div>
-        <button
-          className="icon-button star"
-          aria-pressed={favorite}
-          aria-label={favorite ? 'Remove from favorites' : 'Add to favorites'}
-          title={favorite ? 'Remove from favorites' : 'Add to favorites'}
-          onClick={() => toggleFavorite(sessionId)}
-        >
-          <StarIcon filled={favorite} />
-        </button>
         {actions.length > 0 && <div className="head-actions">{actions}</div>}
-        {actions.length > 0 && (
-          <button className="icon-button head-more" aria-label="Session actions" onClick={() => setActionsOpen(true)}>
-            <MoreIcon />
-          </button>
-        )}
-        <Sheet open={actionsOpen} title={title} className="sheet" onClose={() => setActionsOpen(false)}>
-          <div className="sheet-actions">{actions}</div>
+        <button className="icon-button head-more" aria-label="Session details and actions" onClick={() => setDetailsOpen(true)}>
+          <MoreIcon />
+        </button>
+        <Sheet open={detailsOpen} title={title} className="sheet session-sheet" onClose={() => setDetailsOpen(false)}>
+          <dl className="session-details">
+            <dt>State</dt>
+            <dd>
+              {STATE_WORDS[state]}
+              {held}
+              {lastMoved !== null && ` · ${lastMoved}`}
+            </dd>
+            {summary !== undefined && summary.cwd.length > 0 && (
+              <>
+                <dt>Folder</dt>
+                <dd>{summary.cwd}</dd>
+              </>
+            )}
+            {summary !== undefined && summary.gitBranch !== undefined && (
+              <>
+                <dt>Branch</dt>
+                <dd>{summary.gitBranch}</dd>
+              </>
+            )}
+            {model !== undefined && (
+              <>
+                <dt>Model</dt>
+                <dd>{model}</dd>
+              </>
+            )}
+            {cloneOf !== undefined && (
+              <>
+                <dt>Fork of</dt>
+                <dd>{parent === undefined ? 'a session that is gone' : <Link to={`/s/${parent.sessionId}`}>{titleOf(parent)}</Link>}</dd>
+              </>
+            )}
+            {clones.length > 0 && (
+              <>
+                <dt>{clones.length === 1 ? 'Fork' : 'Forks'}</dt>
+                {clones.map((clone) => (
+                  <dd key={clone.sessionId}>
+                    <Link to={`/s/${clone.sessionId}`}>{titleOf(clone)}</Link>
+                  </dd>
+                ))}
+              </>
+            )}
+          </dl>
+          {actions.length > 0 && <div className="sheet-actions">{actions}</div>}
         </Sheet>
       </header>
 

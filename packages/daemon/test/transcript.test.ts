@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import type { DaemonMessage } from '@claudio/protocol';
 import { SessionChannel } from '../src/channel.js';
-import { lastRowAt, rewriteReply, rowBefore, TranscriptTail, turnActivity } from '../src/transcript.js';
+import { effortsOf, lastRowAt, rewriteReply, rowBefore, TranscriptTail, turnActivity } from '../src/transcript.js';
 
 describe('TranscriptTail', () => {
   it('emits only message rows appended after it started, and holds back a half-written row', async () => {
@@ -121,6 +121,23 @@ describe('lastRowAt', () => {
     ];
     writeFileSync(path, rows.map((row) => `${JSON.stringify(row)}\n`).join(''));
     expect(lastRowAt(path)).toBe(Date.parse('2026-12-19T11:08:21.099Z'));
+  });
+});
+
+describe('effortsOf', () => {
+  it('reads the effort of each reply that has one, and holds back a half-written row', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'claudio-efforts-')), 'session.jsonl');
+    const rows = [
+      { type: 'user', uuid: 'u1', message: { content: 'hi' } },
+      { type: 'assistant', uuid: 'a1', effort: 'medium', message: { content: [] } },
+      { type: 'assistant', uuid: 'a2', message: { content: [] } },
+      { type: 'assistant', uuid: 'a3', effort: 'high', message: { content: [] } },
+    ];
+    writeFileSync(path, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n{"type":"assistant","uuid":"a4","eff`);
+    expect([...effortsOf(path)]).toEqual([
+      ['a1', 'medium'],
+      ['a3', 'high'],
+    ]);
   });
 });
 
