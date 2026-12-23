@@ -20,6 +20,8 @@ export type ChatItem = {
   blocks: ChatBlock[];
   origin?: MessageOrigin;
   at?: number;
+  // Set on the synthetic assistant message Claude Code emits on the live stream for a local slash command's output.
+  localCommand?: boolean;
 };
 
 type RawBlock = { type: string; [key: string]: unknown };
@@ -35,6 +37,7 @@ type RawMessage = {
   isSynthetic?: boolean;
   parent_tool_use_id?: string | null;
   origin?: MessageOrigin;
+  local_command_source?: string;
 };
 
 // The tool claudio gives every session it runs, so Claude can put an image in front of the owner.
@@ -189,7 +192,8 @@ export function toChatItem(raw: unknown, receivedAt?: number): ChatItem | null {
   const blocks: ChatBlock[] = typeof content === 'string' ? [{ type: 'text', text: content }] : content.map(toBlock);
   // Stored transcript rows carry ISO timestamps; live SDK messages carry one once stamped by the daemon (receivedAt covers live arrivals before restart).
   const at = typeof message.timestamp === 'string' ? Date.parse(message.timestamp) : receivedAt;
-  return { id: message.uuid, role: message.type, blocks, origin: message.origin, at };
+  const localCommand = typeof message.local_command_source === 'string';
+  return { id: message.uuid, role: message.type, blocks, origin: message.origin, at, ...(localCommand && { localCommand }) };
 }
 
 // History, the replayed buffer and the live stream overlap, so an item that is already shown is replaced.
@@ -402,6 +406,11 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
       switch (block.type) {
         case 'text': {
           if (item.role !== 'user') {
+            if (item.localCommand === true) {
+              const clean = stripAnsi(block.text).trim();
+              if (clean.length > 0) segments.push({ kind: 'note', key, label: clean });
+              return;
+            }
             segments.push({ kind: 'reply', key, text: block.text, at: item.at });
             return;
           }
