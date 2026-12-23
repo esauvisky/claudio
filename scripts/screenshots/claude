@@ -1,0 +1,40 @@
+#!/usr/bin/env node
+// Stands in for Claude Code in the demo: answers the Agent SDK's control requests and, for a session demo.py wrote a
+// script for, prints that script's messages. It takes no prompts and calls no model.
+const { readFileSync, utimesSync, writeFileSync } = require('node:fs');
+const { createInterface } = require('node:readline');
+
+const MODELS = [
+  { value: 'default', displayName: 'Default (recommended)', resolvedModel: 'claude-opus-5-6', description: '' },
+  { value: 'opus', displayName: 'Opus', resolvedModel: 'claude-opus-5-6', description: '' },
+  { value: 'sonnet', displayName: 'Sonnet', resolvedModel: 'claude-sonnet-5', description: '' },
+  { value: 'haiku', displayName: 'Haiku', resolvedModel: 'claude-haiku-5-5', description: '' },
+];
+const claudeDir = `${process.env.HOME}/.claude`;
+const print = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
+
+// Absent when the daemon only asks for the model list.
+const resume = process.argv.find((arg) => arg.startsWith('--resume='));
+const sessionId = resume === undefined ? null : resume.slice('--resume='.length);
+
+function play() {
+  const { messages, touch, cwd, mode } = JSON.parse(readFileSync(`${claudeDir}/demo/${sessionId}.json`, 'utf8'));
+  const stat = readFileSync('/proc/self/stat', 'utf8');
+  const procStart = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+  writeFileSync(`${claudeDir}/sessions/${process.pid}.json`, JSON.stringify({ pid: process.pid, procStart, sessionId, cwd, status: 'busy' }));
+  // A subagent counts as running while its files are newer than this process.
+  setInterval(() => touch.forEach((path) => utimesSync(path, new Date(), new Date())), 1000);
+  print({ type: 'system', subtype: 'init', session_id: sessionId, model: 'claude-opus-5-6', permissionMode: mode, cwd, tools: [], mcp_servers: [] });
+  for (const message of messages) print({ session_id: sessionId, ...message });
+}
+
+createInterface({ input: process.stdin })
+  .on('line', (line) => {
+    const message = JSON.parse(line);
+    if (message.type !== 'control_request') throw new Error(`the demo claude cannot answer a ${message.type} message`);
+    const initialize = message.request.subtype === 'initialize';
+    const response = initialize ? { commands: [], agents: [], output_style: 'default', available_output_styles: ['default'], models: MODELS, account: {} } : {};
+    print({ type: 'control_response', response: { subtype: 'success', request_id: message.request_id, response } });
+    if (initialize && sessionId !== null) play();
+  })
+  .on('close', () => process.exit(0));
