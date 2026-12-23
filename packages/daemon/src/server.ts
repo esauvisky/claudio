@@ -219,6 +219,12 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
     },
   );
 
+  // The owner is done with a session's new reply without opening it.
+  app.post('/api/sessions/:sessionId/read', (request: FastifyRequest<{ Params: { sessionId: string } }>) => {
+    seen.markRead(request.params.sessionId);
+    return {};
+  });
+
   app.get('/api/sessions/:sessionId/messages', (request: FastifyRequest<{ Params: { sessionId: string } }>) =>
     catalog.history(request.params.sessionId),
   );

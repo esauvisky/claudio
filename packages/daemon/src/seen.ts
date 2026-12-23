@@ -24,6 +24,10 @@ export class Seen {
     const count = (this.readingCounts.get(sessionId) ?? 0) + (reading ? 1 : -1);
     if (count === 0) this.readingCounts.delete(sessionId);
     else this.readingCounts.set(sessionId, count);
+    this.markRead(sessionId);
+  }
+
+  markRead(sessionId: string): void {
     this.stored.seen[sessionId] = Date.now();
     this.save();
   }

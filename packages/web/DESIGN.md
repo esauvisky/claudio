@@ -351,6 +351,7 @@ Small, quiet pills; one of them per group is blue.
 - **Folder group:** a `details` with the folder name, its count, an amber dot with "needs you" when a session inside waits, and a chevron. Rows inside it do not repeat the folder.
 - **Row meta:** the folder, then the state or the activity, then the time. While a session works it is one line whatever Claude is doing, and the activity gives way first, so the rows under it do not move. Times are "just now", "3 min ago", "2 h ago", "yesterday", then a date; a running turn shows a ticking clock in tabular figures, a waiting one "waiting 6 min". The current activity ("Editing bridge.py") is Link Blue.
 - **Order:** a session that starts working goes to the top of Working and keeps that place until its turn ends, through any question it asks; its running subagents and workflows keep theirs. Needs you is oldest first, everything else newest first.
+- **Swipe to read:** on touch, a row with a new reply drags to either side off "Mark as read" on Selected Zinc. Past 88px the ground turns Action Blue, and letting go there marks it read; short of that the row slides back.
 - **Favorite:** a star toggle at the end of the line under the session's title; a starred row carries a small filled star before its title.
 
 ### Navigation

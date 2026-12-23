@@ -889,6 +889,49 @@ textarea:disabled {
   flex: 0 1 auto;
 }
 
+/* A row dragged sideways off the action under it. The colour says that letting go now does it. */
+.swipe {
+  position: relative;
+  overflow: clip;
+  border-radius: 10px;
+  /* Up and down still scrolls the list; sideways is the drag. */
+  touch-action: pan-y;
+}
+
+.swipe-action {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  background: var(--active);
+  border-radius: 10px;
+  color: var(--soft);
+  font-size: var(--t-sm);
+  font-weight: 550;
+}
+
+.swipe-action[data-side='right'] {
+  justify-content: flex-end;
+}
+
+.swipe[data-armed] .swipe-action {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.swipe-row {
+  position: relative;
+  background: var(--side);
+  border-radius: 10px;
+  transition: translate 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.swipe[data-dragging] .swipe-row {
+  transition: none;
+}
+
 .row-sub > * + :not(.meta-icon)::before {
   content: '·';
   margin: 0 0.4em;
@@ -3397,7 +3440,8 @@ textarea:disabled {
   .folder-chevron,
   .said-row > .said,
   .reply > .md,
-  .message-meta {
+  .message-meta,
+  .swipe-row {
     transition: none;
   }
 }

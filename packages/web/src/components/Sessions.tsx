@@ -2,7 +2,7 @@ import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 
 import type { AgentSummary, AnswerPayload, ListFilters, ListHolder, ListSection, ListView, PendingRequest, SessionSummary, WorkflowSummary } from '@claudio/protocol';
 import { postJson } from '../api.js';
 import { activityName } from '../chat.js';
-import { BranchIcon, ChevronIcon, CloseIcon, FilterIcon, PlusIcon, StarIcon, TerminalIcon } from '../icons.js';
+import { BranchIcon, CheckIcon, ChevronIcon, CloseIcon, FilterIcon, PlusIcon, StarIcon, TerminalIcon } from '../icons.js';
 import { Link, navigate } from '../nav.js';
 import { toggleFavorite, updateListPrefs, useFavorites, useListPrefs } from '../prefs.js';
 import { ago, clock, span, useNow } from '../time.js';
@@ -203,6 +203,82 @@ function Row({ session, active, favorite, now }: { session: SessionSummary; acti
   );
 }
 
+// How far a finger moves before it drags the row, and how far the row is dragged before letting go marks it as read.
+const SWIPE_SLOP_PX = 10;
+const SWIPE_READ_PX = 88;
+
+// The row of a session with a new reply. On a touch screen it can be dragged to either side, off "Mark as read".
+function SwipeToRead({ sessionId, onChanged, children }: { sessionId: string; onChanged: () => Promise<void>; children: ReactNode }) {
+  const [offset, setOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [error, setError] = useState('');
+  const start = useRef<{ x: number; y: number } | null>(null);
+
+  const markRead = (): void => {
+    setError('');
+    postJson(`/api/sessions/${sessionId}/read`, {})
+      .then(onChanged)
+      .catch((caught: unknown) => setError(`Could not mark the session as read. ${String(caught)}`))
+      .finally(() => setOffset(0));
+  };
+
+  const drop = (): void => {
+    start.current = null;
+    setDragging(false);
+    setOffset(0);
+  };
+
+  return (
+    <>
+      <div
+        className="swipe"
+        data-dragging={dragging || undefined}
+        data-armed={Math.abs(offset) >= SWIPE_READ_PX || undefined}
+        onPointerDown={(event) => {
+          if (event.pointerType !== 'mouse') start.current = { x: event.clientX, y: event.clientY };
+        }}
+        onPointerMove={(event) => {
+          if (start.current === null) return;
+          const x = event.clientX - start.current.x;
+          if (!dragging) {
+            if (Math.abs(x) < SWIPE_SLOP_PX || Math.abs(x) < Math.abs(event.clientY - start.current.y)) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            setDragging(true);
+          }
+          setOffset(x);
+        }}
+        onPointerUp={(event) => {
+          if (!dragging || Math.abs(offset) < SWIPE_READ_PX) {
+            drop();
+            return;
+          }
+          start.current = null;
+          setDragging(false);
+          setOffset(Math.sign(offset) * event.currentTarget.clientWidth);
+          markRead();
+        }}
+        // The browser took the gesture over to scroll the list.
+        onPointerCancel={drop}
+      >
+        {offset !== 0 && (
+          <span className="swipe-action" data-side={offset > 0 ? 'left' : 'right'}>
+            <CheckIcon />
+            Mark as read
+          </span>
+        )}
+        <div className="swipe-row" style={{ translate: `${offset}px` }}>
+          {children}
+        </div>
+      </div>
+      {error.length > 0 && (
+        <p className="notice error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
 type Question = { question: string; multiSelect: boolean; options: Array<{ label: string; description: string }> };
 
 // A permission, or a single question with one answer to pick, fits a row of buttons; anything longer is answered in the session.
@@ -259,7 +335,7 @@ function InlineAnswer({ request, busy, onAnswer }: { request: PendingRequest; bu
   );
 }
 
-function NeedsYouCard({ session, favorite, now, onChanged }: { session: SessionSummary; favorite: boolean; now: number; onChanged: () => void }) {
+function NeedsYouCard({ session, favorite, now, onChanged }: { session: SessionSummary; favorite: boolean; now: number; onChanged: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -315,7 +391,7 @@ type Props = {
   activePath: string;
   // The model Deep search asks; null while it is off in Settings.
   searchModel: string | null;
-  onChanged: () => void;
+  onChanged: () => Promise<void>;
 };
 
 type Deep =
@@ -485,12 +561,21 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
   const others = narrowing ? quiet.filter((session) => !recents.includes(session)) : [];
   const folders = Map.groupBy(visible, (session) => session.cwd);
 
-  const row = (session: SessionSummary) => (
-    <div className="row-group" key={session.sessionId}>
-      <Row session={session} active={activePath === `/s/${session.sessionId}`} favorite={favorites.has(session.sessionId)} now={now} />
-      <SessionChildren session={session} activePath={activePath} now={now} />
-    </div>
-  );
+  const row = (session: SessionSummary) => {
+    const line = <Row session={session} active={activePath === `/s/${session.sessionId}`} favorite={favorites.has(session.sessionId)} now={now} />;
+    return (
+      <div className="row-group" key={session.sessionId}>
+        {isUnread(session) ? (
+          <SwipeToRead sessionId={session.sessionId} onChanged={onChanged}>
+            {line}
+          </SwipeToRead>
+        ) : (
+          line
+        )}
+        <SessionChildren session={session} activePath={activePath} now={now} />
+      </div>
+    );
+  };
 
   // A section folds away when the owner closes it, on every device.
   const section = (key: ListSection, title: string, list: SessionSummary[], body: (session: SessionSummary) => ReactNode = row) => {
