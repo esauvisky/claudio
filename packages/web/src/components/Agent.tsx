@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AgentSummary, DaemonMessage, SessionSummary } from '@claudio/protocol';
 import { api } from '../api.js';
 import { type ChatItem, type Task, toChatItem, toSegments, upsertItem } from '../chat.js';
-import { ArrowUpIcon, BackIcon, ChevronIcon, StopIcon } from '../icons.js';
+import { BackIcon, ChevronIcon } from '../icons.js';
 import { Link } from '../nav.js';
 import { useNow } from '../time.js';
 import { Connection } from '../ws.js';
@@ -38,20 +38,16 @@ function findAgent(parent: SessionSummary | undefined, agentId: string, runId: s
   return run === undefined ? undefined : run.agents.find((agent) => agent.agentId === agentId);
 }
 
-// One subagent's conversation, following it live while it runs. An agent the Agent tool started can be stopped,
-// and messaged through its session, which passes the text on with SendMessage.
+// One subagent's conversation, following it live while it runs.
 export default function Agent({ sessionId, agentId, runId, parent }: Props) {
   const [items, setItems] = useState<ChatItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [draft, setDraft] = useState('');
   const [image, setImage] = useState<ViewedImage | null>(null);
   // What a workflow's agent returned to its workflow; undefined for other agents and until it returns.
   const [result, setResult] = useState<unknown>(undefined);
   const now = useNow(30_000);
-  const connection = useRef<Connection>(null);
   const chat = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
 
@@ -88,7 +84,6 @@ export default function Agent({ sessionId, agentId, runId, parent }: Props) {
       },
       onConnection: setConnected,
     });
-    connection.current = live;
     return () => {
       if (live.isOpen()) live.send({ type: 'unwatchAgent', sessionId, agentId, runId });
       live.close();
@@ -105,19 +100,6 @@ export default function Agent({ sessionId, agentId, runId, parent }: Props) {
   const agent = findAgent(parent, agentId, runId);
   const running = agent !== undefined && agent.running;
   const workflow = runId === null || parent === undefined || parent.workflows === undefined ? undefined : parent.workflows.find((run) => run.runId === runId);
-  // Only the process claudio runs for the session can stop the agent, and only by the tool call that started it.
-  const canStop = running && parent !== undefined && parent.owner === 'daemon' && agent.toolUseId !== undefined;
-  // A workflow's agents take no messages: SendMessage reaches the agents the Agent tool started.
-  const canMessage = runId === null && connected && parent !== undefined && parent.owner !== 'terminal';
-
-  const send = (): void => {
-    const text = draft.trim();
-    if (text.length === 0) return;
-    setError('');
-    connection.current!.send({ type: 'messageAgent', sessionId, agentId, text });
-    setDraft('');
-    setNotice(parent!.state === 'idle' || parent!.state === 'stored' ? 'Sent to the session, which passes it on.' : 'Queued in the session: it passes it on when its turn ends.');
-  };
 
   const title = agent !== undefined ? agent.label : agentId;
   return (
@@ -140,18 +122,6 @@ export default function Agent({ sessionId, agentId, runId, parent }: Props) {
             {parent === undefined ? 'its session' : <Link to={`/s/${sessionId}`}>{titleOf(parent)}</Link>}
           </p>
         </div>
-        {canStop && (
-          <button
-            className="button with-icon"
-            onClick={() => {
-              setError('');
-              connection.current!.send({ type: 'stopAgent', sessionId, toolUseId: agent.toolUseId! });
-            }}
-          >
-            <StopIcon />
-            Stop
-          </button>
-        )}
       </header>
 
       <div className="chat-wrap">
@@ -210,39 +180,6 @@ export default function Agent({ sessionId, agentId, runId, parent }: Props) {
         </div>
       </div>
 
-      {runId === null && (
-        <div className="composer-wrap">
-          {notice.length > 0 && <p className="quiet agent-notice">{notice}</p>}
-          <form
-            className="composer"
-            onSubmit={(event) => {
-              event.preventDefault();
-              send();
-            }}
-          >
-            <textarea
-              className="field composer-input"
-              rows={1}
-              value={draft}
-              disabled={!canMessage}
-              placeholder={canMessage ? 'Message this agent through its session' : 'A terminal holds the session: take it over to message its agents'}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey) {
-                  event.preventDefault();
-                  send();
-                }
-              }}
-            />
-            <div className="composer-row">
-              <span className="composer-space" />
-              <button className="send" type="submit" disabled={!canMessage || draft.trim().length === 0} aria-label="Send to the agent">
-                <ArrowUpIcon />
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
       <ImageViewer image={image} onClose={() => setImage(null)} />
     </main>
   );

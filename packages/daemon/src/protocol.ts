@@ -168,17 +168,6 @@ export class ProtocolServer {
         client.agents.delete(key);
         return;
       }
-      case 'stopAgent':
-        await this.sessions.stopTask(message.sessionId, message.toolUseId);
-        return;
-      case 'messageAgent':
-        if (!this.sessions.has(message.sessionId)) await this.open(message.sessionId);
-        this.sessions.enqueue(
-          message.sessionId,
-          `Pass the message below on to your subagent ${message.agentId} with SendMessage, word for word, and do nothing else with it.\n\n${message.text}`,
-          [],
-        );
-        return;
       case 'visibility':
         if (client.visible.has(message.sessionId) === message.visible) return;
         if (message.visible) client.visible.add(message.sessionId);

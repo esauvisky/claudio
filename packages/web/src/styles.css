@@ -2240,12 +2240,6 @@ textarea:disabled {
   text-decoration: underline;
 }
 
-.agent-notice {
-  width: min(var(--column), 100%);
-  margin: 0 auto 4px;
-  font-size: var(--t-xs);
-}
-
 .tool-chevron {
   flex: none;
   color: var(--soft);

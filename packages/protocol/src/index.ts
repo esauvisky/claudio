@@ -146,10 +146,6 @@ export type ClientMessage =
   // `runId` names the workflow run of a workflow's agent, null for one the Agent tool started.
   | { type: 'watchAgent'; sessionId: string; agentId: string; runId: string | null }
   | { type: 'unwatchAgent'; sessionId: string; agentId: string; runId: string | null }
-  // Stops the subagent the Agent tool call started, in a session the daemon holds.
-  | { type: 'stopAgent'; sessionId: string; toolUseId: string }
-  // Asks the session to pass the text on to its subagent with SendMessage: sent now between turns, queued during one.
-  | { type: 'messageAgent'; sessionId: string; agentId: string; text: string }
   | { type: 'visibility'; sessionId: string; visible: boolean }
   // The end of the conversation has been on screen for a few seconds (true), or has left it (false).
   | { type: 'reading'; sessionId: string; reading: boolean };
