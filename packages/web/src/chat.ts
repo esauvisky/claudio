@@ -199,10 +199,64 @@ export function upsertItem(items: ChatItem[], item: ChatItem): ChatItem[] {
   return items.with(index, item);
 }
 
+// Orders stored history and live/replayed items together. Stored items keep their transcript order (negative
+// integer places); live items that arrived before a matched stored item (such as replayed local-command rows
+// omitted by getSessionMessages) anchor right before that stored item instead of jumping past newer history.
+export function orderItems(
+  items: ChatItem[],
+  storedPlaces: ReadonlyMap<string, number>,
+  livePlaces: ReadonlyMap<string, number>,
+  writing?: { item: ChatItem; livePlace: number | null },
+): ChatItem[] {
+  const liveEntries: Array<{ id: string; livePlace: number }> = [];
+  for (const item of items) {
+    const livePlace = livePlaces.get(item.id);
+    if (livePlace !== undefined) liveEntries.push({ id: item.id, livePlace });
+  }
+  if (writing !== undefined && writing.livePlace !== null) {
+    liveEntries.push({ id: writing.item.id, livePlace: writing.livePlace });
+  }
+  liveEntries.sort((a, b) => a.livePlace - b.livePlace);
+
+  const anchored = new Map<string, number>();
+  let unmatched: Array<{ id: string; livePlace: number }> = [];
+  for (const entry of liveEntries) {
+    const stored = storedPlaces.get(entry.id);
+    if (stored === undefined) {
+      unmatched.push(entry);
+      continue;
+    }
+    const count = unmatched.length;
+    for (let index = 0; index < count; index += 1) {
+      anchored.set(unmatched[index]!.id, stored - (count - index) / (count + 1));
+    }
+    unmatched = [];
+  }
+  for (const entry of unmatched) anchored.set(entry.id, entry.livePlace);
+
+  const placeOf = (id: string): number => {
+    const stored = storedPlaces.get(id);
+    if (stored !== undefined) return stored;
+    const live = anchored.get(id);
+    if (live === undefined) throw new Error(`chat item ${id} has neither a stored nor a live place`);
+    return live;
+  };
+
+  const placed = items.map((item) => ({ item, place: placeOf(item.id) }));
+  if (writing !== undefined) {
+    placed.push({
+      item: writing.item,
+      place: writing.livePlace === null ? Number.POSITIVE_INFINITY : placeOf(writing.item.id),
+    });
+  }
+  placed.sort((a, b) => a.place - b.place);
+  return placed.map(({ item }) => item);
+}
+
 // One block of the reply Claude is still writing, with its position in that reply.
 export type WritingBlock = { index: number; block: ChatBlock };
 
-type StreamEvent = {
+export type StreamEvent = {
   type: string;
   index?: number;
   content_block?: RawBlock;

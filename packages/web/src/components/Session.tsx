@@ -10,7 +10,7 @@ import type {
   SlashCommand,
 } from '@claudio/protocol';
 import { api } from '../api.js';
-import { type ChatItem, type Step, type Task, type WritingBlock, agentOf, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, toChatItem, toSegments, upsertItem } from '../chat.js';
+import { type ChatItem, type Step, type StreamEvent, type Task, type WritingBlock, agentOf, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, orderItems, toChatItem, toSegments, upsertItem } from '../chat.js';
 import { ArrowDownIcon, BackIcon, BranchIcon, MoreIcon, StarIcon, TerminalIcon } from '../icons.js';
 import { Link, navigate } from '../nav.js';
 import { toggleFavorite, useFavorites } from '../prefs.js';
@@ -87,22 +87,54 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   const composer = useRef<ComposerHandle>(null);
   const chat = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
+  // Stored history comes first (negative integer places). Live/replayed items keep their arrival order (with a
+  // reply being written placed where its stream began, above a prompt sent mid-stream) and anchor before any
+  // matched stored item that followed them in the replay buffer.
+  const storedPlaces = useRef(new Map<string, number>());
+  const livePlaces = useRef(new Map<string, number>());
+  const arrivals = useRef(0);
+  // The place the reply being written began at, null between turns; and how many of its items have arrived.
+  const streamAt = useRef<number | null>(null);
+  const streamed = useRef(0);
+  const placeHistory = (stored: ChatItem[], resetLive = false): void => {
+    storedPlaces.current = new Map(stored.map((item, index) => [item.id, index - stored.length]));
+    if (resetLive) {
+      livePlaces.current.clear();
+      arrivals.current = 0;
+      streamAt.current = null;
+      streamed.current = 0;
+    }
+  };
 
   const onMessage = (message: DaemonMessage): void => {
     switch (message.type) {
       case 'event': {
-        const payload = message.message as { type: string; subtype?: string; parent_tool_use_id?: string | null; event?: never };
+        const payload = message.message as { type: string; subtype?: string; parent_tool_use_id?: string | null; event?: StreamEvent };
         if (isTaskEvent(payload)) {
           setTasks((current) => applyTaskEvent(current, payload));
           return;
         }
         if (payload.type === 'stream_event') {
           // A subagent streams its own replies; only the main thread's reply is shown being written.
-          if (payload.parent_tool_use_id === null) setWriting((blocks) => applyStreamEvent(blocks, payload.event!));
+          if (payload.parent_tool_use_id !== null) return;
+          if (payload.event!.type === 'message_start') {
+            streamAt.current = arrivals.current;
+            streamed.current = 0;
+          }
+          setWriting((blocks) => applyStreamEvent(blocks, payload.event!));
           return;
         }
         const item = toChatItem(payload, Date.now());
         if (item === null) return;
+        if (!livePlaces.current.has(item.id)) {
+          if (item.role === 'assistant' && streamAt.current !== null) {
+            streamed.current += 1;
+            livePlaces.current.set(item.id, streamAt.current + streamed.current / 1000);
+          } else {
+            arrivals.current += 1;
+            livePlaces.current.set(item.id, arrivals.current);
+          }
+        }
         setItems((current) => upsertItem(current, item));
         if (item.role === 'assistant') setWriting((blocks) => dropFinished(blocks, item));
         return;
@@ -119,6 +151,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
         }
         if (message.state === 'idle' || message.state === 'stored') {
           setWriting([]);
+          streamAt.current = null;
           // No question outlives the turn that asked it.
           dropAnswers(sessionId);
         }
@@ -157,7 +190,11 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
       // A reply was edited: the history replaces what is shown.
       case 'rewritten':
         api<unknown[]>(`/api/sessions/${sessionId}/messages`).then(
-          (history) => setItems(history.map((entry) => toChatItem(entry)).filter((item) => item !== null)),
+          (history) => {
+            const stored = history.map((entry) => toChatItem(entry)).filter((item) => item !== null);
+            placeHistory(stored, true);
+            setItems(stored);
+          },
           (caught: unknown) => setError(`The edited conversation could not be loaded. ${String(caught)}`),
         );
         return;
@@ -171,6 +208,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
     api<unknown[]>(`/api/sessions/${sessionId}/messages`).then(
       (history) => {
         const stored = history.map((entry) => toChatItem(entry)).filter((item) => item !== null);
+        placeHistory(stored);
         setItems((current) => current.reduce(upsertItem, stored));
         setLoaded(true);
       },
@@ -226,14 +264,16 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   }, [atEnd, sessionId]);
 
   const folder = summary === undefined ? null : summary.cwd;
-  const segments = useMemo(
-    () =>
-      toSegments(
-        writing.length === 0 ? items : [...items, { id: 'writing', role: 'assistant', blocks: writing.map((entry) => entry.block) }],
-        folder,
-      ),
-    [items, writing, folder],
-  );
+  const segments = useMemo(() => {
+    const inProgress =
+      writing.length > 0
+        ? {
+            item: { id: 'writing', role: 'assistant' as const, blocks: writing.map((entry) => entry.block) },
+            livePlace: streamAt.current === null ? null : streamAt.current + 0.999,
+          }
+        : undefined;
+    return toSegments(orderItems(items, storedPlaces.current, livePlaces.current, inProgress), folder);
+  }, [items, writing, folder]);
   // Records where the view stands relative to the end and to a pending request; returns whether it is at the end.
   const measure = (): boolean => {
     const element = chat.current!;
