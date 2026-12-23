@@ -1,5 +1,12 @@
 # claudio: notes for agents
 
+## Committing small tasks
+
+When you finish a small task (a UI fix, a quality-of-life tweak and the like), commit it on its own without waiting to be asked, as long as you have no open questions for the user and are confident it causes no regressions. Otherwise leave it uncommitted and say why.
+
+- Commit only what the task changed. The working tree often holds other unfinished work, sometimes in the same files: stage just your own hunks, and leave everything else exactly as it was (not staged, stashed, reverted or reformatted).
+- This covers the commit only, never a push.
+
 ## Deploying
 
 Always deploy after a change: build, then restart the service when the daemon or the protocol changed.
