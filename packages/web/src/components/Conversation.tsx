@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 import hljs from 'highlight.js/lib/common';
 import { marked } from 'marked';
@@ -189,6 +189,116 @@ function EditButton({ label, onClick }: { label: string; onClick: () => void }) 
     <button className="copy message-edit" aria-label={label} title={label} onClick={onClick}>
       <PencilIcon />
     </button>
+  );
+}
+
+// How far a finger moves before it drags the message.
+const SLIDE_SLOP_PX = 10;
+// Half the height of the time and the actions, which stay inside the message they belong to.
+const META_HALF_PX = 20;
+
+// A message with its time and its actions. Where nothing hovers they are off the screen, and dragging the message to the
+// left brings them in at the height of the finger, until a tap elsewhere. A tap on the owner's bubble does the same.
+function Message({
+  className,
+  metaClassName,
+  meta,
+  tapOpens,
+  children,
+}: {
+  className: string;
+  metaClassName: string;
+  meta: ReactNode;
+  tapOpens: boolean;
+  children: ReactNode;
+}) {
+  const row = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  // Where the finger went down, and how far to the left the message was by then.
+  const start = useRef<{ x: number; y: number; slide: number } | null>(null);
+  const [slide, setSlide] = useState(0);
+  const [height, setHeight] = useState(0);
+  const [dragging, setDragging] = useState(false);
+
+  const slid = slide > 0;
+  useEffect(() => {
+    if (!slid) return;
+    const outside = (event: PointerEvent): void => {
+      if (!row.current!.contains(event.target as Node)) setSlide(0);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [slid]);
+
+  const placeAt = (clientY: number): void => {
+    const box = row.current!.getBoundingClientRect();
+    setHeight(box.height < 2 * META_HALF_PX ? box.height / 2 : Math.min(Math.max(clientY - box.top, META_HALF_PX), box.height - META_HALF_PX));
+  };
+
+  const settle = (to: number): void => {
+    start.current = null;
+    setDragging(false);
+    setSlide(to);
+  };
+
+  return (
+    <div
+      ref={row}
+      className={className}
+      data-dragging={dragging || undefined}
+      style={{ '--slide': `${-slide}px`, '--slide-at': `${height}px` } as CSSProperties}
+      onPointerDown={(event) => {
+        if (event.pointerType !== 'mouse') start.current = { x: event.clientX, y: event.clientY, slide };
+      }}
+      onPointerMove={(event) => {
+        if (start.current === null) return;
+        const left = start.current.x - event.clientX;
+        if (!dragging) {
+          if (Math.abs(left) < SLIDE_SLOP_PX || Math.abs(left) < Math.abs(event.clientY - start.current.y)) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          if (start.current.slide === 0) placeAt(start.current.y);
+          setDragging(true);
+        }
+        setSlide(Math.min(Math.max(start.current.slide + left, 0), strip.current!.offsetWidth));
+      }}
+      onPointerUp={() => {
+        if (!dragging) {
+          start.current = null;
+          return;
+        }
+        // A third of the way in the direction of the drag is enough.
+        const width = strip.current!.offsetWidth;
+        settle(slide > (start.current!.slide === 0 ? width / 3 : (width * 2) / 3) ? width : 0);
+      }}
+      // The browser took the gesture over, to scroll the conversation or a code block.
+      onPointerCancel={() => {
+        if (start.current !== null) settle(start.current.slide);
+      }}
+      onClick={(event) => {
+        const target = event.target as Element;
+        if (strip.current!.contains(target)) return;
+        if (slid) {
+          setSlide(0);
+          return;
+        }
+        // Selecting the text or opening an attachment is not a tap on the message.
+        if (!tapOpens || target.closest('.said') === null || target.closest('button') !== null || !window.getSelection()!.isCollapsed) return;
+        placeAt(event.clientY);
+        setSlide(strip.current!.offsetWidth);
+      }}
+    >
+      {children}
+      <div
+        ref={strip}
+        className={`message-meta ${metaClassName}`}
+        // Reached with a keyboard or a screen reader.
+        onFocus={() => {
+          if (!slid) setSlide(strip.current!.offsetWidth);
+        }}
+      >
+        {meta}
+      </div>
+    </div>
   );
 }
 
@@ -590,14 +700,16 @@ export default function Conversation({
                     );
                   }
                   return (
-                    <div className="said-group" key={segment.key}>
-                      <div className="said-row">
-                        <div className="said-gutter">
-                          {segment.text.length > 0 && onEditPrompt !== null && <EditButton label="Edit this message" onClick={() => setEditing(segment.key)} />}
-                          {segment.text.length > 0 && <CopyText text={segment.text} label="Copy your message" />}
+                    <Message
+                      key={segment.key}
+                      className="said-row"
+                      metaClassName="said-meta"
+                      tapOpens
+                      meta={
+                        <>
                           {segment.at !== undefined && (
                             <time
-                              className="said-time"
+                              className="message-time"
                               dateTime={new Date(segment.at).toISOString()}
                               title={titleParts.join(' · ')}
                             >
@@ -605,33 +717,40 @@ export default function Conversation({
                               {showDurationOnUser && turn.durationMs !== undefined && ` · ${shortDuration(turn.durationMs)}`}
                             </time>
                           )}
-                        </div>
-                        <div className="said">
-                          {segment.text.length > 0 && <p>{segment.text}</p>}
-                          {segment.attachments.length > 0 && (
-                            <div className="said-attachments">
-                              {segment.attachments.map(({ name, picture }, index) =>
-                                picture === null ? (
-                                  <span className="said-file" key={index}>
-                                    {name}
-                                  </span>
-                                ) : (
-                                  <button
-                                    className="thumb"
-                                    key={index}
-                                    title={name}
-                                    onClick={() => onOpenImage(picture.src, name)}
-                                    aria-label={`Open ${name}`}
-                                  >
-                                    <img src={picture.src} alt="" />
-                                  </button>
-                                ),
-                              )}
+                          {segment.text.length > 0 && (
+                            <div className="said-actions">
+                              {onEditPrompt !== null && <EditButton label="Edit this message" onClick={() => setEditing(segment.key)} />}
+                              <CopyText text={segment.text} label="Copy your message" />
                             </div>
                           )}
-                        </div>
+                        </>
+                      }
+                    >
+                      <div className="said">
+                        {segment.text.length > 0 && <p>{segment.text}</p>}
+                        {segment.attachments.length > 0 && (
+                          <div className="said-attachments">
+                            {segment.attachments.map(({ name, picture }, index) =>
+                              picture === null ? (
+                                <span className="said-file" key={index}>
+                                  {name}
+                                </span>
+                              ) : (
+                                <button
+                                  className="thumb"
+                                  key={index}
+                                  title={name}
+                                  onClick={() => onOpenImage(picture.src, name)}
+                                  aria-label={`Open ${name}`}
+                                >
+                                  <img src={picture.src} alt="" />
+                                </button>
+                              ),
+                            )}
+                          </div>
+                        )}
                       </div>
-                    </div>
+                    </Message>
                   );
                 }
                 case 'reply': {
@@ -651,22 +770,29 @@ export default function Conversation({
                     );
                   }
                   return (
-                    <div className="reply" key={segment.key}>
+                    <Message
+                      key={segment.key}
+                      className="reply"
+                      metaClassName="reply-actions"
+                      tapOpens={false}
+                      meta={
+                        <>
+                          {segment.at !== undefined && (
+                            <time
+                              className="message-time"
+                              dateTime={new Date(segment.at).toISOString()}
+                              title={fullTime(segment.at)}
+                            >
+                              {stamp(segment.at, now)}
+                            </time>
+                          )}
+                          {onEditReply !== null && <EditButton label="Edit this reply" onClick={() => setEditing(segment.key)} />}
+                          <CopyText text={segment.text} label="Copy this reply" />
+                        </>
+                      }
+                    >
                       <Markdown text={segment.text} sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} />
-                      <div className="reply-actions">
-                        {segment.at !== undefined && (
-                          <time
-                            className="reply-time"
-                            dateTime={new Date(segment.at).toISOString()}
-                            title={fullTime(segment.at)}
-                          >
-                            {stamp(segment.at, now)}
-                          </time>
-                        )}
-                        {onEditReply !== null && <EditButton label="Edit this reply" onClick={() => setEditing(segment.key)} />}
-                        <CopyText text={segment.text} label="Copy this reply" />
-                      </div>
-                    </div>
+                    </Message>
                   );
                 }
                 case 'note':

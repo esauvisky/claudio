@@ -360,12 +360,13 @@ Small, quiet pills; one of them per group is blue.
 - **Phone:** the list is the home screen; a session shows a 34px (40px on touch) round back control at the left of its header.
 
 ### Conversation
-- **Owner's message:** a Sidebar Zinc bubble, right-aligned, 20px radius, 9px 16px padding, at most 34rem or 88% of the column.
+- **Owner's message:** a Sidebar Zinc bubble, right-aligned, 20px radius, 8px 14px padding, at most 34rem or 88% of the column. With a pointer its time sits beside it, and edit and copy show there on hover.
 - **Claude's reply:** plain text on the ground at the reading size, no bubble and no avatar. Code blocks are Sidebar Zinc with a 12px radius; inline code is a Sidebar Zinc chip; tables are hairline-ruled and scroll sideways; a blockquote is soft text behind a 1px soft line.
 - **Tool row:** one hairline-bordered 10px-radius row per tool call, 4px apart: the tool name at 600, a soft one-line preview, a status only when it is not a plain success ("running" in Link Blue, "failed" in Failure Red, "no result" in soft), and a chevron that turns 90 degrees in 150ms when the row is opened. Opened, it shows its arguments as a key and value list and its result in 12px mono, each scrolling inside a fixed height.
 - **Turn summary:** after each finished turn, one soft 13px line ("2 files changed · 3 commands", failures in Failure Red) that opens to the files and the commands.
 - **Images:** images a tool returned show as 72px thumbnails under its row; an image Claude shows with its show-image tool sits in the column at its own size (up to 60% of the screen height) with a soft caption; images the owner sent sit on the right. Any of them opens the viewer.
-- **Copy:** a pill in the top corner of each code block, and a soft Copy text button under the last reply of each turn.
+- **Copy:** a control in the top corner of each code block, and one with the edit control on every message. Framed 28px squares on hover; on touch, bare icons with a 36px by 40px target.
+- **Drag for the time:** on touch a message shows no time and no actions, and gives them no room. Dragged to the left, it brings the time, edit and copy in from the right edge at the height of the finger; a third of the way is enough, and they stay until a tap elsewhere or a drag back. A tap on the owner's bubble does the same.
 - **Queued message:** the owner's bubble with no fill and a dashed Soft Ink outline, under it "Sends when this turn ends" (or "Held because the turn was stopped") and Send now, Edit, Cancel.
 - **Working line:** "Claude is working", then the current activity in Link Blue and the turn's clock, in soft 13px text with a slow opacity pulse (1.4s, down to 0.7). The loading skeleton and a running tool status use the same pulse. All three stop under `prefers-reduced-motion`, and the chevron turns instantly.
 - **Running tray:** the working line and one row per running task, just above the composer. It is status, not history: no border, no ground, soft 13px text aligned with the composer's content; a task row turns ink on hover and opens to its tool row.

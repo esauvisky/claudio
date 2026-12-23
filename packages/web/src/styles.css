@@ -1169,24 +1169,30 @@ textarea:disabled {
   border-top: 1px solid var(--line);
 }
 
-/* The owner's message at the right, with its copy control and quiet timestamp in the left gutter (zero extra vertical space). */
+/* The owner's message at the right, its time and actions in the free space beside it. */
 .said-row {
-  width: 100%;
   display: flex;
+  flex-direction: row-reverse;
   align-items: flex-end;
-  justify-content: flex-end;
   gap: 8px;
+  width: 100%;
 }
 
-.said-gutter {
-  flex: none;
+.said-meta {
   display: flex;
+  flex: none;
+  flex-direction: row-reverse;
   align-items: center;
   gap: 4px;
   padding-bottom: 5px;
 }
 
-.said-time {
+.said-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.message-time {
   color: var(--soft);
   font-size: var(--t-xs);
   font-variant-numeric: tabular-nums;
@@ -1203,12 +1209,6 @@ textarea:disabled {
   border-radius: 20px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.said-group {
-  display: grid;
-  justify-items: end;
-  gap: 2px;
 }
 
 /* A prompt or a reply being edited, in place of the message. */
@@ -1547,13 +1547,6 @@ textarea:disabled {
   transition: opacity 120ms ease-out;
 }
 
-.reply-time {
-  color: var(--soft);
-  font-size: var(--t-xs);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 .reply-actions > .copy {
   opacity: 1;
 }
@@ -1564,7 +1557,7 @@ textarea:disabled {
   opacity: 1;
 }
 
-.said-row:hover .said-gutter > .copy,
+.said-row:hover .said-actions > .copy,
 .code:hover > .copy,
 .copy:focus-visible,
 .copy[data-copied] {
@@ -3120,19 +3113,64 @@ textarea:disabled {
   }
 }
 
-/* No hover to reveal them: the copy controls stay in view, faint. */
+/* No hover to reveal them: a message's time and actions wait off the right edge, and take no room until it is dragged. */
 @media (hover: none) {
   .copy {
     opacity: 0.7;
   }
 
-  .reply-actions {
-    position: static;
-    justify-content: flex-end;
-    margin-top: 2px;
-    padding: 0;
-    background: transparent;
-    opacity: 0.8;
+  /* As wide as the gutters around it, so what slides leaves and enters at the edge of the screen. */
+  .said-row,
+  .reply {
+    position: relative;
+    width: auto;
+    margin-inline: -10px;
+    padding-inline: 10px;
+    overflow-x: clip;
+    touch-action: pan-y pinch-zoom;
+  }
+
+  .said-row > .said,
+  .reply > .md,
+  .message-meta {
+    translate: var(--slide) 0;
+    transition: translate 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  [data-dragging] > :is(.said, .md, .message-meta) {
+    transition: none;
+  }
+
+  .said {
+    max-width: min(34rem, 88%);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .message-meta {
+    position: absolute;
+    top: calc(var(--slide-at) - 20px);
+    right: auto;
+    left: 100%;
+    flex-direction: row;
+    align-items: center;
+    gap: 0;
+    height: 40px;
+    padding: 0 4px 0 6px;
+    background: none;
+    opacity: 1;
+  }
+
+  .said-actions {
+    gap: 0;
+  }
+
+  /* A finger's width around a bare icon. */
+  .message-meta .copy {
+    width: 36px;
+    height: 40px;
+    background: none;
+    border: 0;
+    opacity: 1;
   }
 }
 
@@ -3146,7 +3184,10 @@ textarea:disabled {
   }
 
   .tool-chevron,
-  .folder-chevron {
+  .folder-chevron,
+  .said-row > .said,
+  .reply > .md,
+  .message-meta {
     transition: none;
   }
 }
