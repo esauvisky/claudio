@@ -22,6 +22,35 @@ function parentOf(sessions: SessionSummary[], sessionId: string): SessionSummary
   return sessions.find((session) => session.sessionId === parentId);
 }
 
+// What is working writes to its transcript all the time, so the daemon's newest-first order would shuffle it on every
+// refresh. It keeps the place it had instead: what starts goes on top, and what is done follows, newest first.
+function keepPlaces<T>(previous: T[], next: T[], idOf: (item: T) => string, isWorking: (item: T) => boolean): T[] {
+  const places = new Map(previous.filter(isWorking).map((item, index) => [idOf(item), index]));
+  const working = next.filter(isWorking);
+  return [
+    ...working.filter((item) => !places.has(idOf(item))),
+    ...working.filter((item) => places.has(idOf(item))).sort((a, b) => places.get(idOf(a))! - places.get(idOf(b))!),
+    ...next.filter((item) => !isWorking(item)),
+  ];
+}
+
+// The refreshed list with every working session, and every running agent and workflow under one, where it was.
+function keepSessionPlaces(previous: SessionSummary[], next: SessionSummary[]): SessionSummary[] {
+  const before = new Map(previous.map((session) => [session.sessionId, session]));
+  const settled = next.map((session) => {
+    const old = before.get(session.sessionId);
+    if (old === undefined) return session;
+    const { agents, workflows } = session;
+    return {
+      ...session,
+      ...(agents !== undefined && old.agents !== undefined && { agents: keepPlaces(old.agents, agents, (agent) => agent.agentId, (agent) => agent.running) }),
+      ...(workflows !== undefined && old.workflows !== undefined && { workflows: keepPlaces(old.workflows, workflows, (run) => run.runId, (run) => run.running) }),
+    };
+  });
+  // A session waiting on the owner is still in its turn, and goes back to its place once it is answered.
+  return keepPlaces(previous, settled, (session) => session.sessionId, (session) => session.state !== 'idle' && session.state !== 'stored');
+}
+
 export default function App() {
   const path = usePath();
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
@@ -34,7 +63,8 @@ export default function App() {
   const refresh = useCallback(async (): Promise<void> => {
     if (document.visibilityState !== 'visible') return;
     try {
-      setSessions(await api<SessionSummary[]>('/api/sessions'));
+      const next = await api<SessionSummary[]>('/api/sessions');
+      setSessions((previous) => (previous === null ? next : keepSessionPlaces(previous, next)));
       setListError('');
     } catch (error) {
       // 401 is the daemon saying this device holds no pairing cookie yet.

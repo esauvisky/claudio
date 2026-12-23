@@ -32,7 +32,8 @@ function FavoriteButton({ sessionId, favorite }: { sessionId: string; favorite: 
   );
 }
 
-// The second line of a row: the folder gives way first, then the activity; the state and the time always show.
+// The second line of a row. While the session works it stays one line, whatever Claude is doing, and the activity gives
+// way first, so the rows under it do not move.
 function RowMeta({ session, now }: { session: SessionSummary; now: number }) {
   const terminal = session.owner === 'terminal';
   const folder = <span className="meta-folder">{folderName(session.cwd)}</span>;
@@ -70,25 +71,6 @@ function RowMeta({ session, now }: { session: SessionSummary; now: number }) {
       <span className="meta-time">{ago(session.lastModified, now)}</span>
     </span>
   );
-}
-
-// Puts each clone right under the session it was cloned from when both are in the list, one step further in per clone.
-function nested(list: SessionSummary[]): Array<{ session: SessionSummary; depth: number }> {
-  const ids = new Set(list.map((session) => session.sessionId));
-  const clones = Map.groupBy(
-    list.filter((session) => session.cloneOf !== undefined && ids.has(session.cloneOf.sessionId)),
-    (session) => session.cloneOf!.sessionId,
-  );
-  const ordered: Array<{ session: SessionSummary; depth: number }> = [];
-  const visit = (session: SessionSummary, depth: number): void => {
-    ordered.push({ session, depth });
-    // A session nobody cloned has no entry.
-    for (const clone of clones.get(session.sessionId) ?? []) visit(clone, depth + 1);
-  };
-  for (const session of list) {
-    if (session.cloneOf === undefined || !ids.has(session.cloneOf.sessionId)) visit(session, 0);
-  }
-  return ordered;
 }
 
 // How many subagents or workflow runs show under a row before the rest fold into "more".
@@ -130,7 +112,7 @@ function agentMeta(agent: AgentSummary, now: number): string {
   return [agent.agentType, agent.model, agent.running ? null : ago(agent.lastModified, now)].filter((part) => part !== null && part !== undefined).join(' · ');
 }
 
-function SessionChildren({ session, depth, activePath, now }: { session: SessionSummary; depth: number; activePath: string; now: number }) {
+function SessionChildren({ session, activePath, now }: { session: SessionSummary; activePath: string; now: number }) {
   type Child = { kind: 'agent'; agent: AgentSummary } | { kind: 'workflow'; workflow: WorkflowSummary };
   // Absent when the session never started one.
   const children: Child[] = [
@@ -153,7 +135,7 @@ function SessionChildren({ session, depth, activePath, now }: { session: Session
               meta={agentMeta(child.agent, now)}
               running={child.agent.running}
               active={activePath === to}
-              depth={depth + 1}
+              depth={1}
             />
           );
         }
@@ -166,7 +148,7 @@ function SessionChildren({ session, depth, activePath, now }: { session: Session
               meta={`${workflow.agents.length} ${workflow.agents.length === 1 ? 'agent' : 'agents'}${workflow.running ? '' : ` · ${ago(workflow.lastModified, now)}`}`}
               running={workflow.running}
               active={false}
-              depth={depth + 1}
+              depth={1}
             />
             <Children
               items={workflow.agents}
@@ -180,7 +162,7 @@ function SessionChildren({ session, depth, activePath, now }: { session: Session
                     meta={agentMeta(agent, now)}
                     running={agent.running}
                     active={activePath === to}
-                    depth={depth + 2}
+                    depth={2}
                   />
                 );
               }}
@@ -192,13 +174,12 @@ function SessionChildren({ session, depth, activePath, now }: { session: Session
   );
 }
 
-function Row({ session, depth, active, favorite, now }: { session: SessionSummary; depth: number; active: boolean; favorite: boolean; now: number }) {
+function Row({ session, active, favorite, now }: { session: SessionSummary; active: boolean; favorite: boolean; now: number }) {
   return (
     <div
       className="row"
       data-state={session.state}
       data-unread={session.unread === true ? '' : undefined}
-      style={depth > 0 ? ({ '--depth': depth } as CSSProperties) : undefined}
     >
       <Link
         to={`/s/${session.sessionId}`}
@@ -491,27 +472,28 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
       [titleOf(session), session.title, session.cwd].some((field) => field.toLowerCase().includes(text)),
   );
 
-  // Sessions arrive newest first. In the Status view a session shows once, in the first section it belongs to.
-  const waiting = visible.filter(needsYou).toReversed();
+  // Sessions arrive with the working ones first, each in the place it keeps while it works, then the others newest first.
+  // In the Status view a session shows once, in the first section it belongs to.
+  const waiting = visible.filter(needsYou).sort((a, b) => a.lastModified - b.lastModified);
   const working = visible.filter((session) => session.state === 'running');
   const settled = visible.filter((session) => !needsYou(session) && session.state !== 'running');
   const replies = settled.filter(isUnread);
   const starred = settled.filter((session) => !isUnread(session) && favorites.has(session.sessionId));
   const quiet = settled.filter((session) => !isUnread(session) && !favorites.has(session.sessionId));
-  const recents = quiet.filter((session) => session.owner === 'daemon').slice(0, RECENTS);
+  const recents = quiet.slice(0, RECENTS);
   // Sessions in no section are left to the Folders view, unless a search or a filter is looking for them.
   const others = narrowing ? quiet.filter((session) => !recents.includes(session)) : [];
   const folders = Map.groupBy(visible, (session) => session.cwd);
 
-  const row = (session: SessionSummary, depth = 0) => (
+  const row = (session: SessionSummary) => (
     <div className="row-group" key={session.sessionId}>
-      <Row session={session} depth={depth} active={activePath === `/s/${session.sessionId}`} favorite={favorites.has(session.sessionId)} now={now} />
-      <SessionChildren session={session} depth={depth} activePath={activePath} now={now} />
+      <Row session={session} active={activePath === `/s/${session.sessionId}`} favorite={favorites.has(session.sessionId)} now={now} />
+      <SessionChildren session={session} activePath={activePath} now={now} />
     </div>
   );
 
   // A section folds away when the owner closes it, on every device.
-  const section = (key: ListSection, title: string, list: SessionSummary[], body: (session: SessionSummary, depth: number) => ReactNode = row) => {
+  const section = (key: ListSection, title: string, list: SessionSummary[], body: (session: SessionSummary) => ReactNode = row) => {
     if (list.length === 0) return null;
     const open = !collapsed.includes(key);
     return (
@@ -530,7 +512,7 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
           </h2>
           <ChevronIcon className="folder-chevron" />
         </summary>
-        {nested(list).map(({ session, depth }) => body(session, depth))}
+        {list.map(body)}
       </details>
     );
   };
@@ -679,7 +661,7 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
                       )}
                       <ChevronIcon className="folder-chevron" />
                     </summary>
-                    {nested(list).map(({ session, depth }) => row(session, depth))}
+                    {list.map(row)}
                   </details>
                 );
               })}

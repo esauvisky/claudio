@@ -765,7 +765,7 @@ textarea:disabled {
   font-size: var(--t-xs);
 }
 
-/* A clone sits under the session it was cloned from, one step in per clone. */
+/* A subagent or workflow row sits under its session, one step in per level. */
 .row[style*='--depth'] {
   margin-left: calc(var(--depth) * 14px);
 }
@@ -865,6 +865,28 @@ textarea:disabled {
   font-size: var(--t-xs);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+.row[data-state='running'] .row-sub {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.row[data-state='running'] .row-sub > * {
+  flex: none;
+}
+
+.row[data-state='running'] :is(.meta-folder, .meta-activity) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row[data-state='running'] .meta-folder {
+  max-width: 50%;
+}
+
+.row[data-state='running'] .row-sub > .meta-activity {
+  flex: 0 1 auto;
 }
 
 .row-sub > * + :not(.meta-icon)::before {

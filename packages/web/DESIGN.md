@@ -349,7 +349,8 @@ Small, quiet pills; one of them per group is blue.
 - **Filter chip:** a 26px Selected Zinc pill (32px on touch) per filter that is on, with a cross; a tap turns that filter off.
 - **View switch:** a Selected Zinc pill track holding Status and Folders; the chosen one is a paper pill with a hairline and ink text, the other soft.
 - **Folder group:** a `details` with the folder name, its count, an amber dot with "needs you" when a session inside waits, and a chevron. Rows inside it do not repeat the folder.
-- **Row meta:** one line that gives way in order: the folder first, then the activity; the state and the time always show. Times are "just now", "3 min ago", "2 h ago", "yesterday", then a date; a running turn shows a ticking clock in tabular figures, a waiting one "waiting 6 min". The current activity ("Editing bridge.py") is Link Blue.
+- **Row meta:** the folder, then the state or the activity, then the time. While a session works it is one line whatever Claude is doing, and the activity gives way first, so the rows under it do not move. Times are "just now", "3 min ago", "2 h ago", "yesterday", then a date; a running turn shows a ticking clock in tabular figures, a waiting one "waiting 6 min". The current activity ("Editing bridge.py") is Link Blue.
+- **Order:** a session that starts working goes to the top of Working and keeps that place until its turn ends, through any question it asks; its running subagents and workflows keep theirs. Needs you is oldest first, everything else newest first.
 - **Favorite:** a star toggle at the end of the line under the session's title; a starred row carries a small filled star before its title.
 
 ### Navigation
