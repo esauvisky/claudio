@@ -1554,10 +1554,10 @@ textarea:disabled {
   display: flex;
   align-items: center;
   gap: 8px;
-  /* Drawn like a tool row, so a folded run is no louder than the rows that arrive live. Filled, not outlined, so it
-     does not read as the hairline between turns. */
+  /* Quiet: no ground and no outline, so a folded run neither catches the eye nor reads as the hairline between
+     turns. It takes a ground only under the pointer. */
   padding: 4px 10px;
-  background: var(--side);
+  background: transparent;
   border: 1px solid transparent;
   border-radius: 10px;
   list-style: none;
