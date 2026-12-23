@@ -1104,8 +1104,7 @@ textarea:disabled {
   height: 13px;
 }
 
-.session-clones a,
-.said-links a {
+.session-clones a {
   color: var(--accent-text);
 }
 
@@ -1206,20 +1205,10 @@ textarea:disabled {
   overflow-wrap: anywhere;
 }
 
-/* A prompt, with the links to the clones it was edited in under it. */
 .said-group {
   display: grid;
   justify-items: end;
   gap: 2px;
-}
-
-.said-links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0 10px;
-  color: var(--soft);
-  font-size: var(--t-xs);
 }
 
 /* A prompt or a reply being edited, in place of the message. */

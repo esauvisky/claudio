@@ -130,6 +130,12 @@ export class DeepSearch {
     }
   }
 
+  // Drops what was read of a session whose transcript starts over: the offset into the old one means nothing in the new.
+  forget(sessionId: string): void {
+    delete this.index[sessionId];
+    writeFileSync(this.indexPath, JSON.stringify(this.index));
+  }
+
   // One pass at a time: a search that arrives during a pass waits for that pass.
   private refresh(): Promise<void> {
     if (this.refreshing === null) {

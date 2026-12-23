@@ -198,10 +198,6 @@ function messageOf(key: string): { messageId: string; block: number } {
   return { messageId: messageId!, block: Number(block) };
 }
 
-// A link from a prompt to the clone it was edited in, or from a clone's edited prompt to the original. `to` is
-// null when the original session is gone.
-export type PromptLink = { to: string | null; label: string };
-
 export type EditMessage = (messageId: string, block: number, text: string) => void;
 
 // The page of the subagent a step started or writes to, null for a step about none.
@@ -497,11 +493,10 @@ type Props = {
   loaded: boolean;
   now: number;
   turnStartedAt: number | undefined;
-  // Links under prompts, by the id of the prompt's message.
-  promptLinks: Map<string, PromptLink[]>;
-  // Null while a prompt cannot be edited: the computer is not connected, or this is a workflow agent's transcript.
+  // Null while a prompt cannot be edited: the computer is not connected, a terminal holds the session, or this is a
+  // workflow agent's transcript.
   onEditPrompt: EditMessage | null;
-  // Null while a reply cannot be edited: as for prompts, and while a turn is in progress or a terminal holds the session.
+  // Null while a reply cannot be edited: as for prompts, and while a turn is in progress.
   onEditReply: EditMessage | null;
   agentPath: AgentPath;
   onOpenImage: OpenImage;
@@ -517,7 +512,6 @@ export default function Conversation({
   loaded,
   now,
   turnStartedAt,
-  promptLinks,
   onEditPrompt,
   onEditReply,
   agentPath,
@@ -581,13 +575,12 @@ export default function Conversation({
                     titleParts.push(`Replied ${fullTime(turn.endedAt)} (${shortDuration(turn.durationMs)})`);
                   }
                   const { messageId, block } = messageOf(segment.key);
-                  const links = promptLinks.get(messageId);
                   if (editing === segment.key && onEditPrompt !== null) {
                     return (
                       <EditBox
                         key={segment.key}
                         initial={segment.text}
-                        note="Sends in a clone of this session, from this point on. This session stays as it is."
+                        note={`Replaces this message and drops everything after it.${pending === null ? '' : ' The turn in progress is stopped.'} Files Claude changed stay changed.`}
                         onCancel={() => setEditing(null)}
                         onSave={(text) => {
                           setEditing(null);
@@ -600,7 +593,7 @@ export default function Conversation({
                     <div className="said-group" key={segment.key}>
                       <div className="said-row">
                         <div className="said-gutter">
-                          {segment.text.length > 0 && onEditPrompt !== null && <EditButton label="Edit in a clone" onClick={() => setEditing(segment.key)} />}
+                          {segment.text.length > 0 && onEditPrompt !== null && <EditButton label="Edit this message" onClick={() => setEditing(segment.key)} />}
                           {segment.text.length > 0 && <CopyText text={segment.text} label="Copy your message" />}
                           {segment.at !== undefined && (
                             <time
@@ -638,20 +631,6 @@ export default function Conversation({
                           )}
                         </div>
                       </div>
-                      {/* Absent for a prompt that was never edited. */}
-                      {links !== undefined && (
-                        <p className="said-links">
-                          {links.map((link, index) =>
-                            link.to === null ? (
-                              <span key={index}>{link.label}</span>
-                            ) : (
-                              <Link to={`/s/${link.to}`} key={index}>
-                                {link.label}
-                              </Link>
-                            ),
-                          )}
-                        </p>
-                      )}
                     </div>
                   );
                 }

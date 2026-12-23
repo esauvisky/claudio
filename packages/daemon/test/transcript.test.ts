@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import type { DaemonMessage } from '@claudio/protocol';
 import { SessionChannel } from '../src/channel.js';
-import { lastRowAt, rewriteReply, TranscriptTail, turnActivity } from '../src/transcript.js';
+import { lastRowAt, rewriteReply, rowBefore, TranscriptTail, turnActivity } from '../src/transcript.js';
 
 describe('TranscriptTail', () => {
   it('emits only message rows appended after it started, and holds back a half-written row', async () => {
@@ -143,5 +143,31 @@ describe('rewriteReply', () => {
     writeFileSync(file, rows.join('\n'));
     expect(() => rewriteReply(file, 'a1', 0, 'new')).toThrow('not text');
     expect(() => rewriteReply(file, 'u1', 0, 'new')).toThrow('not one of Claude');
+  });
+});
+
+describe('rowBefore', () => {
+  const rows = [
+    { type: 'user', uuid: 'first', parentUuid: null },
+    { type: 'assistant', uuid: 'reply', parentUuid: 'first' },
+    { type: 'system', uuid: 'duration', parentUuid: 'reply' },
+    { type: 'last-prompt', leafUuid: 'second' },
+    { type: 'user', uuid: 'second', parentUuid: 'duration' },
+    { type: 'attachment', uuid: 'row-of-queued', parentUuid: 'second', attachment: { type: 'queued_command', source_uuid: 'queued' } },
+  ];
+  const path = join(mkdtempSync(join(tmpdir(), 'claudio-before-')), 'session.jsonl');
+  writeFileSync(path, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
+
+  it('finds the row a prompt follows, not the message', () => {
+    expect(rowBefore(path, 'second')).toBe('duration');
+  });
+
+  it('finds a prompt sent during a turn by its own id, which its row only names as the source', () => {
+    expect(rowBefore(path, 'queued')).toBe('second');
+  });
+
+  it('refuses the first prompt and a prompt that is not there', () => {
+    expect(() => rowBefore(path, 'first')).toThrow('nothing comes before');
+    expect(() => rowBefore(path, 'missing')).toThrow('is not in');
   });
 });

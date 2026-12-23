@@ -17,7 +17,7 @@ import { toggleFavorite, useFavorites } from '../prefs.js';
 import { ago, useNow } from '../time.js';
 import { Connection } from '../ws.js';
 import Composer, { type ComposerHandle } from './Composer.js';
-import Conversation, { type Pending, type PromptLink, RunningTray } from './Conversation.js';
+import Conversation, { type Pending, RunningTray } from './Conversation.js';
 import ImageViewer, { type ViewedImage } from './ImageViewer.js';
 import RequestCard, { type Request, dropAnswers } from './Requests.js';
 import SessionControls, { type Settings, settingsSummary } from './SessionControls.js';
@@ -198,6 +198,15 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           (caught: unknown) => setError(`The edited conversation could not be loaded. ${String(caught)}`),
         );
         return;
+      // A prompt is being edited: what came before it is all that is left, and the edited prompt follows as an event.
+      // A request of the turn that was stopped goes with it.
+      case 'cut': {
+        const stored = message.messages.map((entry) => toChatItem(entry)).filter((item) => item !== null);
+        placeHistory(stored, true);
+        setItems(stored);
+        setRequests([]);
+        return;
+      }
       // The list's own socket keeps the arrangement; the daemon sends it to every socket.
       case 'listPrefs':
         return;
@@ -437,17 +446,6 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
     return listed === undefined ? null : `/s/${sessionId}/agent/${listed.agentId}`;
   };
 
-  const promptLinks = new Map<string, PromptLink[]>();
-  for (const clone of clones) {
-    const { messageId } = clone.cloneOf!;
-    promptLinks.set(messageId, [...(promptLinks.get(messageId) ?? []), { to: clone.sessionId, label: `Edited in “${titleOf(clone)}”` }]);
-  }
-  if (cloneOf !== undefined) {
-    promptLinks.set(cloneOf.promptId, [
-      parent === undefined ? { to: null, label: 'Edited from a session that is gone' } : { to: parent.sessionId, label: `Edited from “${titleOf(parent)}”` },
-    ]);
-  }
-
   return (
     <main className="session">
       <header className="session-head">
@@ -576,9 +574,15 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
               loaded={loaded}
               now={now}
               turnStartedAt={summary === undefined ? undefined : summary.turnStartedAt}
-              promptLinks={promptLinks}
               agentPath={agentPath}
-              onEditPrompt={connected ? (messageId, block, text) => send({ type: 'editPrompt', sessionId, messageId, block, text }) : null}
+              onEditPrompt={
+                connected && owner !== 'terminal'
+                  ? (messageId, block, text) => {
+                      stickToBottom.current = true;
+                      send({ type: 'editPrompt', sessionId, messageId, block, text });
+                    }
+                  : null
+              }
               onEditReply={
                 connected && owner !== 'terminal' && pending === null && state !== 'conflict'
                   ? (messageId, block, text) => send({ type: 'editReply', sessionId, messageId, block, text })

@@ -159,6 +159,19 @@ export function turnActivity(path: string): { activity?: SessionActivity; turnSt
   return { turnStartedAt, activity: { tool: toolUse.name, target } };
 }
 
+// The id of the row right before a prompt: where Claude Code resumes a session to leave the prompt and all after it
+// out. A prompt sent during a turn is stored under a row id of its own, with the prompt's id as its source.
+export function rowBefore(path: string, promptId: string): string {
+  const row = readFileSync(path, 'utf8')
+    .split('\n')
+    .filter((line) => line.includes(promptId))
+    .map((line) => JSON.parse(line) as { uuid?: string; parentUuid?: string | null; attachment?: { source_uuid?: string } })
+    .find((candidate) => candidate.uuid === promptId || (candidate.attachment !== undefined && candidate.attachment.source_uuid === promptId));
+  if (row === undefined) throw new Error(`message ${promptId} is not in ${path}`);
+  if (typeof row.parentUuid !== 'string') throw new Error(`nothing comes before message ${promptId} in ${path}`);
+  return row.parentUuid;
+}
+
 // Replaces the text of one block of one of Claude's messages, leaving every other row as it was. The file is
 // replaced whole, so a process that still has the old one open cannot write into the middle of the new one.
 export function rewriteReply(path: string, messageId: string, block: number, text: string): void {

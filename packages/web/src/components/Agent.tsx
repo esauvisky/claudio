@@ -12,7 +12,6 @@ import { titleOf } from './Sessions.js';
 
 const STICK_TO_BOTTOM_PX = 120;
 const NO_TASKS = new Map<string, Task>();
-const NO_LINKS = new Map();
 
 type Props = {
   sessionId: string;
@@ -156,7 +155,6 @@ export default function Agent({ sessionId, agentId, runId, parent }: Props) {
               loaded={loaded}
               now={now}
               turnStartedAt={undefined}
-              promptLinks={NO_LINKS}
               onEditPrompt={null}
               onEditReply={null}
               agentPath={() => null}

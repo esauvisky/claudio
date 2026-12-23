@@ -29,7 +29,7 @@ export type SessionSummary = {
   unread?: boolean;
   // A name the naming model gave the session; absent until it has been named.
   autoTitle?: string;
-  // Set on a session claudio cloned from another when a prompt of that one was edited.
+  // Set on a session claudio forked from another.
   cloneOf?: CloneOf;
   // The subagents and workflow runs that are running, or were touched since the session's last prompt. Absent
   // when the session never started one.
@@ -61,8 +61,8 @@ export type WorkflowSummary = {
   agents: AgentSummary[];
 };
 
-// `messageId` is the parent's prompt that was edited, `promptId` the clone's prompt that replaced it.
-export type CloneOf = { sessionId: string; messageId: string; promptId: string; at: number };
+// `sessionId` is the session it was forked from.
+export type CloneOf = { sessionId: string; at: number };
 
 // Settings kept by the daemon, so they apply on every paired device. GET and POST /api/settings.
 export type DaemonSettings = {
@@ -136,9 +136,8 @@ export type ClientMessage =
   // which is the only way out of a turn that waits on a question nobody is at the terminal to answer.
   | { type: 'takeOver'; sessionId: string; force: boolean }
   | { type: 'takeOverCancel'; sessionId: string }
-  // Clones the session up to the message before this prompt and sends the edited prompt in the clone; the
-  // original keeps its history. `block` is the index of the prompt's text block in the message's content.
-  // Answered with `sessionCreated` for the clone.
+  // Cuts the conversation right before this prompt, ending a turn in progress, and sends the edited prompt in its
+  // place. `block` is the index of the prompt's text block in the message's content.
   | { type: 'editPrompt'; sessionId: string; messageId: string; block: number; text: string }
   // Rewrites the text of one of Claude's replies in the session's transcript, in place.
   | { type: 'editReply'; sessionId: string; messageId: string; block: number; text: string }
@@ -165,6 +164,8 @@ export type DaemonMessage =
   | { type: 'takeOverCancelled'; sessionId: string }
   // The session's transcript was rewritten: its history has to be read again.
   | { type: 'rewritten'; sessionId: string }
+  // The conversation was cut before a prompt that is being edited: `messages` is all that is left of it.
+  | { type: 'cut'; sessionId: string; messages: unknown[] }
   // Sent on connecting and after every change, to every client.
   | { type: 'listPrefs'; prefs: ListPrefs }
   | { type: 'error'; message: string };

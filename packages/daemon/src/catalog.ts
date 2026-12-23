@@ -1,8 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { getSessionMessages, listSessions, type SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { SessionOwner, SessionState, SessionSummary } from '@claudio/protocol';
+
+const EXIT_TIMEOUT_MS = 10_000;
+const EXIT_POLL_MS = 50;
 
 export type RegistryEntry = {
   pid: number;
@@ -30,6 +34,15 @@ function procInfo(pid: number): ProcInfo | null {
 export function isProcessAlive(entry: RegistryEntry): boolean {
   const info = procInfo(entry.pid);
   return info !== null && info.starttime === entry.procStart;
+}
+
+// Waits for processes that were told to end. Until one is gone it may still write to its session's transcript.
+export async function untilExited(entries: RegistryEntry[]): Promise<void> {
+  const deadline = Date.now() + EXIT_TIMEOUT_MS;
+  while (entries.some(isProcessAlive)) {
+    if (Date.now() > deadline) throw new Error(`the session's Claude process did not exit within ${EXIT_TIMEOUT_MS / 1000} seconds`);
+    await delay(EXIT_POLL_MS);
+  }
 }
 
 export function isDescendantOf(pid: number, ancestor: number): boolean {

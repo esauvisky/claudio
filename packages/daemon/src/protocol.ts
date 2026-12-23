@@ -1,21 +1,23 @@
 import { randomUUID } from 'node:crypto';
+import { rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { forkSession, getSessionInfo, getSessionMessages } from '@anthropic-ai/claude-agent-sdk';
 import type { WebSocket } from 'ws';
 import type { ClientMessage, DaemonMessage } from '@claudio/protocol';
-import type { Catalog } from './catalog.js';
+import { type Catalog, untilExited } from './catalog.js';
 import type { Clones } from './clones.js';
 import type { ListPrefsStore } from './listPrefs.js';
 import type { Naming } from './naming.js';
 import type { Push } from './push.js';
+import type { DeepSearch } from './search.js';
 import type { Seen } from './seen.js';
 import type { Block, Sessions } from './sessions.js';
 import type { Takeover } from './takeover.js';
 import { openTerminalWindow, type TerminalMonitor } from './terminal.js';
 import { agentTranscriptPath } from './agents.js';
 import { SessionChannel } from './channel.js';
-import { rewriteReply, TranscriptTail } from './transcript.js';
+import { rewriteReply, rowBefore, TranscriptTail } from './transcript.js';
 
 const KEEP_ALIVE_MS = 30_000;
 const TERMINAL_POLL_MS = 250;
@@ -48,6 +50,7 @@ export class ProtocolServer {
     private naming: Naming,
     private listPrefs: ListPrefsStore,
     private clones: Clones,
+    private search: DeepSearch,
   ) {
     listPrefs.onChange((prefs) => {
       for (const client of this.clients) this.send(client, { type: 'listPrefs', prefs });
@@ -146,8 +149,7 @@ export class ProtocolServer {
         this.takeover.cancel(message.sessionId);
         return;
       case 'editPrompt': {
-        const cloneId = await this.editPrompt(message.sessionId, message.messageId, message.block, message.text);
-        this.send(client, { type: 'sessionCreated', sessionId: cloneId });
+        await this.editPrompt(message.sessionId, message.messageId, message.block, message.text);
         return;
       }
       case 'editReply':
@@ -193,12 +195,19 @@ export class ProtocolServer {
     this.attachWatchers(sessionId);
   }
 
-  // Clones the session up to the message before the prompt and sends the edited prompt in the clone. The prompt's
-  // other blocks, such as its images, go with it. Returns the clone's id.
-  private async editPrompt(sessionId: string, messageId: string, block: number, text: string): Promise<string> {
+  // Cuts the conversation right before a prompt and sends the edited prompt in its place. The prompt's other blocks,
+  // such as its images, go with it. A turn in progress ends with the process that runs it; the queue is kept.
+  private async editPrompt(sessionId: string, messageId: string, block: number, text: string): Promise<void> {
+    if (this.catalog.holder(sessionId, this.sessions.state(sessionId)).owner === 'terminal') {
+      throw new Error('A terminal holds this session. Take it over to edit its prompts.');
+    }
     const messages = await getSessionMessages(sessionId);
     const index = messages.findIndex((message) => message.uuid === messageId);
-    if (index === -1) throw new Error(`message ${messageId} is not in session ${sessionId}`);
+    if (index === -1) throw new Error('This message is not in the transcript: Claude has not read it yet, or an earlier edit cut it.');
+    // The SDK's type leaves this field out. A summary stands for everything before it, so cutting there loses it all.
+    if ((messages[index] as { isCompactSummary?: boolean }).isCompactSummary === true) {
+      throw new Error('This is the summary Claude Code wrote when it compacted the conversation, not a prompt, so it cannot be edited.');
+    }
     const original = (messages[index]!.message as { content: string | Block[] }).content;
     if (typeof original === 'string' && block !== 0) throw new Error(`message ${messageId} has a single text block, not ${block}`);
     if (typeof original !== 'string' && original[block]!.type !== 'text') throw new Error(`block ${block} of message ${messageId} is not text`);
@@ -206,17 +215,27 @@ export class ProtocolServer {
     const info = await getSessionInfo(sessionId);
     if (info === undefined) throw new Error(`session not found: ${sessionId}`);
     if (info.cwd === undefined) throw new Error(`session ${sessionId} has no recorded folder`);
-    let cloneId: string;
-    // The first prompt has nothing before it to copy: its clone starts empty.
-    if (index === 0) {
-      cloneId = this.sessions.create(info.cwd, null);
-    } else {
-      cloneId = (await forkSession(sessionId, { upToMessageId: messages[index - 1]!.uuid })).sessionId;
-      await this.sessions.open(cloneId);
+    const path = this.catalog.transcriptPath(sessionId);
+    const resumeAt = index === 0 ? null : rowBefore(path, messageId);
+    const snapshot = this.sessions.has(sessionId) ? this.sessions.snapshotOf(sessionId) : null;
+    if (snapshot !== null) {
+      const processes = this.catalog.liveEntries(sessionId);
+      this.sessions.release(sessionId);
+      await untilExited(processes);
     }
-    const promptId = this.sessions.sendContent(cloneId, text, content);
-    this.clones.add(cloneId, { sessionId, messageId, promptId, at: Date.now() });
-    return cloneId;
+    if (resumeAt === null) {
+      // Nothing comes before the first prompt, and Claude Code cannot resume a session at nothing.
+      rmSync(path);
+      this.search.forget(sessionId);
+      this.sessions.startOver(sessionId, info.cwd);
+    } else {
+      this.sessions.openAt(sessionId, info.cwd, resumeAt);
+    }
+    if (snapshot !== null) await this.sessions.adopt(snapshot);
+    this.monitor.stop(sessionId);
+    this.attachWatchers(sessionId);
+    this.broadcast(sessionId, { type: 'cut', sessionId, messages: messages.slice(0, index) });
+    this.sessions.sendContent(sessionId, text, content);
   }
 
   // Rewrites a reply in the transcript between turns. A process the daemon holds has the conversation loaded, so

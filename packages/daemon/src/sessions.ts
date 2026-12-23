@@ -211,6 +211,17 @@ export class Sessions {
     this.start(sessionId, info.cwd, { resume: sessionId }, null);
   }
 
+  // Opens a stored session with everything after one row of its transcript left out. Those rows stay in the file, on a
+  // branch nothing follows once the next prompt is written.
+  openAt(sessionId: string, cwd: string, rowId: string): void {
+    this.start(sessionId, cwd, { resume: sessionId, resumeSessionAt: rowId }, null);
+  }
+
+  // Starts a session from nothing under the id it already has. Claude Code refuses while its transcript exists.
+  startOver(sessionId: string, cwd: string): void {
+    this.start(sessionId, cwd, { sessionId }, null);
+  }
+
   snapshot(): SessionSnapshot[] {
     return [...this.live.keys()].map((sessionId) => this.snapshotOf(sessionId));
   }
@@ -230,6 +241,12 @@ export class Sessions {
 
   async restore(snapshot: SessionSnapshot): Promise<void> {
     await this.open(snapshot.sessionId);
+    await this.adopt(snapshot);
+    if (snapshot.cut) this.deliver(this.get(snapshot.sessionId), [{ type: 'text', text: CUT_SHORT }], [{ type: 'text', text: CUT_SHORT }]);
+  }
+
+  // Gives a session that was just opened the settings and queue of a snapshot.
+  async adopt(snapshot: SessionSnapshot): Promise<void> {
     // null: the user never picked one, or the process had not reported its mode yet.
     if (snapshot.model !== null) await this.setModel(snapshot.sessionId, snapshot.model);
     if (snapshot.effort !== null) await this.setEffort(snapshot.sessionId, snapshot.effort);
@@ -238,7 +255,6 @@ export class Sessions {
     session.queue = snapshot.queue;
     session.interrupted = snapshot.interrupted;
     this.notifyQueue(session);
-    if (snapshot.cut) this.deliver(session, [{ type: 'text', text: CUT_SHORT }], [{ type: 'text', text: CUT_SHORT }]);
   }
 
   send(sessionId: string, text: string, attachments: Attachment[]): void {
@@ -255,30 +271,28 @@ export class Sessions {
     this.prompt(sessionId, text, [...textBlocks, ...attachmentBlocks(attachments)], [...textBlocks, ...echoed]);
   }
 
-  // Sends a prompt whose content is already built, such as an edited one that keeps the images of the original.
-  // Returns the id of the prompt's message.
-  sendContent(sessionId: string, text: string, content: Block[]): string {
-    return this.prompt(sessionId, text, content, content);
+  // Sends a prompt whose content is already built: an edited one, which keeps the images of the original.
+  sendContent(sessionId: string, text: string, content: Block[]): void {
+    this.prompt(sessionId, text, content, content);
   }
 
-  private prompt(sessionId: string, text: string, content: Block[], echo: Block[]): string {
+  private prompt(sessionId: string, text: string, content: Block[], echo: Block[]): void {
     const session = this.get(sessionId);
     // Not awaited: the prompt goes out at once, and a failed naming call is reported on the settings screen.
     if (session.created) void this.naming.created(sessionId, session.cwd, text);
     else void this.naming.prompted(sessionId, session.cwd, text);
     session.created = false;
-    return this.deliver(session, content, echo);
+    this.deliver(session, content, echo);
   }
 
-  private deliver(session: LiveSession, content: Block[], echo: Block[]): string {
+  private deliver(session: LiveSession, content: Block[], echo: Block[]): void {
     session.interrupted = false;
-    const uuid = randomUUID();
     const message = {
       type: 'user',
       message: { role: 'user', content },
       parent_tool_use_id: null,
       origin: { kind: 'human' },
-      uuid,
+      uuid: randomUUID(),
     } as SDKUserMessage;
     session.input.push(message);
     // The SDK does not echo prompts back, and every client has to see what another one sent.
@@ -287,7 +301,6 @@ export class Sessions {
       timestamp: new Date().toISOString(),
       message: { role: 'user', content: echo },
     });
-    return uuid;
   }
 
   enqueue(sessionId: string, text: string, attachments: Attachment[]): void {
@@ -393,7 +406,7 @@ export class Sessions {
   private start(
     sessionId: string,
     cwd: string,
-    identity: Pick<Options, 'resume' | 'sessionId'>,
+    identity: Pick<Options, 'resume' | 'resumeSessionAt' | 'sessionId'>,
     permissionMode: string | null,
   ): void {
     if (this.live.has(sessionId)) throw new Error(`session is already owned by the daemon: ${sessionId}`);

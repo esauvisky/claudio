@@ -114,9 +114,9 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
   const listPrefs = new ListPrefsStore();
   const clones = new Clones();
   const agentsCache = new AgentsCache();
-  const protocol = new ProtocolServer(catalog, sessions, monitor, new Takeover(catalog, sessions, monitor), push, seen, naming, listPrefs, clones);
-  const hooks = new Hooks(push, sessions);
   const search = new DeepSearch(catalog, naming);
+  const protocol = new ProtocolServer(catalog, sessions, monitor, new Takeover(catalog, sessions, monitor), push, seen, naming, listPrefs, clones, search);
+  const hooks = new Hooks(push, sessions);
   const settings = () => ({ ...naming.settings(), searchModel: search.searchModel() });
 
   // The sessions the daemon held when it last stopped, reopened so a restart does not leave them stored.

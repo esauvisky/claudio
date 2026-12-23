@@ -121,8 +121,10 @@ export class Naming {
     return this.names[sessionId]?.title;
   }
 
-  // The first prompt of a session claudio just created, which has no transcript yet.
+  // The first prompt of a session claudio just created or started over, which has no transcript yet.
   async created(sessionId: string, cwd: string, text: string): Promise<void> {
+    // The scan of a session that starts over is of the transcript it had.
+    this.scans.delete(sessionId);
     await this.prompt(sessionId, cwd, emptyScan(), text);
   }
 
