@@ -1,7 +1,7 @@
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { Attachment, SlashCommand } from '@claudio/protocol';
 import { uploadFile } from '../api.js';
-import { ArrowUpIcon, CloseIcon, PaperclipIcon, SlidersIcon, StopIcon } from '../icons.js';
+import { ArrowUpIcon, ChevronIcon, CloseIcon, PaperclipIcon, StopIcon } from '../icons.js';
 import Sheet from './Sheet.js';
 
 const MAX_IMAGES = 5;
@@ -26,6 +26,9 @@ function loadDraft(sessionId: string): Draft {
   return stored === null ? { text: '', attached: [] } : (JSON.parse(stored) as Draft);
 }
 
+// A tap elsewhere takes the focus away before it lands, and folding right then would move what is under the finger.
+const FOLD_MS = 200;
+
 export type ComposerHandle = {
   // Puts a message back in the field, as when a queued message is taken back to be edited.
   fill: (text: string, attachments: Attachment[]) => void;
@@ -34,6 +37,8 @@ export type ComposerHandle = {
 type Props = {
   ref: Ref<ComposerHandle>;
   sessionId: string;
+  // On a phone, one line while it is empty and out of use, instead of the text over a row of controls.
+  foldsAtRest?: boolean;
   commands: SlashCommand[];
   canPrompt: boolean;
   placeholder: string;
@@ -48,7 +53,7 @@ type Props = {
   onError: (message: string) => void;
 };
 
-export default function Composer({ ref, sessionId, commands, canPrompt, placeholder, canStop, onQueue, settings, onSend, onStop, onError }: Props) {
+export default function Composer({ ref, sessionId, foldsAtRest = false, commands, canPrompt, placeholder, canStop, onQueue, settings, onSend, onStop, onError }: Props) {
   const [saved] = useState(() => loadDraft(sessionId));
   const [draft, setDraft] = useState(saved.text);
   const [attached, setAttached] = useState(saved.attached);
@@ -56,6 +61,8 @@ export default function Composer({ ref, sessionId, commands, canPrompt, placehol
   const [menuIndex, setMenuIndex] = useState(0);
   const [menuClosed, setMenuClosed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [inUse, setInUse] = useState(false);
+  const folding = useRef<number>(undefined);
 
   const input = useRef<HTMLTextAreaElement>(null);
   // The number the last attachment of this message got. Removing one does not free its number: the text may still name it.
@@ -90,6 +97,7 @@ export default function Composer({ ref, sessionId, commands, canPrompt, placehol
       : commands.filter((command) => [command.name, ...(command.aliases ?? [])].some((name) => name.startsWith(slash[1]!)));
   const activeIndex = Math.min(menuIndex, matches.length - 1);
 
+  const folded = foldsAtRest && !inUse && !settingsOpen && draft.length === 0 && attached.length === 0 && uploading === 0;
   const canSend = canPrompt && uploading === 0 && (draft.trim().length > 0 || attached.length > 0);
 
   const write = (text: string): void => {
@@ -111,6 +119,7 @@ export default function Composer({ ref, sessionId, commands, canPrompt, placehol
     setDraft('');
     setAttached([]);
     numbered.current = 0;
+    setInUse(false);
   };
 
   const attach = async (files: File[]): Promise<void> => {
@@ -146,7 +155,19 @@ export default function Composer({ ref, sessionId, commands, canPrompt, placehol
   };
 
   return (
-    <footer className="composer">
+    <footer
+      className="composer"
+      data-folded={folded || undefined}
+      onFocus={(event) => {
+        clearTimeout(folding.current);
+        // The text field, or a control reached with the keyboard. A tap on a control leaves the composer as it is, so
+        // the control does not move before the tap lands.
+        if (event.target.matches(':focus-visible')) setInUse(true);
+      }}
+      onBlur={() => {
+        folding.current = window.setTimeout(() => setInUse(false), FOLD_MS);
+      }}
+    >
       {matches.length > 0 && (
         <div className="slash-menu" role="listbox" id="slash-menu" aria-label="Commands">
           {matches.map((command, index) => (
@@ -268,8 +289,8 @@ export default function Composer({ ref, sessionId, commands, canPrompt, placehol
           <>
             <div className="composer-pickers">{settings.pickers}</div>
             <button className="settings-chip" onClick={() => setSettingsOpen(true)} aria-label={`Session settings: ${settings.summary}`}>
-              <SlidersIcon />
               <span className="settings-chip-text">{settings.summary}</span>
+              <ChevronIcon className="settings-chip-chevron" />
             </button>
             <Sheet open={settingsOpen} title="Session settings" className="sheet" onClose={() => setSettingsOpen(false)}>
               <div className="sheet-controls">{settings.pickers}</div>

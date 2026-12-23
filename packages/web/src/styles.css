@@ -2616,10 +2616,9 @@ textarea:disabled {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  flex: 1 1 0;
   min-width: 0;
   min-height: 34px;
-  padding: 5px 8px;
+  padding: 5px 10px;
   background: none;
   border: 1px solid transparent;
   border-radius: 999px;
@@ -2628,8 +2627,11 @@ textarea:disabled {
   text-align: left;
 }
 
-.settings-chip:hover {
-  background: var(--hover);
+/* A tap would leave it lit. */
+@media (hover: hover) {
+  .settings-chip:hover {
+    background: var(--hover);
+  }
 }
 
 .settings-chip-text {
@@ -2637,6 +2639,13 @@ textarea:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.settings-chip-chevron {
+  flex: none;
+  width: 7px;
+  height: 10px;
+  rotate: 90deg;
 }
 
 .composer-space {
@@ -3055,11 +3064,49 @@ textarea:disabled {
     display: none;
   }
 
-  /* The settings chip fills the free width of the composer row instead of the spacer. */
-  .composer-row:has(.settings-chip) .composer-space {
-    display: none;
+  /* The corner follows the round controls inside it. */
+  .composer {
+    gap: 0;
+    padding: 4px;
+    border-radius: 25px;
   }
 
+  .composer-input {
+    padding: 8px 12px 4px;
+  }
+
+  /* The settings chip gives way to the buttons instead of pushing them to a second line. */
+  .composer-row {
+    flex-wrap: nowrap;
+  }
+
+  /* Empty and out of use: attach, the field and send on one line. While a turn runs, stop takes the place of send. */
+  .composer[data-folded] {
+    display: flex;
+    align-items: center;
+  }
+
+  .composer[data-folded] .composer-row {
+    display: contents;
+  }
+
+  .composer[data-folded] .composer-row > .icon-button:not(.stop) {
+    order: -1;
+  }
+
+  .composer[data-folded] .composer-input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .composer[data-folded] :is(.settings-chip, .composer-space, .button.plain),
+  .composer[data-folded]:has(.stop) .send {
+    display: none;
+  }
 }
 
 /* Wide: the list stays beside the session, and the session's controls come out of their sheets */
@@ -3164,7 +3211,8 @@ textarea:disabled {
   }
 
   .back,
-  .icon-button {
+  .icon-button,
+  .send {
     width: 40px;
     height: 40px;
   }

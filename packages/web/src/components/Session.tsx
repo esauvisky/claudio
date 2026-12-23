@@ -64,7 +64,7 @@ function placeholderFor(connected: boolean, state: SessionState, owner: SessionO
   if (state === 'conflict') return 'Close the extra terminal to continue here';
   if (owner === 'terminal') return 'Take over to message Claude from here';
   if (asked) return 'Answer above, or message Claude';
-  return 'Message Claude, or type / for commands';
+  return 'Message Claude';
 }
 
 export default function Session({ sessionId, summary, parent, clones, onStateChange }: Props) {
@@ -742,6 +742,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
         <Composer
           ref={composer}
           sessionId={sessionId}
+          foldsAtRest
           commands={[FORK, ...commands]}
           canPrompt={connected && owner !== 'terminal' && state !== 'conflict'}
           placeholder={placeholderFor(connected, state, owner, requests.length > 0)}
