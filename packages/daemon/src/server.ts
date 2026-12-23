@@ -1,7 +1,7 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { getSessionInfo } from '@anthropic-ai/claude-agent-sdk';
@@ -25,7 +25,7 @@ import { ProtocolServer } from './protocol.js';
 import { Push } from './push.js';
 import { type SessionSnapshot, Sessions } from './sessions.js';
 import { Takeover } from './takeover.js';
-import { TerminalMonitor } from './terminal.js';
+import { openHostPath, TerminalMonitor } from './terminal.js';
 import { lastRowAt, turnActivity } from './transcript.js';
 import { isValidAgentId, isValidRunId, readAgentMessages, readWorkflow, readWorkflowAgent } from './workflows.js';
 
@@ -39,7 +39,7 @@ const PROTOCOL_HASH = createHash('sha256')
   .update(readFileSync(join(dirname(fileURLToPath(import.meta.resolve('@claudio/protocol'))), 'index.d.ts')))
   .digest('hex')
   .slice(0, 12);
-const FILE_TYPES: Record<string, string> = {
+const IMAGE_TYPES: Record<string, string> = {
   png: 'image/png',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
@@ -47,6 +47,60 @@ const FILE_TYPES: Record<string, string> = {
   webp: 'image/webp',
   svg: 'image/svg+xml',
 };
+const MEDIA_TYPES: Record<string, string> = {
+  ...IMAGE_TYPES,
+  ico: 'image/x-icon',
+  avif: 'image/avif',
+  pdf: 'application/pdf',
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+};
+
+const TEXT_SNIFF_BYTES = 8192;
+
+function isUtf8Text(path: string): boolean {
+  const fd = openSync(path, 'r');
+  try {
+    const buffer = Buffer.alloc(TEXT_SNIFF_BYTES);
+    let length = readSync(fd, buffer, 0, buffer.length, 0);
+    if (length === 0) return true;
+    const sample = buffer.subarray(0, length);
+    if (sample.includes(0)) return false;
+    // Trim a multi-byte UTF-8 character cut across the sniff boundary when the file is longer than the buffer.
+    if (length === buffer.length) {
+      let cut = length;
+      while (cut > 0 && cut > length - 4 && (sample[cut - 1]! & 0xc0) === 0x80) cut -= 1;
+      if (cut > 0 && (sample[cut - 1]! & 0x80) !== 0) {
+        const lead = sample[cut - 1]!;
+        const needed = (lead & 0xe0) === 0xc0 ? 2 : (lead & 0xf0) === 0xe0 ? 3 : (lead & 0xf8) === 0xf0 ? 4 : 1;
+        if (length - (cut - 1) < needed) length = cut - 1;
+      }
+    }
+    const slice = sample.subarray(0, length);
+    return Buffer.from(slice.toString('utf8'), 'utf8').equals(slice);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+async function resolveFilePath(sessionId: string, rawPath: string): Promise<string | null> {
+  let target: string;
+  if (rawPath.startsWith('file://')) {
+    target = fileURLToPath(rawPath);
+  } else if (rawPath.startsWith('/')) {
+    target = rawPath;
+  } else {
+    const info = await getSessionInfo(sessionId);
+    if (info === undefined) throw new Error(`session not found: ${sessionId}`);
+    if (info.cwd === undefined) throw new Error(`session ${sessionId} has no recorded folder`);
+    target = resolve(info.cwd, rawPath);
+  }
+  if (!existsSync(target)) return null;
+  return realpathSync(target);
+}
 
 export async function startServer(config: Config): Promise<() => Promise<void>> {
   const token = Buffer.from(loadToken());
@@ -222,26 +276,46 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
     const real = realpathSync(request.query.path);
     if (!real.startsWith(`${realpathSync(UPLOADS_DIR)}/`)) return reply.code(403).send({ error: `${real} is not an upload` });
     const extension = extname(real).slice(1).toLowerCase();
-    const type = FILE_TYPES[extension];
+    const type = IMAGE_TYPES[extension];
     if (type === undefined) return reply.code(415).send({ error: `not an image file type: "${extension}"` });
     return reply.type(type).header('content-security-policy', 'sandbox').send(createReadStream(real));
   });
 
-  // Images Claude links in its replies, limited to the session's folder and /tmp, where its screenshots usually land.
+  // Files and images Claude links in its replies, served from any readable host path.
   app.get('/api/files', async (request: FastifyRequest<{ Querystring: { session: string; path: string } }>, reply) => {
-    const info = await getSessionInfo(request.query.session);
-    if (info === undefined) throw new Error(`session not found: ${request.query.session}`);
-    if (info.cwd === undefined) throw new Error(`session ${request.query.session} has no recorded folder`);
-    const real = realpathSync(resolve(info.cwd, request.query.path.replace(/^file:\/\//, '')));
-    const roots = [realpathSync(info.cwd), '/tmp'];
-    if (!roots.some((root) => real === root || real.startsWith(`${root}/`))) {
-      return reply.code(403).send({ error: `${real} is outside the session folder and /tmp` });
+    const real = await resolveFilePath(request.query.session, request.query.path);
+    if (real === null) return reply.code(404).send({ error: `file not found: ${request.query.path}` });
+    if (statSync(real).isDirectory()) {
+      const listing = readdirSync(real, { withFileTypes: true })
+        .map((entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name))
+        .sort()
+        .join('\n');
+      return reply.type('text/plain; charset=utf-8').header('content-security-policy', 'sandbox').send(listing);
     }
     const extension = extname(real).slice(1).toLowerCase();
-    const type = FILE_TYPES[extension];
-    if (type === undefined) return reply.code(415).send({ error: `not an image file type: "${extension}"` });
-    // An SVG opened on its own must not run script with this origin's cookie.
-    return reply.type(type).header('content-security-policy', 'sandbox').send(createReadStream(real));
+    const media = MEDIA_TYPES[extension];
+    if (media !== undefined) {
+      // An SVG opened on its own must not run script with this origin's cookie.
+      return reply.type(media).header('content-security-policy', 'sandbox').send(createReadStream(real));
+    }
+    if (isUtf8Text(real)) {
+      return reply.type('text/plain; charset=utf-8').header('content-security-policy', 'sandbox').send(createReadStream(real));
+    }
+    const name = basename(real);
+    const ascii = name.replace(/["\\\r\n]/g, '_');
+    return reply
+      .type('application/octet-stream')
+      .header('content-disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`)
+      .header('content-security-policy', 'sandbox')
+      .send(createReadStream(real));
+  });
+
+  // Opens a linked file or folder in the desktop's default application via xdg-open.
+  app.post('/api/open-file', async (request: FastifyRequest<{ Body: { sessionId: string; path: string } }>, reply) => {
+    const real = await resolveFilePath(request.body.sessionId, request.body.path);
+    if (real === null) return reply.code(404).send({ error: `file not found: ${request.body.path}` });
+    await openHostPath(real);
+    return {};
   });
 
   app.get('/api/settings', settings);

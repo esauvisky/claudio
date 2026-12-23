@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { DaemonMessage } from '@claudio/protocol';
 import type { Catalog } from './catalog.js';
 import { SessionChannel } from './channel.js';
@@ -23,6 +24,26 @@ export async function openTerminalWindow(cwd: string, sessionId: string): Promis
   });
   const [code] = (await once(child, 'close')) as [number | null];
   if (code !== 0) throw new Error(`gnome-terminal exited with code ${code}: ${stderr.trim()}`);
+}
+
+// Opens a file or folder in the desktop's default application. Uses 'exit' rather than 'close' so a launched
+// application that inherits stderr does not hold the request open until it exits.
+export async function openHostPath(path: string): Promise<void> {
+  const child = spawn('xdg-open', [path], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let stderr = '';
+  child.stderr.on('data', (chunk: Buffer) => {
+    stderr += chunk.toString();
+  });
+  const [code] = (await once(child, 'exit')) as [number | null];
+  if (code !== 0) {
+    await Promise.race([once(child.stderr, 'end'), delay(100)]);
+    child.stderr.removeAllListeners('data');
+    child.stderr.resume();
+    throw new Error(`xdg-open exited with code ${code}: ${stderr.trim()}`);
+  }
+  // Drain rather than destroy stderr so a launched GUI app that inherited fd 2 does not die of SIGPIPE.
+  child.stderr.removeAllListeners('data');
+  child.stderr.resume();
 }
 
 type Monitor = {

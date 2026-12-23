@@ -545,6 +545,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
                   : null
               }
               onOpenImage={(src, name) => setImage({ src, name })}
+              onError={setError}
             />
             {requests.map((request) => (
               <RequestCard

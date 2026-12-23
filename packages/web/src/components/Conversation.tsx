@@ -2,6 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 import hljs from 'highlight.js/lib/common';
 import { marked } from 'marked';
+import { postJson } from '../api.js';
 import { type Picture, type Segment, type Step, type Task, activityName, activityWords, currentTurnSteps, groupTurns } from '../chat.js';
 import { CheckIcon, ChevronIcon, CopyIcon, PencilIcon } from '../icons.js';
 import { Link } from '../nav.js';
@@ -37,7 +38,7 @@ marked.use({
 
 export type OpenImage = (src: string, name: string) => void;
 
-// A reply can point at an image on the computer by path; the daemon serves it from the session's folder or /tmp.
+// A reply can point at an image or file on the computer by path; the daemon serves it or opens it on the desktop.
 function filesUrl(sessionId: string, path: string): string {
   return `/api/files?session=${encodeURIComponent(sessionId)}&path=${encodeURIComponent(path)}`;
 }
@@ -58,11 +59,26 @@ function flashCopied(button: HTMLElement): void {
 }
 
 // Memoised because a streaming reply re-renders the whole conversation on every delta.
-const Markdown = memo(function Markdown({ text, sessionId, onOpenImage }: { text: string; sessionId: string; onOpenImage: OpenImage }) {
+const Markdown = memo(function Markdown({
+  text,
+  sessionId,
+  onOpenImage,
+  onError,
+}: {
+  text: string;
+  sessionId: string;
+  onOpenImage: OpenImage;
+  onError: (message: string) => void;
+}) {
   const parsed = marked.parse(text, {
     async: false,
     walkTokens: (token) => {
       if (token.type === 'image' && !/^(https?|data):/.test(token.href)) token.href = filesUrl(sessionId, token.href);
+      if (token.type === 'link' && token.href.startsWith('file://')) {
+        // Marked leaves title null or undefined when the markdown link has no explicit title.
+        if (!token.title) token.title = token.href.replace(/^file:\/\//, '');
+        token.href = filesUrl(sessionId, token.href);
+      }
     },
   });
   // Added after sanitising, so the copy control is the app's own markup and not something a reply can forge.
@@ -82,7 +98,29 @@ const Markdown = memo(function Markdown({ text, sessionId, onOpenImage }: { text
           void navigator.clipboard.writeText(copy.nextElementSibling!.textContent!).then(() => flashCopied(copy));
           return;
         }
-        if (target instanceof HTMLImageElement) onOpenImage(target.src, target.alt);
+        if (target instanceof HTMLImageElement) {
+          onOpenImage(target.src, target.alt);
+          return;
+        }
+        const link = target.closest<HTMLAnchorElement>('a');
+        if (
+          link !== null &&
+          link.origin === window.location.origin &&
+          link.pathname === '/api/files' &&
+          !window.matchMedia('(pointer: coarse)').matches &&
+          event.button === 0 &&
+          !event.metaKey &&
+          !event.ctrlKey &&
+          !event.shiftKey &&
+          !event.altKey
+        ) {
+          event.preventDefault();
+          const params = new URLSearchParams(link.search);
+          const path = params.get('path')!;
+          void postJson('/api/open-file', { sessionId: params.get('session')!, path }).catch((caught: unknown) => {
+            onError(`Could not open ${path.replace(/^file:\/\//, '')}. ${String(caught)}`);
+          });
+        }
       }}
     />
   );
@@ -467,6 +505,7 @@ type Props = {
   onEditReply: EditMessage | null;
   agentPath: AgentPath;
   onOpenImage: OpenImage;
+  onError: (message: string) => void;
 };
 
 export default function Conversation({
@@ -483,6 +522,7 @@ export default function Conversation({
   onEditReply,
   agentPath,
   onOpenImage,
+  onError,
 }: Props) {
   const turns = useMemo(() => groupTurns(segments), [segments]);
   // The key of the segment being edited.
@@ -626,7 +666,7 @@ export default function Conversation({
                   }
                   return (
                     <div className="reply" key={segment.key}>
-                      <Markdown text={segment.text} sessionId={sessionId} onOpenImage={onOpenImage} />
+                      <Markdown text={segment.text} sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} />
                       <div className="reply-actions">
                         {segment.at !== undefined && (
                           <time

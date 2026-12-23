@@ -161,6 +161,7 @@ export default function Agent({ sessionId, agentId, runId, parent }: Props) {
               onEditReply={null}
               agentPath={() => null}
               onOpenImage={(src, name) => setImage({ src, name })}
+              onError={setError}
             />
             {result !== undefined && (
               <details className="wf-extra" open>
