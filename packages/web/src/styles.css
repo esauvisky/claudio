@@ -2536,6 +2536,11 @@ textarea:disabled {
   gap: 2px;
 }
 
+/* Only for a touch screen: a keyboard pastes with its own shortcut. */
+.paste {
+  display: none;
+}
+
 /* The one filled control of the composer. */
 .send {
   display: grid;
@@ -3220,6 +3225,10 @@ textarea:disabled {
   .send {
     width: 40px;
     height: 40px;
+  }
+
+  .paste {
+    display: grid;
   }
 
   .folder-summary {

@@ -43,6 +43,15 @@ export function PaperclipIcon() {
   );
 }
 
+export function ClipboardIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path d="M5.75 3H4.5a1.25 1.25 0 0 0-1.25 1.25v8.5A1.25 1.25 0 0 0 4.5 14h7a1.25 1.25 0 0 0 1.25-1.25v-8.5A1.25 1.25 0 0 0 11.5 3h-1.25" {...stroke} />
+      <path d="M5.75 2h4.5v2.25h-4.5z" {...stroke} />
+    </svg>
+  );
+}
+
 export function ArrowUpIcon() {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">

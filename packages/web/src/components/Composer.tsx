@@ -1,7 +1,7 @@
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { Attachment, SlashCommand } from '@claudio/protocol';
 import { LIMITS_NOTICE, fits, lastNumber, loadDraft, numberFiles, saveDraft, token, uploadNumbered } from '../drafts.js';
-import { ArrowUpIcon, ChevronIcon, CloseIcon, PaperclipIcon, StopIcon } from '../icons.js';
+import { ArrowUpIcon, ChevronIcon, ClipboardIcon, CloseIcon, PaperclipIcon, StopIcon } from '../icons.js';
 import Sheet from './Sheet.js';
 
 // A tap elsewhere takes the focus away before it lands, and folding right then would move what is under the finger.
@@ -125,6 +125,31 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
     attach(files).catch((caught: unknown) => onError(String(caught)));
   };
 
+  const readClipboard = async (): Promise<ClipboardItems> => {
+    try {
+      return await navigator.clipboard.read();
+    } catch (caught) {
+      // Chrome's first-use permission prompt still has the focus when the read it allowed runs, which fails that read.
+      if (document.hasFocus()) throw caught;
+      await new Promise((focused) => window.addEventListener('focus', focused, { once: true }));
+      return navigator.clipboard.read();
+    }
+  };
+
+  // Gboard refuses to insert an image in a web page, so on a touch screen a button reads the clipboard instead.
+  const pasteImages = async (): Promise<void> => {
+    const files: File[] = [];
+    for (const item of await readClipboard()) {
+      const type = item.types.find((candidate) => candidate.startsWith('image/'));
+      if (type !== undefined) files.push(new File([await item.getType(type)], `image.${type.slice('image/'.length)}`, { type }));
+    }
+    if (files.length === 0) {
+      onError('There is no image on the clipboard.');
+      return;
+    }
+    await attach(files);
+  };
+
   return (
     <footer
       className="composer"
@@ -245,6 +270,15 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
           title="Attach files or images. Pasting an image works too."
         >
           <PaperclipIcon />
+        </button>
+        <button
+          className="icon-button paste"
+          disabled={!canPrompt}
+          onClick={() => void pasteImages().catch((caught: unknown) => onError(`Cannot paste the image. ${String(caught)}`))}
+          aria-label="Paste image"
+          title="Paste the image on the clipboard"
+        >
+          <ClipboardIcon />
         </button>
         <input
           ref={filePicker}
