@@ -280,13 +280,14 @@ function SwipeToRead({ sessionId, onChanged, children }: { sessionId: string; on
   );
 }
 
-type Question = { question: string; header: string; multiSelect: boolean; options: Array<{ label: string; description: string }> };
+type Question = { question: string; header: string; multiSelect: boolean; options: Array<{ label: string; description: string; preview?: string }> };
 
-// A permission, or a single question with one answer to pick, fits a row of buttons; anything longer is answered in the session.
+// A permission, or a single question with one answer to pick, fits a row of buttons; anything longer, or with previews to
+// compare, is answered in the session.
 function fitsInline(request: PendingRequest): boolean {
   if (request.kind === 'permission') return true;
   const questions = (request.payload as { questions: Question[] }).questions;
-  return questions.length === 1 && !questions[0]!.multiSelect;
+  return questions.length === 1 && !questions[0]!.multiSelect && questions[0]!.options.every((option) => option.preview === undefined);
 }
 
 function InlineAnswer({

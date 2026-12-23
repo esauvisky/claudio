@@ -8,7 +8,8 @@ type Question = {
   question: string;
   header: string;
   multiSelect: boolean;
-  options: Array<{ label: string; description: string }>;
+  // A preview is a plain-text sketch Claude can attach to the options of a single-choice question.
+  options: Array<{ label: string; description: string; preview?: string }>;
 };
 
 type Permission = {
@@ -85,6 +86,9 @@ function QuestionCard({ request, onAnswer, onOpenImage, onError }: Props) {
     if (chosen && !question.multiSelect) setPicked({ ...picked, [question.question]: [] });
   };
 
+  // Nothing picked yet, or an answer of your own: the first option's.
+  const previewedFor = (question: Question): string => pickedFor(question)[0] ?? question.options[0]!.label;
+
   const headId = `request-${request.requestId}`;
   const complete = questions.every((question) => answerFor(question).length > 0);
 
@@ -149,6 +153,16 @@ function QuestionCard({ request, onAnswer, onOpenImage, onError }: Props) {
               />
             </div>
           </div>
+          {question.options.some((option) => option.preview !== undefined) && (
+            <div className="previews">
+              {question.options.map((option) => (
+                <figure className="preview" key={option.label} data-shown={option.label === previewedFor(question) ? '' : undefined}>
+                  <figcaption dangerouslySetInnerHTML={{ __html: optionHtml(option.label) }} />
+                  {option.preview === undefined ? <p className="quiet">No preview for this option.</p> : <pre>{option.preview}</pre>}
+                </figure>
+              ))}
+            </div>
+          )}
         </fieldset>
       ))}
       <div className="request-actions">

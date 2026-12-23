@@ -2572,6 +2572,41 @@ textarea:disabled {
   font-size: var(--t-sm);
 }
 
+/* The previews of a question's options share one cell, as tall as the tallest, so picking another moves nothing. */
+.previews {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.preview {
+  grid-area: 1 / 1;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--side);
+  border-radius: 12px;
+  visibility: hidden;
+}
+
+.preview[data-shown] {
+  visibility: visible;
+}
+
+.preview figcaption {
+  margin-bottom: 4px;
+  color: var(--soft);
+  font-size: var(--t-xs);
+  font-weight: 600;
+}
+
+/* A sketch is drawn in columns: it scrolls sideways and never wraps. */
+.preview pre {
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: var(--t-xs);
+  line-height: 1.4;
+}
+
 .request .fields {
   border: 1px solid var(--line);
   border-radius: 12px;
