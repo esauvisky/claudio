@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import { listSessions, query, type SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { DaemonSettings } from '@claudio/protocol';
 import type { Catalog } from './catalog.js';
+import { withoutForkNotice } from './clones.js';
 import { stateDir } from './config.js';
 import { type ContentBlock, isMainMessage, isPrompt, type TranscriptRow } from './transcript.js';
 
@@ -81,7 +82,7 @@ export function scanTranscript(path: string, scan: TranscriptScan): void {
     // Slash commands, their output and injected reminders arrive as prompts wrapped in tags; they are not the user's words.
     if (text.startsWith('<')) continue;
     scan.prompts += 1;
-    const words = withoutCode(text);
+    const words = withoutCode(withoutForkNotice(text));
     if (words.length > 0) scan.recent = [...scan.recent, words.slice(0, PROMPT_CHARS)].slice(-RECENT_PROMPTS);
   }
 }
@@ -138,7 +139,7 @@ export class Naming {
     if (namingModel === null) return;
     // A slash command, and a prompt with nothing but attachments or code, says nothing new about the task.
     if (text.startsWith('/')) return;
-    const words = withoutCode(text);
+    const words = withoutCode(withoutForkNotice(text));
     if (words.length === 0) return;
     const recent = [...scan.recent, words.slice(0, PROMPT_CHARS)].slice(-RECENT_PROMPTS);
     try {

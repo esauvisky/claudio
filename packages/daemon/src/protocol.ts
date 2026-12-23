@@ -257,7 +257,7 @@ export class ProtocolServer {
     if (this.sessions.has(sessionId)) {
       await this.sessions.adopt({ ...this.sessions.snapshotOf(sessionId), sessionId: forkId, queue: [], interrupted: false });
     }
-    if (text.length > 0 || attachments.length > 0) this.sessions.sendFork(forkId, forkPrompt(sessionId, text), attachments);
+    if (text.length > 0 || attachments.length > 0) this.sessions.send(forkId, forkPrompt(sessionId, text), attachments);
     return forkId;
   }
 

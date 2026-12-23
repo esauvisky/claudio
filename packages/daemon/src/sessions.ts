@@ -277,12 +277,6 @@ export class Sessions {
     this.prompt(sessionId, text, content, echo);
   }
 
-  // Sends a fork the prompt it was made for. It is not named after it: its title already has the prompt in it.
-  sendFork(sessionId: string, text: string, attachments: Attachment[]): void {
-    const { content, echo } = promptBlocks(text, attachments);
-    this.deliver(this.get(sessionId), content, echo);
-  }
-
   // Sends a prompt whose content is already built: an edited one, which keeps the images of the original.
   sendContent(sessionId: string, text: string, content: Block[]): void {
     this.prompt(sessionId, text, content, content);
