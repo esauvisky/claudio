@@ -457,7 +457,7 @@ export class Sessions {
           agentProgressSummaries: true,
           canUseTool: this.canUseTool(sessionId),
           mcpServers: { claudio: imageServer },
-          env: { ...process.env, CLAUDIO_SESSION_ID: sessionId },
+          env: { ...process.env, CLAUDIO_SESSION_ID: sessionId, CLAUDE_CODE_ENTRYPOINT: 'claudio' },
           // null: the CLI loads the mode from the user's settings, as in a terminal.
           ...(permissionMode !== null && { permissionMode: permissionMode as PermissionMode }),
           ...identity,
