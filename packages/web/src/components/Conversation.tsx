@@ -791,7 +791,7 @@ export default function Conversation({
                   return (
                     <Message
                       key={segment.key}
-                      className="reply"
+                      className={segment.interim ? 'reply interim' : 'reply'}
                       metaClassName="reply-actions"
                       tapOpens={false}
                       meta={

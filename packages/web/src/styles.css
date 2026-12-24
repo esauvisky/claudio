@@ -1442,6 +1442,12 @@ textarea:disabled {
   line-height: 1.5;
 }
 
+/* What Claude said on the way to its answer. Only the colour differs: a reply turns interim while it is being read, and
+   another size would rewrap it. */
+.reply.interim .md {
+  color: var(--soft);
+}
+
 /* What runs now, over the composer: the turn's working line and one row per running task. Status, not history: no
    frame and no ground, soft text that leaves when the work ends. */
 .running-tray {

@@ -346,7 +346,8 @@ export type SaidAttachment = { name: string; picture: Picture | null };
 
 export type Segment =
   | { kind: 'said'; key: string; text: string; attachments: SaidAttachment[]; at?: number }
-  | { kind: 'reply'; key: string; text: string; at?: number }
+  // `interim` is set on what Claude said on the way: it went on to think or to call a tool after it.
+  | { kind: 'reply'; key: string; text: string; interim: boolean; at?: number }
   | { kind: 'note'; key: string; label: string }
   // `at` is when the run last moved: its latest call or result.
   | { kind: 'work'; key: string; steps: Step[]; at?: number };
@@ -414,6 +415,13 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
   const stepsById = new Map<string, Step>();
   // The run each tool call is in, so its result moves that run's time.
   const workById = new Map<string, Extract<Segment, { kind: 'work' }>>();
+  // The replies since Claude was last prompted or last did something. A task notification or a peer's message prompts
+  // it too, so the answer it had finished before one stays an answer.
+  let openReplies: Array<Extract<Segment, { kind: 'reply' }>> = [];
+  const markInterim = (): void => {
+    for (const reply of openReplies) reply.interim = true;
+    openReplies = [];
+  };
 
   const addStep = (step: Step, at: number | undefined): Extract<Segment, { kind: 'work' }> => {
     let work = segments.at(-1);
@@ -447,9 +455,12 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
               if (clean.length > 0) segments.push({ kind: 'note', key, label: clean });
               return;
             }
-            segments.push({ kind: 'reply', key, text: block.text, at: item.at });
+            const reply: Extract<Segment, { kind: 'reply' }> = { kind: 'reply', key, text: block.text, interim: false, at: item.at };
+            segments.push(reply);
+            openReplies.push(reply);
             return;
           }
+          openReplies = [];
           if (item.origin !== undefined && item.origin.kind === 'task-notification') {
             addStep(taskNotificationStep(key, block.text), item.at);
             return;
@@ -526,12 +537,14 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
           return;
         }
         case 'thinking':
+          markInterim();
           // Stored transcripts keep only the signature of a thinking block, so its text is empty there.
           if (block.text.length > 0) {
             addStep({ key, kind: 'thinking', toolUseId: null, tool: 'Thinking', name: 'Thinking', preview: block.text, args: {}, input: block.text, result: null }, item.at);
           }
           return;
         case 'tool_use': {
+          markInterim();
           const step: Step = {
             key,
             kind: block.name === SHOW_IMAGE_TOOL ? 'image' : 'tool',
