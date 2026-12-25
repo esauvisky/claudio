@@ -711,7 +711,7 @@ export function groupTurns(segments: Segment[]): TurnGroup[] {
 export function foldableTurns(turns: TurnGroup[], working: boolean): Map<string, number> {
   const foldable = new Map<string, number>();
   turns.forEach((turn, index) => {
-    if (turn.segments[0]!.kind !== 'said' || turn.segments.length === 1) return;
+    if (turn.segments[0]!.kind !== 'said') return;
     const steps = turn.segments.flatMap((segment) => (segment.kind === 'work' ? segment.steps : []));
     const going =
       working &&

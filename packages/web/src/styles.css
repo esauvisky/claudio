@@ -1389,6 +1389,13 @@ textarea:disabled {
   rotate: 90deg;
 }
 
+/* A click on the prompt does what the chevron does. */
+@media (hover: hover) {
+  .said-row:has(> .fold-turn) > .said {
+    cursor: pointer;
+  }
+}
+
 .turn-block[data-folded] .said p {
   display: -webkit-box;
   -webkit-box-orient: vertical;

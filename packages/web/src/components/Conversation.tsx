@@ -278,7 +278,7 @@ function EditBox({ initial, note, onSave, onCancel }: { initial: string; note: s
   );
 }
 
-function EditButton({ label, onClick }: { label: string; onClick: () => void }) {
+function EditButton({ label, onClick }: { label: string; onClick: (event: MouseEvent<HTMLButtonElement>) => void }) {
   return (
     <button className="copy message-edit" aria-label={label} title={label} onClick={onClick}>
       <PencilIcon />
@@ -288,6 +288,8 @@ function EditButton({ label, onClick }: { label: string; onClick: () => void }) 
 
 // How far a finger moves before it drags the message.
 const SLIDE_SLOP_PX = 10;
+// How far a mouse moves between press and release before it selects text rather than clicks.
+const CLICK_SLOP_PX = 4;
 // Half the height of the time and the actions, which stay inside the message they belong to.
 const META_HALF_PX = 20;
 
@@ -638,7 +640,7 @@ function TurnBlock({
   // work ends. A closed details is also what the browser opens for a search hit inside it.
   if (folding === null || turn.segments[0]!.kind !== 'said' || children.length === 1) {
     return (
-      <section className="turn-block" data-turn={turn.key}>
+      <section className="turn-block" data-turn={turn.key} data-folded={folded || undefined}>
         {children}
       </section>
     );
@@ -667,7 +669,10 @@ function TurnBlock({
         <summary
           onClick={(event) => {
             event.preventDefault();
-            folding.onFold(turn.key, false, event.currentTarget.closest<HTMLElement>('.turn-block')!);
+            const block = event.currentTarget.closest<HTMLElement>('.turn-block')!;
+            folding.onFold(turn.key, false, block);
+            // The summary is gone once open. The focus goes to the chevron, or to the edit box that stands in its place.
+            block.querySelector<HTMLElement>('.fold-turn, .edit-field')!.focus({ preventScroll: true });
           }}
         >
           <span className="work-label">
@@ -809,6 +814,8 @@ export default function Conversation({
   const turns = useMemo(() => groupTurns(segments), [segments]);
   // The key of the segment being edited.
   const [editing, setEditing] = useState<string | null>(null);
+  // Where the mouse went down on a prompt, to tell a click from a drag that selects.
+  const pressed = useRef({ x: 0, y: 0 });
 
   if (segments.length === 0 && !loaded) {
     return (
@@ -899,14 +906,37 @@ export default function Conversation({
                           )}
                           {segment.text.length > 0 && (
                             <div className="said-actions">
-                              {onEditPrompt !== null && <EditButton label="Edit this message" onClick={() => setEditing(segment.key)} />}
+                              {onEditPrompt !== null && (
+                                <EditButton
+                                  label="Edit this message"
+                                  onClick={(event) => {
+                                    // Opened, to show what the edit is about to replace.
+                                    if (folded) folding!.onFold(turn.key, false, event.currentTarget.closest<HTMLElement>('.turn-block')!);
+                                    setEditing(segment.key);
+                                  }}
+                                />
+                              )}
                               <CopyText text={segment.text} label="Copy your message" />
                             </div>
                           )}
                         </>
                       }
                     >
-                      <div className="said">
+                      <div
+                        className="said"
+                        onMouseDown={(event) => {
+                          pressed.current = { x: event.clientX, y: event.clientY };
+                        }}
+                        onClick={(event) => {
+                          // A click folds and unfolds, as the chevron does. Where nothing hovers, a tap is for the actions.
+                          if (!canFold || !window.matchMedia('(hover: hover)').matches || (event.target as Element).closest('button') !== null) return;
+                          // Selecting by drag or Shift is not a click. A double click toggles twice and keeps its word, and
+                          // the third click of a triple one keeps the paragraph.
+                          const moved = Math.hypot(event.clientX - pressed.current.x, event.clientY - pressed.current.y);
+                          if (moved > CLICK_SLOP_PX || event.shiftKey || event.detail > 2) return;
+                          folding.onFold(turn.key, !folded, event.currentTarget.closest<HTMLElement>('.turn-block')!);
+                        }}
+                      >
                         {segment.text.length > 0 && <p>{segment.text}</p>}
                         {segment.attachments.length > 0 && (
                           <div className="said-attachments">
