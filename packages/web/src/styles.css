@@ -1707,9 +1707,37 @@ textarea:disabled {
   margin: 4px 0;
 }
 
-.shown figcaption {
+.shown figcaption,
+.player figcaption {
   color: var(--soft);
   font-size: var(--t-sm);
+  overflow-wrap: anywhere;
+}
+
+/* Audio and video, after the block of a reply that names them. */
+.player {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.player:last-child,
+.player:has(+ .reply-actions) {
+  margin-bottom: 0;
+}
+
+.player audio {
+  width: min(100%, 28rem);
+}
+
+.player video {
+  max-width: 100%;
+  max-height: 60dvh;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--side);
 }
 
 .reply {
@@ -3708,12 +3736,13 @@ textarea:disabled {
 
   .said-row > .said,
   .reply > .md,
+  .reply > .player,
   .message-meta {
     translate: var(--slide) 0;
     transition: translate 220ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  [data-dragging] > :is(.said, .md, .message-meta) {
+  [data-dragging] > :is(.said, .md, .player, .message-meta) {
     transition: none;
   }
 
@@ -3763,6 +3792,7 @@ textarea:disabled {
   .folder-chevron,
   .said-row > .said,
   .reply > .md,
+  .reply > .player,
   .message-meta,
   .swipe-row {
     transition: none;

@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, Fragment, type MouseEvent, type ReactNode, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 import hljs from 'highlight.js/lib/common';
 import { type Token, marked } from 'marked';
@@ -43,6 +43,49 @@ function filesUrl(sessionId: string, path: string): string {
   return `/api/files?session=${encodeURIComponent(sessionId)}&path=${encodeURIComponent(path)}`;
 }
 
+// The daemon's list of playable extensions is the same.
+const PLAYABLE = { audio: /\.(mp3|m4a|ogg|opus|wav|flac|aac)$/i, video: /\.(mp4|webm|mov)$/i };
+
+type Media = { kind: 'audio' | 'video'; src: string; name: string };
+
+// The player a link or image address calls for. A web address may carry a query after the file's name; a path may not.
+function mediaKind(href: string): Media['kind'] | undefined {
+  const path = /^https?:/.test(href) ? href.split(/[?#]/)[0]! : href;
+  return (['audio', 'video'] as const).find((kind) => PLAYABLE[kind].test(path));
+}
+
+// The last part of an address, percent escapes decoded. URLSearchParams takes a stray % as written instead of throwing.
+function mediaName(href: string): string {
+  const last = href.split('/').pop()!.replaceAll('+', '%2B').replaceAll('&', '%26');
+  return new URLSearchParams(`name=${last}`).get('name')!;
+}
+
+// Nothing plays until asked, and only the metadata is fetched. A file the browser cannot play takes its player with
+// it, which leaves the link in the text.
+function Player({ kind, src, name }: Media) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  const Element = kind;
+  return (
+    // A drag along the seek bar is the player's, not the message's slide.
+    <figure className="player" onPointerDown={(event) => event.stopPropagation()}>
+      <Element
+        controls
+        preload="metadata"
+        playsInline
+        src={src}
+        aria-label={name}
+        onError={(event) => {
+          const { code, message } = event.currentTarget.error!;
+          console.warn(`cannot play ${src}: media error ${code} ${message}`);
+          setFailed(true);
+        }}
+      />
+      <figcaption>{name}</figcaption>
+    </figure>
+  );
+}
+
 // The same two drawings as CopyIcon and CheckIcon, as markup: a code block's control is added to sanitised HTML.
 const CODE_COPY =
   '<button type="button" class="copy code-copy" aria-label="Copy code" title="Copy code">' +
@@ -77,72 +120,101 @@ export function optionHtml(text: string): string {
 export const Markdown = memo(function Markdown({
   text,
   question = false,
+  writing = false,
   sessionId,
   onOpenImage,
   onError,
 }: {
   text: string;
   question?: boolean;
+  // The reply is still streaming.
+  writing?: boolean;
   sessionId: string;
   onOpenImage: OpenImage;
   onError: (message: string) => void;
 }) {
-  const parsed = marked.parse(text, {
-    async: false,
-    breaks: question,
-    walkTokens: (token) => {
+  const tokens = marked.lexer(text, { ...marked.defaults, breaks: question });
+  // The markdown is cut after each top-level block that names a media file, and its players go there as elements of
+  // their own: any render may write the markup anew, and a player inside it would start over. A streaming reply gets its
+  // players once it is written, since the finished message replaces the one being written.
+  const parts: { html: string; media: Media[] }[] = [];
+  const played = new Set<string>();
+  let from = 0;
+  tokens.forEach((block, index) => {
+    const media: Media[] = [];
+    marked.walkTokens([block], (token) => {
       if (question) showAsTyped(token);
-      if (token.type === 'image' && !/^(https?|data):/.test(token.href)) token.href = filesUrl(sessionId, token.href);
-      if (token.type === 'link' && token.href.startsWith('file://')) {
+      if (token.type !== 'link' && token.type !== 'image') return;
+      const image = token.type === 'image';
+      const href = token.href;
+      const kind = mediaKind(href);
+      // A media link written as a bare path is a file on the computer, as an image written that way is.
+      const onComputer = image
+        ? !/^(https?|data):/.test(href)
+        : href.startsWith('file://') || (kind !== undefined && !/^[a-z][\w+.-]*:/i.test(href));
+      if (onComputer) {
         // Marked leaves title null or undefined when the markdown link has no explicit title.
-        if (!token.title) token.title = token.href.replace(/^file:\/\//, '');
-        token.href = filesUrl(sessionId, token.href);
+        if (!image && !token.title) token.title = href.replace(/^file:\/\//, '');
+        token.href = filesUrl(sessionId, href);
       }
-    },
+      if (kind === undefined) return;
+      const name = mediaName(href);
+      // Media written as an image stands in the text as a link to the file.
+      if (image) Object.assign(token, { type: 'link', tokens: [{ type: 'text', raw: token.text, text: token.text || name }] });
+      // A link to the web gets no player: it would be fetched unasked.
+      if (writing || (!image && !onComputer) || played.has(token.href)) return;
+      played.add(token.href);
+      media.push({ kind, src: token.href, name });
+    });
+    if (media.length === 0 && index < tokens.length - 1) return;
+    // Added after sanitising, so the copy control is the app's own markup and not something a reply can forge.
+    const html = DOMPurify.sanitize(marked.parser(tokens.slice(from, index + 1)), { FORBID_ATTR: ['autoplay'] })
+      .replaceAll('<pre>', `<div class="code">${CODE_COPY}<pre>`)
+      .replaceAll('</pre>', '</pre></div>')
+      // A link in a reply opens beside Claudio, never in its place.
+      .replaceAll('<a ', '<a target="_blank" rel="noopener noreferrer" ');
+    parts.push({ html, media });
+    from = index + 1;
   });
-  // Added after sanitising, so the copy control is the app's own markup and not something a reply can forge.
-  const html = DOMPurify.sanitize(parsed)
-    .replaceAll('<pre>', `<div class="code">${CODE_COPY}<pre>`)
-    .replaceAll('</pre>', '</pre></div>')
-    // A link in a reply opens beside Claudio, never in its place.
-    .replaceAll('<a ', '<a target="_blank" rel="noopener noreferrer" ');
-  return (
-    <div
-      className="md"
-      dangerouslySetInnerHTML={{ __html: html }}
-      onClick={(event) => {
-        const target = event.target as HTMLElement;
-        const copy = target.closest<HTMLButtonElement>('.code-copy');
-        if (copy !== null) {
-          void navigator.clipboard.writeText(copy.nextElementSibling!.textContent!).then(() => flashCopied(copy));
-          return;
-        }
-        if (target instanceof HTMLImageElement) {
-          onOpenImage(target.src, target.alt);
-          return;
-        }
-        const link = target.closest<HTMLAnchorElement>('a');
-        if (
-          link !== null &&
-          link.origin === window.location.origin &&
-          link.pathname === '/api/files' &&
-          !window.matchMedia('(pointer: coarse)').matches &&
-          event.button === 0 &&
-          !event.metaKey &&
-          !event.ctrlKey &&
-          !event.shiftKey &&
-          !event.altKey
-        ) {
-          event.preventDefault();
-          const params = new URLSearchParams(link.search);
-          const path = params.get('path')!;
-          void postJson('/api/open-file', { sessionId: params.get('session')!, path }).catch((caught: unknown) => {
-            onError(`Could not open ${path.replace(/^file:\/\//, '')}. ${String(caught)}`);
-          });
-        }
-      }}
-    />
-  );
+  const onClick = (event: MouseEvent) => {
+    const target = event.target as HTMLElement;
+    const copy = target.closest<HTMLButtonElement>('.code-copy');
+    if (copy !== null) {
+      void navigator.clipboard.writeText(copy.nextElementSibling!.textContent!).then(() => flashCopied(copy));
+      return;
+    }
+    if (target instanceof HTMLImageElement) {
+      onOpenImage(target.src, target.alt);
+      return;
+    }
+    const link = target.closest<HTMLAnchorElement>('a');
+    if (
+      link !== null &&
+      link.origin === window.location.origin &&
+      link.pathname === '/api/files' &&
+      !window.matchMedia('(pointer: coarse)').matches &&
+      event.button === 0 &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey
+    ) {
+      event.preventDefault();
+      const params = new URLSearchParams(link.search);
+      const path = params.get('path')!;
+      void postJson('/api/open-file', { sessionId: params.get('session')!, path }).catch((caught: unknown) => {
+        onError(`Could not open ${path.replace(/^file:\/\//, '')}. ${String(caught)}`);
+      });
+    }
+  };
+  return parts.map((part, index) => (
+    <Fragment key={index}>
+      {part.html.length > 0 && <div className="md" dangerouslySetInnerHTML={{ __html: part.html }} onClick={onClick} />}
+      {part.media.map((media) => (
+        <Player {...media} key={media.src} />
+      ))}
+    </Fragment>
+  ));
 });
 
 // The copy control of a message: an icon that shows while the pointer is over the message, or focus is in it.
@@ -813,7 +885,13 @@ export default function Conversation({
                         </>
                       }
                     >
-                      <Markdown text={segment.text} sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} />
+                      <Markdown
+                        text={segment.text}
+                        writing={segment.key.startsWith('writing:')}
+                        sessionId={sessionId}
+                        onOpenImage={onOpenImage}
+                        onError={onError}
+                      />
                     </Message>
                   );
                 }

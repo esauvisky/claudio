@@ -15,6 +15,7 @@ import type { PushSubscription } from 'web-push';
 import { Catalog } from './catalog.js';
 import { type Config, loadToken, stateDir } from './config.js';
 import { Hooks } from './hooks.js';
+import { PLAYABLE_TYPES, sendPlayable } from './media.js';
 import { Naming } from './naming.js';
 import { DeepSearch } from './search.js';
 import { Seen } from './seen.js';
@@ -52,11 +53,6 @@ const MEDIA_TYPES: Record<string, string> = {
   ico: 'image/x-icon',
   avif: 'image/avif',
   pdf: 'application/pdf',
-  mp4: 'video/mp4',
-  webm: 'video/webm',
-  mp3: 'audio/mpeg',
-  wav: 'audio/wav',
-  ogg: 'audio/ogg',
 };
 
 const TEXT_SNIFF_BYTES = 8192;
@@ -299,6 +295,8 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
       return reply.type('text/plain; charset=utf-8').header('content-security-policy', 'sandbox').send(listing);
     }
     const extension = extname(real).slice(1).toLowerCase();
+    const playable = PLAYABLE_TYPES[extension];
+    if (playable !== undefined) return sendPlayable(reply, real, playable);
     const media = MEDIA_TYPES[extension];
     if (media !== undefined) {
       // An SVG opened on its own must not run script with this origin's cookie.
