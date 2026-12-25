@@ -87,8 +87,9 @@ export default function NewSession({ initialFolder, recentFolders }: { initialFo
         btw: 'There is nothing to ask about yet. Send a message first.',
       };
       setError(refusals[command[1]!.toLowerCase() as keyof typeof refusals]);
-      // The composer emptied itself on send; what is refused goes back in it.
-      composer.current!.fill(text, attachments);
+      // The composer emptied itself on send; what is refused goes back in it, a bare command with its space: what is
+      // typed next is not more of its name.
+      composer.current!.fill(/\s/.test(text) ? text : `${text} `, attachments);
       return;
     }
     setCreating(true);

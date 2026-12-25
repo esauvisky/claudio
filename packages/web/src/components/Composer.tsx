@@ -78,8 +78,10 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
     word === null || menuClosed
       ? []
       : commands.filter((command) => [command.name, ...(command.aliases ?? [])].some((name) => name.toLowerCase().startsWith(word)));
-  // A name typed in full, with no other to complete it to, has nothing left to pick: Enter sends it.
-  const matches = found.length === 1 && found[0]!.name.toLowerCase() === word ? [] : found;
+  // A name typed in full, with no other to complete it to, has nothing left to pick: Enter sends it. Unless its
+  // argument is required: then Enter completes it, and leaves the cursor where the argument goes.
+  const sendable = found.length === 1 && found[0]!.name.toLowerCase() === word && !found[0]!.argumentHint.startsWith('<');
+  const matches = sendable ? [] : found;
   const activeIndex = Math.min(menuIndex, matches.length - 1);
 
   const folded = foldsAtRest && !inUse && !settingsOpen && draft.length === 0 && attached.length === 0 && uploading === 0;

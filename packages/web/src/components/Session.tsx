@@ -461,10 +461,11 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   // Handles claudio's own /fork, /btw and /retry commands right away, whether sent or queued.
   const say = (type: 'prompt' | 'enqueue', text: string, attachments: Attachment[]): void => {
     setRetryNote('');
-    // The composer emptied itself on send, so what is refused goes back in it.
+    // The composer emptied itself on send, so what is refused goes back in it. A bare command gets its space back:
+    // what is typed next is its argument, not more of its name.
     const refuse = (reason: string): void => {
       setError(reason);
-      composer.current!.fill(text, attachments);
+      composer.current!.fill(/\s/.test(text) ? text : `${text} `, attachments);
     };
     if (/^\/btw(\s|$)/i.test(text)) {
       const question = text.slice('/btw'.length).trim();
