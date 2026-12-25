@@ -87,7 +87,8 @@ export type ListFilters = { favorites: boolean; replies: boolean; holder: ListHo
 // The Status view's sections, named by what puts a session in them.
 export type ListSection = 'needs' | 'working' | 'replies' | 'favorites' | 'recents' | 'others';
 export type ListPrefs = {
-  favorites: string[];
+  // A session ID alone marks a star.
+  favorites: (string | { sessionId: string; emoji: string })[];
   view: ListView;
   filters: ListFilters;
   collapsed: ListSection[];

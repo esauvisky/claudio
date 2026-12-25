@@ -13,9 +13,9 @@ import type {
 } from '@claudio/protocol';
 import { api } from '../api.js';
 import { type ChatItem, type Step, type StreamEvent, type Task, type WritingBlock, agentOf, answeringEffort, answeringModel, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, foldableTurns, groupTurns, orderItems, toChatItem, toSegments, upsertItem } from '../chat.js';
-import { ArrowDownIcon, BackIcon, BranchIcon, FoldIcon, MoreIcon, StarIcon, TerminalIcon, UnfoldIcon } from '../icons.js';
+import { ArrowDownIcon, BackIcon, BranchIcon, FoldIcon, MoreIcon, TerminalIcon, UnfoldIcon } from '../icons.js';
 import { Link, navigate } from '../nav.js';
-import { toggleFavorite, useFavorites } from '../prefs.js';
+import { useFavorites } from '../prefs.js';
 import { ago, useNow } from '../time.js';
 import { Connection } from '../ws.js';
 import BtwDialog, { type BtwState } from './BtwDialog.js';
@@ -24,7 +24,7 @@ import Conversation, { type Pending, RunningTray } from './Conversation.js';
 import ImageViewer, { type ViewedImage } from './ImageViewer.js';
 import RequestCard, { type Request, dropAnswers } from './Requests.js';
 import SessionControls, { type Settings, SessionControlShortcuts, modelName, resolvedModelId, settingsSummary } from './SessionControls.js';
-import { titleOf } from './Sessions.js';
+import { FavoriteButton, titleOf } from './Sessions.js';
 import Sheet from './Sheet.js';
 
 const STICK_TO_BOTTOM_PX = 120;
@@ -609,7 +609,6 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
       </button>,
     );
   }
-  const favorite = favorites.has(sessionId);
   const title = summary === undefined ? 'New session' : titleOf(summary);
   // The model answering now, or the picked model until the next reply arrives, or the last reply's actual API model.
   const lastModel = answeringModel(ordered);
@@ -702,15 +701,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
               {effort !== undefined && <span title={`Effort: ${effort}`}>{effort}</span>}
               {fork}
             </p>
-            <button
-              className="icon-button star"
-              aria-pressed={favorite}
-              aria-label={favorite ? 'Remove from favorites' : 'Add to favorites'}
-              title={favorite ? 'Remove from favorites (Alt+S)' : 'Add to favorites (Alt+S)'}
-              onClick={() => toggleFavorite(sessionId)}
-            >
-              <StarIcon filled={favorite} />
-            </button>
+            <FavoriteButton sessionId={sessionId} favorite={favorites.get(sessionId)} placement="header" />
             {foldable.size > 0 && (
               <button
                 className="icon-button fold-all"

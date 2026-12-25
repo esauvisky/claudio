@@ -15,8 +15,11 @@ export default function Sheet({ open, title, className, onClose, children }: Pro
   const dialog = useRef<HTMLDialogElement>(null);
 
   useLayoutEffect(() => {
-    if (open) dialog.current!.showModal();
-    else dialog.current!.close();
+    if (!open) return;
+    const element = dialog.current!;
+    element.showModal();
+    // Close before unmount so the browser restores focus to the opener.
+    return () => element.close();
   }, [open]);
 
   return (

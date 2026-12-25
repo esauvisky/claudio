@@ -5,9 +5,10 @@ import { activityName } from '../chat.js';
 import { BranchIcon, CheckIcon, ChevronIcon, CloseIcon, FilterIcon, PlusIcon, StarIcon, TerminalIcon } from '../icons.js';
 import { MOD, focusPrompt } from '../keys.js';
 import { Link, navigate } from '../nav.js';
-import { toggleFavorite, updateListPrefs, useFavorites, useListPrefs } from '../prefs.js';
+import { setFavorite, updateListPrefs, useFavorites, useListPrefs } from '../prefs.js';
 import { ago, clock, span, useNow } from '../time.js';
 import { Markdown, optionHtml } from './Conversation.js';
+import Sheet from './Sheet.js';
 
 export function folderName(cwd: string): string {
   // cwd is empty for transcripts written before Claude Code recorded it
@@ -20,17 +21,56 @@ export const titleOf = (session: SessionSummary): string => session.autoTitle ??
 
 const needsYou = (session: SessionSummary): boolean => session.state === 'waiting' || session.state === 'conflict';
 
-function FavoriteButton({ sessionId, favorite }: { sessionId: string; favorite: boolean }) {
+const MARKERS = new Map([
+  ['star', 'Star'], ['❤️', 'Heart'], ['🔥', 'Fire'], ['📌', 'Pin'], ['✅', 'Check mark'],
+  ['💡', 'Light bulb'], ['🚀', 'Rocket'], ['👀', 'Eyes'], ['🐛', 'Bug'], ['🎯', 'Target'],
+]);
+
+export function FavoriteButton({ sessionId, favorite, placement = 'row' }: {
+  sessionId: string;
+  favorite: string | undefined;
+  placement?: 'row' | 'header';
+}) {
+  const [open, setOpen] = useState(false);
+  const label = favorite === undefined ? 'Add to favorites' : `Change favorite: ${MARKERS.get(favorite)}`;
+  const choose = (marker: string | undefined) => {
+    setOpen(false);
+    if (marker !== favorite) setFavorite(sessionId, marker);
+  };
   return (
-    <button
-      className="icon-button row-favorite"
-      aria-pressed={favorite}
-      aria-label={favorite ? 'Remove from favorites' : 'Add to favorites'}
-      title={favorite ? 'Remove from favorites' : 'Add to favorites'}
-      onClick={() => toggleFavorite(sessionId)}
-    >
-      <StarIcon filled={favorite} />
-    </button>
+    <>
+      <button
+        className={placement === 'header' ? 'icon-button star' : 'icon-button row-favorite'}
+        aria-pressed={favorite !== undefined}
+        aria-haspopup="dialog"
+        aria-label={label}
+        title={placement === 'header' ? `${label} (Alt+S to toggle)` : label}
+        onClick={() => setOpen(true)}
+      >
+        {favorite === undefined || favorite === 'star' ? <StarIcon filled={favorite === 'star'} /> : favorite}
+      </button>
+      {open && (
+        <Sheet open title="Choose a favorite icon" className="sheet favorite-sheet" onClose={() => setOpen(false)}>
+          <div className="favorite-markers">
+            {Array.from(MARKERS, ([marker, name]) => (
+              <button
+                className="icon-button"
+                key={marker}
+                aria-label={name}
+                title={name}
+                aria-pressed={favorite === marker}
+                onClick={() => choose(marker)}
+              >
+                {marker === 'star' ? <StarIcon filled /> : marker}
+              </button>
+            ))}
+          </div>
+          {favorite !== undefined && (
+            <button className="button" onClick={() => choose(undefined)}>Remove from favorites</button>
+          )}
+        </Sheet>
+      )}
+    </>
   );
 }
 
@@ -177,7 +217,7 @@ function SessionChildren({ session, activePath, now }: { session: SessionSummary
 }
 
 // `snippet` is where a search matched in the session's messages, every second piece a matched word.
-function Row({ session, active, favorite, now, snippet }: { session: SessionSummary; active: boolean; favorite: boolean; now: number; snippet?: string[] }) {
+function Row({ session, active, favorite, now, snippet }: { session: SessionSummary; active: boolean; favorite: string | undefined; now: number; snippet?: string[] }) {
   return (
     <div
       className="row"
@@ -356,7 +396,7 @@ function InlineAnswer({
   );
 }
 
-function NeedsYouCard({ session, favorite, now, onChanged }: { session: SessionSummary; favorite: boolean; now: number; onChanged: () => Promise<void> }) {
+function NeedsYouCard({ session, favorite, now, onChanged }: { session: SessionSummary; favorite: string | undefined; now: number; onChanged: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -625,7 +665,7 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
       <Row
         session={session}
         active={activePath === `/s/${session.sessionId}`}
-        favorite={favorites.has(session.sessionId)}
+        favorite={favorites.get(session.sessionId)}
         now={now}
         snippet={snippets.get(session.sessionId)}
       />
@@ -775,7 +815,7 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
               <>
                 {!narrowing && waiting.length === 0 && <p className="all-clear">Nothing needs you right now.</p>}
                 {section('needs', 'Needs you', waiting, (session) => (
-                  <NeedsYouCard session={session} favorite={favorites.has(session.sessionId)} now={now} onChanged={onChanged} key={session.sessionId} />
+                  <NeedsYouCard session={session} favorite={favorites.get(session.sessionId)} now={now} onChanged={onChanged} key={session.sessionId} />
                 ))}
                 {section('working', 'Working', working)}
                 {section('replies', 'New replies', replies)}

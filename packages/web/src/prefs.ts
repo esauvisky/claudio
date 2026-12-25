@@ -47,15 +47,23 @@ export function updateListPrefs(change: Partial<ListPrefs>): void {
   void postJson<ListPrefs>('/api/list-prefs', change);
 }
 
-export function useFavorites(): Set<string> {
-  return new Set(useListPrefs().favorites);
+function favoriteMarkers(prefs: ListPrefs): Map<string, string> {
+  return new Map(prefs.favorites.map((item) => typeof item === 'string' ? [item, 'star'] : [item.sessionId, item.emoji]));
+}
+
+export function useFavorites(): Map<string, string> {
+  return favoriteMarkers(useListPrefs());
+}
+
+export function setFavorite(sessionId: string, marker: string | undefined): void {
+  const favorites = favoriteMarkers(listPrefs!);
+  if (marker === undefined) favorites.delete(sessionId);
+  else favorites.set(sessionId, marker);
+  updateListPrefs({ favorites: Array.from(favorites, ([id, emoji]) => emoji === 'star' ? id : { sessionId: id, emoji }) });
 }
 
 export function toggleFavorite(sessionId: string): void {
-  const favorites = new Set(listPrefs!.favorites);
-  if (favorites.has(sessionId)) favorites.delete(sessionId);
-  else favorites.add(sessionId);
-  updateListPrefs({ favorites: [...favorites] });
+  setFavorite(sessionId, favoriteMarkers(listPrefs!).has(sessionId) ? undefined : 'star');
 }
 
 export function toggleListView(): void {
