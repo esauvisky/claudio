@@ -8,6 +8,7 @@ import { useNow } from '../time.js';
 import { Connection } from '../ws.js';
 import Conversation from './Conversation.js';
 import ImageViewer, { type ViewedImage } from './ImageViewer.js';
+import { modelName } from './SessionControls.js';
 import { titleOf } from './Sessions.js';
 
 const STICK_TO_BOTTOM_PX = 120;
@@ -101,7 +102,8 @@ export default function Agent({ sessionId, agentId, runId, parent }: Props) {
   const workflow = runId === null || parent === undefined || parent.workflows === undefined ? undefined : parent.workflows.find((run) => run.runId === runId);
 
   const title = agent !== undefined ? agent.label : agentId;
-  const model = answeringModel(items);
+  const replied = answeringModel(items);
+  const model = replied === undefined ? (agent === undefined ? undefined : agent.model) : replied;
   return (
     <main className="session agent-view">
       <header className="session-head">
@@ -115,7 +117,11 @@ export default function Agent({ sessionId, agentId, runId, parent }: Props) {
               {running ? 'working' : 'finished'}
             </span>
             {agent !== undefined && agent.agentType !== undefined && <span className="session-folder">{agent.agentType}</span>}
-            {model !== undefined && <span className="session-branch">{model}</span>}
+            {model !== undefined && (
+              <span className="session-branch" title={model}>
+                {modelName([], model)}
+              </span>
+            )}
           </p>
           <p className="session-clones">
             {runId === null ? 'Subagent of ' : `Agent of workflow ${workflow !== undefined && workflow.name !== undefined ? workflow.name : runId} in `}

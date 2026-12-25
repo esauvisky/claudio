@@ -291,6 +291,7 @@ export type WritingBlock = { index: number; block: ChatBlock };
 export type StreamEvent = {
   type: string;
   index?: number;
+  message?: { model: string };
   content_block?: RawBlock;
   delta?: { type: string; text?: string; thinking?: string; partial_json?: string };
 };

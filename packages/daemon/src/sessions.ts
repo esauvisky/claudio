@@ -364,7 +364,7 @@ export class Sessions {
     // The model only ever comes from supportedModels(), so there is nothing left to confirm.
     await session.query.applyFlagSettings({ model });
     session.chosen.model = model;
-    this.setSettings(session, { model });
+    this.setSettings(session, { model, modelPending: true });
   }
 
   async setEffort(sessionId: string, effort: string): Promise<void> {
@@ -453,7 +453,7 @@ export class Sessions {
       state: 'idle',
       pending: new Map(),
       commands: null,
-      settings: { type: 'settings', sessionId, model: null, effort: null, permissionMode: null },
+      settings: { type: 'settings', sessionId, model: null, effort: null, permissionMode: null, modelPending: false },
       idleTimer: null,
       released: false,
       lastReply: '',
@@ -556,7 +556,12 @@ export class Sessions {
       return;
     }
     if (message.type === 'system' && message.subtype === 'init') {
-      this.setSettings(session, { model: message.model, permissionMode: message.permissionMode });
+      const changed = message.model !== session.settings.model;
+      this.setSettings(session, {
+        model: message.model,
+        permissionMode: message.permissionMode,
+        ...(changed && { modelPending: true }),
+      });
       return;
     }
     // A status message names the permission mode only when the mode changed.
@@ -569,6 +574,9 @@ export class Sessions {
       return;
     }
     if (message.type === 'assistant' && message.parent_tool_use_id === null) {
+      if (session.settings.modelPending && message.message.model !== '<synthetic>') {
+        this.setSettings(session, { modelPending: false });
+      }
       const text = message.message.content.find((block) => block.type === 'text');
       if (text !== undefined) session.lastReply = text.text;
       return;
@@ -598,7 +606,10 @@ export class Sessions {
     session.channel.notify({ type: 'queued', sessionId: session.sessionId, prompts: session.queue });
   }
 
-  private setSettings(session: LiveSession, change: Partial<Pick<LiveSession['settings'], 'model' | 'effort' | 'permissionMode'>>): void {
+  private setSettings(
+    session: LiveSession,
+    change: Partial<Pick<LiveSession['settings'], 'model' | 'effort' | 'permissionMode' | 'modelPending'>>,
+  ): void {
     session.settings = { ...session.settings, ...change };
     session.channel.notify(session.settings);
   }

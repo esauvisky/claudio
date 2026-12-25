@@ -11,22 +11,39 @@ const PERMISSION_MODES: Array<{ value: string; label: string }> = [
   { value: 'dontAsk', label: 'Deny unlisted' },
 ];
 
-export type Settings = Omit<Extract<DaemonMessage, { type: 'settings' }>, 'type' | 'sessionId'>;
+export type Settings = Pick<Extract<DaemonMessage, { type: 'settings' }>, 'model' | 'effort' | 'permissionMode'>;
 
-// Claude Code reports the model as a full id, while the list offers aliases such as "opus".
-function listedModel(models: ModelInfo[], settings: Settings): ModelInfo | undefined {
-  return models.find((model) => model.value === settings.model || model.resolvedModel === settings.model);
+// Matches an exact value first, then a non-default alias whose resolvedModel matches, so a full id such as
+// "claude-opus-5-5" maps to "Opus" instead of "Default (recommended)".
+export function findModel(models: ModelInfo[], id: string): ModelInfo | undefined {
+  const exact = models.find((model) => model.value === id);
+  if (exact !== undefined) return exact;
+  const alias = models.find((model) => model.value !== 'default' && model.resolvedModel === id);
+  if (alias !== undefined) return alias;
+  return models.find((model) => model.resolvedModel === id);
+}
+
+// Expands aliases such as "default" or "opus" to the canonical model id when Claude Code reports one.
+export function resolvedModelId(models: ModelInfo[], id: string): string {
+  const listed = findModel(models, id);
+  if (listed !== undefined && listed.resolvedModel !== undefined && listed.resolvedModel !== id) {
+    return listed.resolvedModel;
+  }
+  return id;
 }
 
 // A model as the header and the settings chip name it. The API's own ids read as names ("claude-opus-5-6" is
-// "Opus 5.6"); an alias or a gateway's id takes the name it is listed under, or stays as it is when it is not listed.
+// "Opus 5.6"); an alias resolves through its canonical id, and a gateway's id takes the name it is listed under.
 export function modelName(models: ModelInfo[], id: string): string {
   const claude = /^claude-([a-z])([a-z]*)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id);
   if (claude !== null) {
     const [, initial, rest, major, minor] = claude;
     return `${initial!.toUpperCase()}${rest} ${major}${minor === undefined ? '' : `.${minor}`}`;
   }
-  const listed = models.find((model) => model.value === id || model.resolvedModel === id);
+  const listed = findModel(models, id);
+  if (listed !== undefined && listed.resolvedModel !== undefined && listed.resolvedModel !== id) {
+    return modelName(models, listed.resolvedModel);
+  }
   return (listed === undefined ? id : listed.displayName).replace(/^Claude /, '');
 }
 
@@ -50,7 +67,7 @@ type Props = {
 // first turn, effort once it was set from here. Each picker carries a visible name, shown in the settings
 // sheet and hidden in the composer row where the value speaks for itself.
 export default function SessionControls({ sessionId, models, settings, send }: Props) {
-  const listed = listedModel(models, settings);
+  const listed = settings.model === null ? undefined : findModel(models, settings.model);
 
   return (
     <>

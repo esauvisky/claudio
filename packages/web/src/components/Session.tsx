@@ -21,7 +21,7 @@ import Composer, { type ComposerHandle } from './Composer.js';
 import Conversation, { type Pending, RunningTray } from './Conversation.js';
 import ImageViewer, { type ViewedImage } from './ImageViewer.js';
 import RequestCard, { type Request, dropAnswers } from './Requests.js';
-import SessionControls, { type Settings, modelName, settingsSummary } from './SessionControls.js';
+import SessionControls, { type Settings, modelName, resolvedModelId, settingsSummary } from './SessionControls.js';
 import { titleOf } from './Sessions.js';
 import Sheet from './Sheet.js';
 
@@ -78,6 +78,8 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   const [commands, setCommands] = useState<SlashCommand[]>([]);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [settings, setSettings] = useState<Settings>({ model: null, effort: null, permissionMode: null });
+  const [modelPending, setModelPending] = useState(false);
+  const [streamingModel, setStreamingModel] = useState<string | null>(null);
   const [takeOverPending, setTakeOverPending] = useState(false);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState('');
@@ -92,6 +94,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
 
   const connection = useRef<Connection>(null);
   const reading = useRef(false);
+  const lastSettingsModel = useRef<string | null>(null);
   const composer = useRef<ComposerHandle>(null);
   const chat = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -128,7 +131,10 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           if (payload.event!.type === 'message_start') {
             streamAt.current = arrivals.current;
             streamed.current = 0;
+            const started = payload.event!.message!.model;
+            if (started !== '<synthetic>') setStreamingModel(started);
           }
+          if (payload.event!.type === 'message_stop') setStreamingModel(null);
           setWriting((blocks) => applyStreamEvent(blocks, payload.event!));
           return;
         }
@@ -144,21 +150,28 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           }
         }
         setItems((current) => upsertItem(current, item));
-        if (item.role === 'assistant') setWriting((blocks) => dropFinished(blocks, item));
+        if (item.role === 'assistant') {
+          setWriting((blocks) => dropFinished(blocks, item));
+          if (item.model !== undefined && item.model !== '<synthetic>') setModelPending(false);
+        }
         return;
       }
       case 'sessionState':
         setState(message.state);
         setOwner(message.owner);
         if (message.owner !== 'terminal') setTakeOverPending(false);
-        // A queue lives in the daemon's process for the session and ends with it.
-        if (message.owner !== 'daemon') setQueued([]);
-        // So do its tasks. A resumed process reports them stopped, but nothing does when the session is not resumed.
+        // The queue, settings and tasks live in the daemon's process for the session and end with it.
         if (message.owner !== 'daemon') {
+          setQueued([]);
+          lastSettingsModel.current = null;
+          setSettings({ model: null, effort: null, permissionMode: null });
+          setModelPending(false);
+          setStreamingModel(null);
           setTasks((current) => new Map([...current].map(([id, task]) => [id, task.status === 'running' ? { ...task, status: 'stopped' } : task])));
         }
         if (message.state === 'idle' || message.state === 'stored') {
           setWriting([]);
+          setStreamingModel(null);
           streamAt.current = null;
           // No question outlives the turn that asked it.
           dropAnswers(sessionId);
@@ -179,7 +192,12 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
         setQueued(message.prompts);
         return;
       case 'settings':
+        if (message.modelPending && lastSettingsModel.current !== null && lastSettingsModel.current !== message.model) {
+          setStreamingModel(null);
+        }
+        lastSettingsModel.current = message.model;
         setSettings({ model: message.model, effort: message.effort, permissionMode: message.permissionMode });
+        setModelPending(message.modelPending);
         return;
       case 'takeOverPending':
         setTakeOverPending(true);
@@ -213,6 +231,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
         placeHistory(stored, true);
         setItems(stored);
         setRequests([]);
+        setStreamingModel(null);
         return;
       }
       // The list's own socket keeps the arrangement; the daemon sends it to every socket.
@@ -281,7 +300,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   }, [atEnd, sessionId]);
 
   const folder = summary === undefined ? null : summary.cwd;
-  const segments = useMemo(() => {
+  const ordered = useMemo(() => {
     const inProgress =
       writing.length > 0
         ? {
@@ -289,8 +308,9 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
             livePlace: streamAt.current === null ? null : streamAt.current + 0.999,
           }
         : undefined;
-    return toSegments(orderItems(items, storedPlaces.current, livePlaces.current, inProgress), folder);
-  }, [items, writing, folder]);
+    return orderItems(items, storedPlaces.current, livePlaces.current, inProgress);
+  }, [items, writing]);
+  const segments = useMemo(() => toSegments(ordered, folder), [ordered, folder]);
   // Records where the view stands relative to the end and to a pending request; returns whether it is at the end.
   const measure = (): boolean => {
     const element = chat.current!;
@@ -450,10 +470,16 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   }
   const favorite = favorites.has(sessionId);
   const title = summary === undefined ? 'New session' : titleOf(summary);
-  // The model the API answered with, which a gateway can serve under another name than the one picked.
-  const model = answeringModel(items);
+  // The model answering now, or the picked model until the next reply arrives, or the last reply's actual API model.
+  const lastModel = answeringModel(ordered);
+  let rawModel: string | undefined;
+  if (streamingModel !== null) rawModel = streamingModel;
+  else if (modelPending && settings.model !== null) rawModel = settings.model;
+  else if (lastModel !== undefined) rawModel = lastModel;
+  else if (settings.model !== null) rawModel = settings.model;
+  const model = rawModel === undefined ? undefined : resolvedModelId(models, rawModel);
   // Null until it is set from the web, so until then it is the one the last reply was written with.
-  const effort = settings.effort === null ? answeringEffort(items) : settings.effort;
+  const effort = settings.effort === null ? answeringEffort(ordered) : settings.effort;
   // A turn in progress has a clock of its own over the composer.
   const lastMoved = summary === undefined || state === 'running' || state === 'waiting' ? null : ago(summary.lastModified, now);
   const cloneOf = summary === undefined ? undefined : summary.cloneOf;

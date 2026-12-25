@@ -161,8 +161,9 @@ export type DaemonMessage =
   | { type: 'sessionState'; sessionId: string; state: SessionState; owner: SessionOwner }
   | { type: 'commands'; sessionId: string; commands: SlashCommand[]; models: ModelInfo[] }
   // null means Claude Code has not reported the value yet: model and permission mode arrive when the first
-  // turn starts, and effort is only known once it was set from the web.
-  | { type: 'settings'; sessionId: string; model: string | null; effort: string | null; permissionMode: string | null }
+  // turn starts, and effort is only known once it was set from the web. `modelPending` is true after the
+  // model changes until a non-synthetic assistant reply names the actual model the API served.
+  | { type: 'settings'; sessionId: string; model: string | null; effort: string | null; permissionMode: string | null; modelPending: boolean }
   | { type: 'queued'; sessionId: string; prompts: QueuedPrompt[] }
   | { type: 'takeOverPending'; sessionId: string }
   | { type: 'takeOverCancelled'; sessionId: string }
