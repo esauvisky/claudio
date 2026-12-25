@@ -3,6 +3,7 @@ import type { DaemonSettings, ModelInfo } from '@claudio/protocol';
 import { api, postJson } from '../api.js';
 import { BackIcon } from '../icons.js';
 import { Link } from '../nav.js';
+import { setTheme, useTheme, type Theme } from '../prefs.js';
 import { ago, useNow } from '../time.js';
 import Notifications from './Notifications.js';
 import TextSize from './TextSize.js';
@@ -15,6 +16,25 @@ function NamingStatus({ settings }: { settings: DaemonSettings }) {
       Names a session as claudio sends each prompt or takes it over from a terminal, and renames it when its topic moved.{' '}
       {settings.lastNamingRun === null ? 'No naming call yet.' : `Last call ${ago(settings.lastNamingRun, now)}.`}
     </p>
+  );
+}
+
+const THEMES: Array<{ value: Theme; label: string }> = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
+
+function ThemeSwitch() {
+  const theme = useTheme();
+  return (
+    <div className="view-switch" role="radiogroup" aria-label="Theme">
+      {THEMES.map((option) => (
+        <button className="view-option" role="radio" aria-checked={theme === option.value} key={option.value} onClick={() => setTheme(option.value)}>
+          {option.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -120,6 +140,14 @@ export default function Settings() {
             <p className="quiet panel-note">Smaller text fits more of a conversation on the screen. Kept on this device.</p>
             <div className="panel-row">
               <TextSize />
+            </div>
+          </section>
+
+          <section className="panel">
+            <h2 className="panel-title">Theme</h2>
+            <p className="quiet panel-note">Auto follows the light or dark setting of this device. Kept on this device.</p>
+            <div className="panel-row">
+              <ThemeSwitch />
             </div>
           </section>
 

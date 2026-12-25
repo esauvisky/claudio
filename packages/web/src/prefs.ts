@@ -94,6 +94,32 @@ export function setLatestFolder(path: string | null): void {
   localStorage.setItem(LATEST_FOLDER, JSON.stringify({ path, at: Date.now() }));
 }
 
+// Light or dark, or Auto to follow the device; nothing is stored for Auto. The script in index.html reads the same key
+// and applies it.
+export type Theme = 'auto' | 'light' | 'dark';
+const THEME = 'claudio.theme';
+
+function readTheme(): Theme {
+  const stored = localStorage.getItem(THEME);
+  return stored === null ? 'auto' : (stored as Theme);
+}
+
+export const useTheme = (): Theme => useSyncExternalStore(subscribe, readTheme);
+
+export function setTheme(theme: Theme): void {
+  if (theme === 'auto') localStorage.removeItem(THEME);
+  else localStorage.setItem(THEME, theme);
+  window.applyTheme();
+  notify();
+}
+
+// Another tab or window of this browser changed it.
+window.addEventListener('storage', (event) => {
+  if (event.key !== THEME) return;
+  window.applyTheme();
+  notify();
+});
+
 // The root font size in px. Every text size in the app is in rem, so this scales all of it at once.
 export const TEXT_SIZES = [13, 14, 15, 16, 17, 18];
 const TEXT_SIZE = 'claudio.textSize';

@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   --bg: #ffffff;
   --side: #f4f4f5;
@@ -40,31 +40,32 @@
   --column: 46.25rem;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #18181b;
-    --side: #111113;
-    --hover: #232327;
-    --active: #2e2e33;
-    --line: #2e2e33;
-    --ink: #f4f4f5;
-    --soft: #a1a1aa;
-    --accent-text: #93c5fd;
-    --amber: #f59e0b;
-    --green: #4ade80;
-    --amber-text: #fbbf24;
-    --red-text: #fca5a5;
-    --red-line: #7f1d1d;
-    --chosen: #1b2740;
+/* data-theme is set by the script in index.html: the theme chosen in Settings, or the device's on Auto. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
 
-    --syn-keyword: #d8a6f5;
-    --syn-string: #a5d6a7;
-    --syn-number: #fbbf77;
-    --syn-title: #93c5fd;
-    --syn-type: #67e8f9;
-    --syn-comment: #7c7c86;
-    --syn-deleted: #fca5a5;
-  }
+  --bg: #18181b;
+  --side: #111113;
+  --hover: #232327;
+  --active: #2e2e33;
+  --line: #2e2e33;
+  --ink: #f4f4f5;
+  --soft: #a1a1aa;
+  --accent-text: #93c5fd;
+  --amber: #f59e0b;
+  --green: #4ade80;
+  --amber-text: #fbbf24;
+  --red-text: #fca5a5;
+  --red-line: #7f1d1d;
+  --chosen: #1b2740;
+
+  --syn-keyword: #d8a6f5;
+  --syn-string: #a5d6a7;
+  --syn-number: #fbbf77;
+  --syn-title: #93c5fd;
+  --syn-type: #67e8f9;
+  --syn-comment: #7c7c86;
+  --syn-deleted: #fca5a5;
 }
 
 * {
@@ -3017,7 +3018,8 @@ textarea:disabled {
   padding: 4px 8px 6px;
 }
 
-.panel-row .text-size {
+.panel-row .text-size,
+.panel-row .view-switch {
   margin-left: 0;
 }
 

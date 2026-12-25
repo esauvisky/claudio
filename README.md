@@ -22,7 +22,7 @@ A web and phone UI for the Claude Code sessions on your computer. claudio runs a
 - **Session names.** Optionally, a model you pick names each session after what you are asking for, and renames it when the topic moves.
 - **Search.** Title and folder matches show as you type, followed by the sessions whose prompts or replies hold the words, with the words in bold in a snippet.
 - **Deep search.** Describe a session in your own words ("the one where I fixed the timezone bug") and a model you pick finds it among your newest sessions.
-- **Keyboard and layout.** `Alt+Up` and `Alt+Down` step through the list. The sidebar can be resized and the text size changed, on each device.
+- **Keyboard and layout.** `Alt+Up` and `Alt+Down` step through the list. The sidebar can be resized, the text size changed and a light or dark theme picked, on each device.
 
 ### Terminal and web, one session at a time
 

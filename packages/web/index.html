@@ -3,12 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#18181b" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" data-scheme="light" />
+    <meta name="theme-color" content="#18181b" media="(prefers-color-scheme: dark)" data-scheme="dark" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Claudio</title>
+    <script>
+      // The theme chosen in Settings, or the device's on Auto. A plain script here, so it is set before the first paint.
+      const deviceDark = matchMedia('(prefers-color-scheme: dark)');
+      function applyTheme() {
+        const choice = localStorage.getItem('claudio.theme');
+        document.documentElement.dataset.theme = choice !== null ? choice : deviceDark.matches ? 'dark' : 'light';
+        // The browser's own bar: on Auto each tag follows the device, otherwise only the chosen one applies.
+        for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+          const { scheme } = meta.dataset;
+          meta.setAttribute('media', choice === null ? `(prefers-color-scheme: ${scheme})` : choice === scheme ? 'all' : 'not all');
+        }
+      }
+      applyTheme();
+      deviceDark.addEventListener('change', applyTheme);
+    </script>
   </head>
   <body>
     <div id="root"></div>
