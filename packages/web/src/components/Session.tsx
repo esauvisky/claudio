@@ -106,6 +106,8 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   const [btw, setBtw] = useState<BtwState | null>(null);
   // The turns folded by hand, each with how much it held then.
   const [folds, setFolds] = useState<ReadonlyMap<string, number>>(new Map());
+  // A prompt is with Claude and no result has ended its turn. The CLI says it is running only a moment later.
+  const [unanswered, setUnanswered] = useState(false);
   const favorites = useFavorites();
   const now = useNow(30_000);
 
@@ -155,8 +157,11 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           setWriting((blocks) => applyStreamEvent(blocks, payload.event!));
           return;
         }
+        if (payload.type === 'result') setUnanswered(false);
         const item = toChatItem(payload, Date.now());
         if (item === null) return;
+        // The daemon's echo of a prompt it gave Claude.
+        if (message.source === 'sdk' && item.origin !== undefined && item.origin.kind === 'human') setUnanswered(true);
         if (!livePlaces.current.has(item.id)) {
           if (item.role === 'assistant' && streamAt.current !== null) {
             streamed.current += 1;
@@ -179,6 +184,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
         if (message.owner !== 'terminal') setTakeOverPending(false);
         // The queue, settings and tasks live in the daemon's process for the session and end with it.
         if (message.owner !== 'daemon') {
+          setUnanswered(false);
           setQueued([]);
           lastSettingsModel.current = null;
           setSettings({ model: null, effort: null, permissionMode: null });
@@ -488,7 +494,10 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   // While Claude works a message can go two ways: into the turn now, or held until the turn ends.
   const working = owner === 'daemon' && state === 'running';
 
-  const foldable = useMemo(() => foldableTurns(groupTurns(segments), pending !== null), [segments, pending]);
+  const foldable = useMemo(
+    () => foldableTurns(groupTurns(segments), pending !== null || unanswered),
+    [segments, pending, unanswered],
+  );
   // A folded turn that got something since, such as a background task's answer, is open again.
   const folded = new Set([...foldable].filter(([key, size]) => folds.has(key) && size <= folds.get(key)!).map(([key]) => key));
   const allFolded = folded.size === foldable.size;
