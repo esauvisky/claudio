@@ -78,6 +78,19 @@ export default function NewSession({ initialFolder, recentFolders }: { initialFo
   };
 
   const create = (text: string, attachments: Attachment[]): void => {
+    // Claudio's own commands act on a conversation, and there is none here yet.
+    const command = /^\/(retry|fork|btw)(\s|$)/i.exec(text);
+    if (command !== null) {
+      const refusals = {
+        retry: 'There is nothing to retry yet.',
+        fork: 'There is nothing to fork yet. Send a message first.',
+        btw: 'There is nothing to ask about yet. Send a message first.',
+      };
+      setError(refusals[command[1]!.toLowerCase() as keyof typeof refusals]);
+      // The composer emptied itself on send; what is refused goes back in it.
+      composer.current!.fill(text, attachments);
+      return;
+    }
     setCreating(true);
     setError('');
     const connection = new Connection({

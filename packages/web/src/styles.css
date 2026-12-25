@@ -2762,6 +2762,11 @@ textarea:disabled {
   padding: 2px 10px calc(6px + env(safe-area-inset-bottom));
 }
 
+.composer-wrap > .notice {
+  width: min(var(--column), 100%);
+  margin: 0 auto 6px;
+}
+
 .composer {
   position: relative;
   display: grid;

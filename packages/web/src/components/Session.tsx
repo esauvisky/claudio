@@ -32,6 +32,12 @@ const CHAT_PADDING_PX = 20;
 // How much of a request has to show before it counts as on screen.
 const REQUEST_PEEK_PX = 40;
 const COPIED_MS = 2000;
+// Tools that leave nothing behind. Agent and Workflow are not among them: what their agents ran is not in this
+// conversation.
+const READ_ONLY_TOOLS = new Set([
+  'Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch', 'Skill', 'ToolSearch', 'AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode',
+  'TodoWrite', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'TaskOutput', 'ListMcpResourcesTool', 'ReadMcpResourceTool',
+]);
 // How long the end of the conversation has to stay on screen before its last message counts as seen.
 const READ_MS = 3000;
 
@@ -97,6 +103,8 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   const [takeOverPending, setTakeOverPending] = useState(false);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState('');
+  // What to know about the turn /retry removed; empty when there is nothing to say.
+  const [retryNote, setRetryNote] = useState('');
   const [away, setAway] = useState(false);
   const [requestOffScreen, setRequestOffScreen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -115,6 +123,10 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   const reading = useRef(false);
   const lastSettingsModel = useRef<string | null>(null);
   const composer = useRef<ComposerHandle>(null);
+  // This page sent /retry and waits for the cut it makes.
+  const retrying = useRef(false);
+  // The items as shown, for the socket's handler, which is the first render's.
+  const shown = useRef<ChatItem[]>([]);
   const chat = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   // Stored history comes first (negative integer places). Live/replayed items keep their arrival order (with a
@@ -229,6 +241,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
         setTakeOverPending(false);
         return;
       case 'error':
+        retrying.current = false;
         setError(message.message);
         return;
       // The fork this page asked for.
@@ -251,6 +264,15 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
       // A request of the turn that was stopped goes with it.
       case 'cut': {
         const stored = message.messages.map((entry) => toChatItem(entry)).filter((item) => item !== null);
+        const kept = new Set(stored.map((item) => item.id));
+        const removed = shown.current.slice(shown.current.findLastIndex((item) => kept.has(item.id)) + 1);
+        const changing = toSegments(removed, null)
+          .flatMap((segment) => (segment.kind === 'work' ? segment.steps : []))
+          // A step with no call is a notification or a message that reached the turn.
+          .filter((step) => step.kind === 'tool' && step.toolUseId !== null && !READ_ONLY_TOOLS.has(step.tool));
+        const names = [...new Set(changing.map((step) => step.name))];
+        setRetryNote(retrying.current && names.length > 0 ? `What the removed turn did was not undone (${names.join(', ')}).` : '');
+        retrying.current = false;
         placeHistory(stored, true);
         setItems(stored);
         setRequests([]);
@@ -377,6 +399,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
         : undefined;
     return orderItems(items, storedPlaces.current, livePlaces.current, inProgress);
   }, [items, writing]);
+  shown.current = ordered;
   const segments = useMemo(() => toSegments(ordered, folder), [ordered, folder]);
   // Records where the view stands relative to the end and to a pending request; returns whether it is at the end.
   const measure = (): boolean => {
@@ -437,10 +460,16 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
 
   // Handles claudio's own /fork, /btw and /retry commands right away, whether sent or queued.
   const say = (type: 'prompt' | 'enqueue', text: string, attachments: Attachment[]): void => {
-    if (/^\/btw(\s|$)/.test(text)) {
+    setRetryNote('');
+    // The composer emptied itself on send, so what is refused goes back in it.
+    const refuse = (reason: string): void => {
+      setError(reason);
+      composer.current!.fill(text, attachments);
+    };
+    if (/^\/btw(\s|$)/i.test(text)) {
       const question = text.slice('/btw'.length).trim();
       if (question.length === 0 && attachments.length === 0) {
-        setError('Write a question after /btw.');
+        refuse('Write a question after /btw.');
         return;
       }
       if (btw !== null && btw.running && connection.current!.isOpen()) {
@@ -451,18 +480,30 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
       send({ type: 'btw', sessionId, btwId, text: question, attachments });
       return;
     }
-    if (/^\/retry(\s|$)/.test(text)) {
+    if (/^\/retry(\s|$)/i.test(text)) {
       if (attachments.length > 0) {
-        setError('/retry keeps the attachments of your last prompt. Remove the new ones.');
-        composer.current!.fill(text, attachments);
+        refuse('/retry keeps the attachments of your last prompt. Remove the new ones.');
+        return;
+      }
+      // A retry never cuts a turn short.
+      if (owner === 'daemon' && pending !== null) {
+        refuse('Cannot retry while a turn is running. Stop it first.');
+        return;
+      }
+      const argument = text.slice('/retry'.length).trim();
+      // One pair of quotes around the whole text is not part of it.
+      const prompt = /^"[^"]*"$/.test(argument) ? argument.slice(1, -1).trim() : argument;
+      if (argument.length > 0 && prompt.length === 0) {
+        refuse('The new text of /retry is empty.');
         return;
       }
       stickToBottom.current = true;
-      send({ type: 'retry', sessionId, text: text.slice('/retry'.length).trim() });
+      retrying.current = true;
+      send({ type: 'retry', sessionId, text: prompt });
       return;
     }
     stickToBottom.current = true;
-    if (/^\/fork(\s|$)/.test(text)) send({ type: 'fork', sessionId, text: text.slice('/fork'.length).trim(), attachments });
+    if (/^\/fork(\s|$)/i.test(text)) send({ type: 'fork', sessionId, text: text.slice('/fork'.length).trim(), attachments });
     else send({ type, sessionId, text, attachments });
   };
 
@@ -812,15 +853,6 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
                 </button>
               </div>
             )}
-            {error.length > 0 && (
-              <div className="notice error" role="alert">
-                <span>{error}</span>
-                <button className="button" onClick={() => setError('')}>
-                  Dismiss
-                </button>
-              </div>
-            )}
-
             <Conversation
               sessionId={sessionId}
               folder={folder}
@@ -928,6 +960,23 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           agentPath={agentPath}
           onShowStep={showStep}
         />
+        {/* By the composer, not in the conversation, so they show however far it is scrolled. */}
+        {retryNote.length > 0 && (
+          <div className="notice" role="status">
+            <span>{retryNote}</span>
+            <button className="button" onClick={() => setRetryNote('')}>
+              Dismiss
+            </button>
+          </div>
+        )}
+        {error.length > 0 && (
+          <div className="notice error" role="alert">
+            <span>{error}</span>
+            <button className="button" onClick={() => setError('')}>
+              Dismiss
+            </button>
+          </div>
+        )}
         <Composer
           ref={composer}
           sessionId={sessionId}

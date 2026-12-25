@@ -73,10 +73,13 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
 
   // The menu is for a draft that is only a command name being typed.
   const slash = /^\/(\S*)$/.exec(draft);
-  const matches =
-    slash === null || menuClosed
+  const word = slash === null ? null : slash[1]!.toLowerCase();
+  const found =
+    word === null || menuClosed
       ? []
-      : commands.filter((command) => [command.name, ...(command.aliases ?? [])].some((name) => name.startsWith(slash[1]!)));
+      : commands.filter((command) => [command.name, ...(command.aliases ?? [])].some((name) => name.toLowerCase().startsWith(word)));
+  // A name typed in full, with no other to complete it to, has nothing left to pick: Enter sends it.
+  const matches = found.length === 1 && found[0]!.name.toLowerCase() === word ? [] : found;
   const activeIndex = Math.min(menuIndex, matches.length - 1);
 
   const folded = foldsAtRest && !inUse && !settingsOpen && draft.length === 0 && attached.length === 0 && uploading === 0;
