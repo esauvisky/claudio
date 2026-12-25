@@ -1,0 +1,21 @@
+services:
+  claudio:
+    build: .
+    user: "${UID:?write .env first, see the README}:${GID:?write .env first, see the README}"
+    # The config binds to a LAN address of the host.
+    network_mode: host
+    # Session records name host pids: the daemon looks them up in /proc and ends a terminal's Claude on takeover.
+    pid: host
+    restart: unless-stopped
+    working_dir: ${HOME}
+    environment:
+      HOME: ${HOME}
+      TZ: ${TZ:?write .env first, see the README}
+    volumes:
+      # Same path as on the host: transcripts and session records hold absolute paths.
+      - ${HOME}:${HOME}
+      # Claude Code keeps scratch files and background output here, and a session moves between terminal and web.
+      - /tmp:/tmp
+      # git and ssh look up the name and home of the uid.
+      - /etc/passwd:/etc/passwd:ro
+      - /etc/group:/etc/group:ro
