@@ -17,6 +17,7 @@ import { Link, navigate } from '../nav.js';
 import { toggleFavorite, useFavorites } from '../prefs.js';
 import { ago, useNow } from '../time.js';
 import { Connection } from '../ws.js';
+import BtwDialog, { type BtwState } from './BtwDialog.js';
 import Composer, { type ComposerHandle } from './Composer.js';
 import Conversation, { type Pending, RunningTray } from './Conversation.js';
 import ImageViewer, { type ViewedImage } from './ImageViewer.js';
@@ -41,11 +42,17 @@ const STATE_WORDS: Record<SessionState, string> = {
   conflict: 'open in more than one place',
 };
 
-// claudio's own command, listed with Claude Code's.
+// claudio's own commands, listed with Claude Code's.
 const FORK: SlashCommand = {
   name: 'fork',
   description: 'Copy this session into a new one, open it and send it the prompt. This one goes on undisturbed',
   argumentHint: '[prompt]',
+};
+
+const BTW: SlashCommand = {
+  name: 'btw',
+  description: 'Ask a read-only side question with this session’s context in a modal, without touching the conversation',
+  argumentHint: '<question>',
 };
 
 type Props = {
@@ -89,6 +96,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   const [queued, setQueued] = useState<QueuedPrompt[]>([]);
   const [image, setImage] = useState<ViewedImage | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [btw, setBtw] = useState<BtwState | null>(null);
   const favorites = useFavorites();
   const now = useNow(30_000);
 
@@ -234,6 +242,41 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
         setStreamingModel(null);
         return;
       }
+      case 'btwEvent': {
+        const payload = message.message as { type: string; parent_tool_use_id?: string | null; event?: StreamEvent };
+        if (payload.type === 'stream_event') {
+          if (payload.parent_tool_use_id !== null) return;
+          setBtw((current) =>
+            current === null || current.id !== message.btwId
+              ? current
+              : { ...current, writing: applyStreamEvent(current.writing, payload.event!) },
+          );
+          return;
+        }
+        const item = toChatItem(payload, Date.now());
+        if (item === null) return;
+        setBtw((current) => {
+          if (current === null || current.id !== message.btwId) return current;
+          return {
+            ...current,
+            items: upsertItem(current.items, item),
+            writing: item.role === 'assistant' ? dropFinished(current.writing, item) : current.writing,
+          };
+        });
+        return;
+      }
+      case 'btwDone':
+        setBtw((current) =>
+          current === null || current.id !== message.btwId ? current : { ...current, running: false, writing: [] },
+        );
+        return;
+      case 'btwError':
+        setBtw((current) =>
+          current === null || current.id !== message.btwId
+            ? current
+            : { ...current, running: false, writing: [], error: message.message },
+        );
+        return;
       // The list's own socket keeps the arrangement; the daemon sends it to every socket.
       case 'listPrefs':
         return;
@@ -261,7 +304,16 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
         if (reading.current) live.send({ type: 'reading', sessionId, reading: true });
       },
       onMessage,
-      onConnection: setConnected,
+      onConnection: (isConnected) => {
+        setConnected(isConnected);
+        if (!isConnected) {
+          setBtw((current) =>
+            current !== null && current.running
+              ? { ...current, running: false, writing: [], error: 'Connection lost while answering.' }
+              : current,
+          );
+        }
+      },
     });
     connection.current = live;
     const reportVisibility = (): void => {
@@ -360,8 +412,30 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
     connection.current!.send(message);
   }, []);
 
-  // Forks right away when the message is the /fork command, whether it was sent or queued.
+  const closeBtw = (): void => {
+    if (btw !== null && btw.running && connection.current!.isOpen()) {
+      send({ type: 'btwCancel', btwId: btw.id });
+    }
+    setBtw(null);
+    if (!window.matchMedia('(pointer: coarse)').matches) composer.current!.focus();
+  };
+
+  // Handles claudio's own /fork and /btw commands right away, whether sent or queued.
   const say = (type: 'prompt' | 'enqueue', text: string, attachments: Attachment[]): void => {
+    if (/^\/btw(\s|$)/.test(text)) {
+      const question = text.slice('/btw'.length).trim();
+      if (question.length === 0 && attachments.length === 0) {
+        setError('Write a question after /btw.');
+        return;
+      }
+      if (btw !== null && btw.running && connection.current!.isOpen()) {
+        send({ type: 'btwCancel', btwId: btw.id });
+      }
+      const btwId = crypto.randomUUID();
+      setBtw({ id: btwId, question, attachments, items: [], writing: [], running: true, startedAt: Date.now(), error: '' });
+      send({ type: 'btw', sessionId, btwId, text: question, attachments });
+      return;
+    }
     stickToBottom.current = true;
     if (/^\/fork(\s|$)/.test(text)) send({ type: 'fork', sessionId, text: text.slice('/fork'.length).trim(), attachments });
     else send({ type, sessionId, text, attachments });
@@ -771,7 +845,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           ref={composer}
           sessionId={sessionId}
           foldsAtRest
-          commands={[FORK, ...commands]}
+          commands={[FORK, BTW, ...commands.filter((command) => command.name !== 'fork' && command.name !== 'btw')]}
           canPrompt={connected && owner !== 'terminal' && state !== 'conflict'}
           placeholder={placeholderFor(connected, state, owner, requests.length > 0)}
           canStop={owner === 'daemon' && pending !== null}
@@ -799,6 +873,15 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           onDone={() => composer.current!.focus()}
         />
       )}
+      <BtwDialog
+        sessionId={sessionId}
+        folder={folder}
+        btw={btw}
+        now={now}
+        onClose={closeBtw}
+        onOpenImage={(src, name) => setImage({ src, name })}
+        onError={setError}
+      />
       <ImageViewer image={image} onClose={() => setImage(null)} />
     </main>
   );

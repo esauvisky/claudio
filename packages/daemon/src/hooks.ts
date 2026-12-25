@@ -49,6 +49,8 @@ export class Hooks {
 }
 
 export function forwardHook(): void {
+  // Ephemeral /btw queries run with the user's hooks, but must not push notifications as real sessions.
+  if (process.env.CLAUDIO_EPHEMERAL === '1') return;
   const socket = connect(socketPath(), () => socket.end(readFileSync(0)));
   socket.on('error', (error: NodeJS.ErrnoException) => {
     // The hook runs in every terminal session; with the daemon stopped there is nobody to notify.

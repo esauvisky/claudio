@@ -143,6 +143,9 @@ export type ClientMessage =
   // Copies the session as it is now into a new one and sends it the text; an empty text with no attachments sends
   // nothing. The original goes on undisturbed. Answered with `sessionCreated` for the fork.
   | { type: 'fork'; sessionId: string; text: string; attachments: Attachment[] }
+  // Asks a read-only side question against this session's history without writing to its transcript.
+  | { type: 'btw'; sessionId: string; btwId: string; text: string; attachments: Attachment[] }
+  | { type: 'btwCancel'; btwId: string }
   // Rewrites the text of one of Claude's replies in the session's transcript, in place.
   | { type: 'editReply'; sessionId: string; messageId: string; block: number; text: string }
   // Streams the rows a subagent appends to its transcript from now on, as `event` messages of the session.
@@ -171,6 +174,10 @@ export type DaemonMessage =
   | { type: 'rewritten'; sessionId: string }
   // The conversation was cut before a prompt that is being edited: `messages` is all that is left of it.
   | { type: 'cut'; sessionId: string; messages: unknown[] }
+  // Streamed output and outcome of a client's /btw side question.
+  | { type: 'btwEvent'; sessionId: string; btwId: string; message: unknown }
+  | { type: 'btwDone'; sessionId: string; btwId: string }
+  | { type: 'btwError'; sessionId: string; btwId: string; message: string }
   // Sent on connecting and after every change, to every client.
   | { type: 'listPrefs'; prefs: ListPrefs }
   | { type: 'error'; message: string };

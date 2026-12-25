@@ -31,6 +31,8 @@ type Client = {
   reading: Set<string>;
   // The subagent transcripts the client follows, by agentKey.
   agents: Map<string, TranscriptTail>;
+  // In-flight /btw queries opened by this client, keyed by btwId.
+  btw: Map<string, () => void>;
 };
 
 function agentKey(sessionId: string, agentId: string, runId: string | null): string {
@@ -58,7 +60,7 @@ export class ProtocolServer {
   }
 
   accept(socket: WebSocket): void {
-    const client: Client = { id: randomUUID(), socket, watching: new Set(), visible: new Set(), reading: new Set(), agents: new Map() };
+    const client: Client = { id: randomUUID(), socket, watching: new Set(), visible: new Set(), reading: new Set(), agents: new Map(), btw: new Map() };
     this.clients.add(client);
     this.send(client, { type: 'listPrefs', prefs: this.listPrefs.get() });
     socket.on('message', (data) => {
@@ -156,6 +158,17 @@ export class ProtocolServer {
       case 'fork': {
         const forkId = await this.fork(message.sessionId, message.text, message.attachments);
         this.send(client, { type: 'sessionCreated', sessionId: forkId });
+        return;
+      }
+      case 'btw':
+        this.startBtw(client, message.sessionId, message.btwId, message.text, message.attachments);
+        return;
+      case 'btwCancel': {
+        const cancel = client.btw.get(message.btwId);
+        // Absent once the query finished before the cancel arrived over the socket.
+        if (cancel === undefined) return;
+        client.btw.delete(message.btwId);
+        cancel();
         return;
       }
       case 'editReply':
@@ -330,6 +343,41 @@ export class ProtocolServer {
     client.socket.send(JSON.stringify(message));
   }
 
+  private startBtw(client: Client, sessionId: string, btwId: string, text: string, attachments: Attachment[]): void {
+    if (client.btw.has(btwId)) throw new Error(`btw already running: ${btwId}`);
+    let cancelled = false;
+    client.btw.set(btwId, () => {
+      cancelled = true;
+    });
+    void this.sessions
+      .btw(sessionId, text, attachments, {
+        onEvent: (message) => {
+          if (client.btw.has(btwId)) this.send(client, { type: 'btwEvent', sessionId, btwId, message });
+        },
+        onDone: () => {
+          if (!client.btw.delete(btwId)) return;
+          this.send(client, { type: 'btwDone', sessionId, btwId });
+        },
+        onError: (message) => {
+          if (!client.btw.delete(btwId)) return;
+          this.send(client, { type: 'btwError', sessionId, btwId, message });
+        },
+      })
+      .then(
+        (stop) => {
+          if (cancelled || !client.btw.has(btwId)) {
+            stop();
+            return;
+          }
+          client.btw.set(btwId, stop);
+        },
+        (error: unknown) => {
+          if (!client.btw.delete(btwId)) return;
+          this.send(client, { type: 'btwError', sessionId, btwId, message: error instanceof Error ? error.message : String(error) });
+        },
+      );
+  }
+
   private disconnect(client: Client): void {
     this.clients.delete(client);
     for (const sessionId of client.watching) {
@@ -341,5 +389,8 @@ export class ProtocolServer {
     }
     for (const sessionId of client.reading) this.seen.setReading(sessionId, false);
     for (const tail of client.agents.values()) tail.stop();
+    const pendingBtw = [...client.btw.values()];
+    client.btw.clear();
+    for (const cancel of pendingBtw) cancel();
   }
 }

@@ -82,6 +82,69 @@ const SHOW_IMAGE_TYPES: Record<string, string> = {
   webp: 'image/webp',
 };
 
+const BTW_READ_ONLY_TOOLS = new Set([
+  'Read',
+  'Grep',
+  'Glob',
+  'LS',
+  'WebFetch',
+  'WebSearch',
+  'ToolSearch',
+  'ListMcpResourcesTool',
+  'ReadMcpResourceTool',
+  'mcp__claudio__show_image',
+]);
+
+const BTW_TOOL_DENIED =
+  'This is an ephemeral read-only /btw side question. Only read-only tools (Read, Grep, Glob, WebFetch, WebSearch) are permitted; answer without editing files or running commands.';
+
+export function isBtwReadOnlyTool(toolName: string): boolean {
+  return BTW_READ_ONLY_TOOLS.has(toolName);
+}
+
+export function btwPrompt(text: string): string {
+  const preamble =
+    'This is an ephemeral /btw side question on top of the current session. The main session continues untouched and this exchange will not be saved to the conversation. Answer directly and concisely. Only read-only tools (Read, Grep, Glob, WebFetch, WebSearch) are permitted; do not edit files, run commands, or modify state.';
+  return text.length === 0 ? preamble : `${preamble}\n\n${text}`;
+}
+
+export type BtwHandlers = {
+  onEvent: (message: unknown) => void;
+  onDone: () => void;
+  onError: (message: string) => void;
+};
+
+function createImageServer(cwd: string) {
+  return createSdkMcpServer({
+    name: 'claudio',
+    version: '1.0.0',
+    tools: [
+      tool(
+        'show_image',
+        'Shows an image file (png, jpg, gif or webp) to the user inline in the claudio web and phone app: screenshots, ' +
+          'charts, generated images. Use it whenever the user should see an image rather than read a description of it.',
+        {
+          path: z.string().describe('Path of the image file, absolute or relative to the session folder'),
+          caption: z.string().optional().describe('Short caption shown under the image'),
+        },
+        async ({ path }) => {
+          const extension = extname(path).slice(1).toLowerCase();
+          const mimeType = SHOW_IMAGE_TYPES[extension];
+          if (mimeType === undefined) throw new Error(`not a png, jpg, gif or webp image: ${path}`);
+          const data = readFileSync(resolve(cwd, path)).toString('base64');
+          return {
+            content: [
+              { type: 'image', data, mimeType },
+              { type: 'text', text: `Shown to the user: ${path}` },
+            ],
+          };
+        },
+        { alwaysLoad: true },
+      ),
+    ],
+  });
+}
+
 export class InputQueue implements AsyncIterableIterator<SDKUserMessage> {
   private queue: SDKUserMessage[] = [];
   private waiter: ((result: IteratorResult<SDKUserMessage>) => void) | null = null;
@@ -403,6 +466,123 @@ export class Sessions {
     this.live.get(sessionId)?.channel.unsubscribe(clientId);
   }
 
+  // Runs an ephemeral, read-only forked query against the session's conversation without touching its transcript.
+  // Returns a cancel function that closes the background process.
+  async btw(sessionId: string, text: string, attachments: Attachment[], handlers: BtwHandlers): Promise<() => void> {
+    const live = this.live.get(sessionId);
+    let cwd: string;
+    let model: string | null = null;
+    let effort: string | null = null;
+    if (live !== undefined) {
+      cwd = live.cwd;
+      model = live.chosen.model ?? live.settings.model;
+      effort = live.chosen.effort;
+    } else {
+      const info = await getSessionInfo(sessionId);
+      if (info === undefined) throw new Error(`session not found: ${sessionId}`);
+      if (info.cwd === undefined) throw new Error(`session ${sessionId} has no recorded folder`);
+      cwd = info.cwd;
+    }
+
+    const input = new InputQueue();
+    const { content } = promptBlocks(btwPrompt(text), attachments);
+    const btwQuery = query({
+      prompt: input,
+      options: {
+        cwd,
+        pathToClaudeCodeExecutable: this.claudePath,
+        systemPrompt: { type: 'preset', preset: 'claude_code' },
+        includePartialMessages: true,
+        resume: sessionId,
+        forkSession: true,
+        persistSession: false,
+        permissionMode: 'default',
+        canUseTool: (toolName, toolInput) =>
+          Promise.resolve(
+            isBtwReadOnlyTool(toolName)
+              ? { behavior: 'allow', updatedInput: toolInput }
+              : { behavior: 'deny', message: BTW_TOOL_DENIED },
+          ),
+        // Enforces read-only tools even when settings.json pre-approves a mutating tool, while leaving the tool
+        // schema intact so the forked request hits the session's prompt cache.
+        hooks: {
+          PreToolUse: [
+            {
+              hooks: [
+                async (hookInput) => {
+                  if (hookInput.hook_event_name !== 'PreToolUse') return {};
+                  if (isBtwReadOnlyTool(hookInput.tool_name)) {
+                    return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } };
+                  }
+                  return {
+                    hookSpecificOutput: {
+                      hookEventName: 'PreToolUse',
+                      permissionDecision: 'deny',
+                      permissionDecisionReason: BTW_TOOL_DENIED,
+                    },
+                  };
+                },
+              ],
+            },
+          ],
+        },
+        mcpServers: { claudio: createImageServer(cwd) },
+        env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: 'claudio', CLAUDIO_EPHEMERAL: '1' },
+        ...(model !== null && { model }),
+        ...(effort !== null && { effort: effort as EffortLevel }),
+      },
+    });
+
+    input.push({
+      type: 'user',
+      message: { role: 'user', content },
+      parent_tool_use_id: null,
+      origin: { kind: 'human' },
+      uuid: randomUUID(),
+    } as SDKUserMessage);
+
+    let cancelled = false;
+    const cancel = (): void => {
+      if (cancelled) return;
+      cancelled = true;
+      input.close();
+      btwQuery.close();
+    };
+
+    void (async () => {
+      try {
+        let finished = false;
+        for await (const message of btwQuery) {
+          if (cancelled) return;
+          if (message.type === 'result') {
+            if (message.subtype !== 'success') throw new Error(message.errors.join('; '));
+            if (message.is_error) throw new Error(message.result);
+            finished = true;
+            break;
+          }
+          if (message.type === 'stream_event' || message.type === 'assistant' || message.type === 'user') {
+            const stamped =
+              message.type === 'user' || message.type === 'assistant'
+                ? { timestamp: new Date().toISOString(), ...message }
+                : message;
+            handlers.onEvent(stamped);
+          }
+        }
+        if (cancelled) return;
+        if (!finished) throw new Error('The /btw query ended without a result.');
+        handlers.onDone();
+      } catch (error) {
+        if (cancelled) return;
+        handlers.onError(error instanceof Error ? error.message : String(error));
+      } finally {
+        input.close();
+        btwQuery.close();
+      }
+    })();
+
+    return cancel;
+  }
+
   private get(sessionId: string): LiveSession {
     const session = this.live.get(sessionId);
     if (session === undefined) throw new Error(`session is not owned by the daemon: ${sessionId}`);
@@ -417,34 +597,7 @@ export class Sessions {
   ): void {
     if (this.live.has(sessionId)) throw new Error(`session is already owned by the daemon: ${sessionId}`);
     const input = new InputQueue();
-    const imageServer = createSdkMcpServer({
-      name: 'claudio',
-      version: '1.0.0',
-      tools: [
-        tool(
-          'show_image',
-          'Shows an image file (png, jpg, gif or webp) to the user inline in the claudio web and phone app: screenshots, ' +
-            'charts, generated images. Use it whenever the user should see an image rather than read a description of it.',
-          {
-            path: z.string().describe('Path of the image file, absolute or relative to the session folder'),
-            caption: z.string().optional().describe('Short caption shown under the image'),
-          },
-          async ({ path }) => {
-            const extension = extname(path).slice(1).toLowerCase();
-            const mimeType = SHOW_IMAGE_TYPES[extension];
-            if (mimeType === undefined) throw new Error(`not a png, jpg, gif or webp image: ${path}`);
-            const data = readFileSync(resolve(cwd, path)).toString('base64');
-            return {
-              content: [
-                { type: 'image', data, mimeType },
-                { type: 'text', text: `Shown to the user: ${path}` },
-              ],
-            };
-          },
-          { alwaysLoad: true },
-        ),
-      ],
-    });
+    const imageServer = createImageServer(cwd);
     const session: LiveSession = {
       sessionId,
       cwd,

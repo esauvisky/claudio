@@ -3138,6 +3138,91 @@ textarea:disabled {
   field-sizing: fixed;
 }
 
+/* Ephemeral /btw modal dialog. */
+.btw-sheet {
+  max-height: 85dvh;
+  overflow: hidden;
+}
+
+.btw-sheet .sheet-body {
+  display: flex;
+  flex-direction: column;
+  max-height: 85dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.btw-sheet .sheet-head {
+  flex: none;
+}
+
+.btw-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.btw-scroll > * {
+  flex: none;
+}
+
+.btw-question {
+  padding: 10px 14px;
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.btw-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  white-space: normal;
+}
+
+.btw-attachments:first-child {
+  margin-top: 0;
+}
+
+.btw-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.btw-working {
+  padding-top: 2px;
+}
+
+.btw-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.btw-note {
+  color: var(--soft);
+  font-size: var(--t-xs);
+}
+
+.btw-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
 /* Searchable model picker opened by Alt+M. */
 .model-picker {
   display: grid;
@@ -3469,6 +3554,15 @@ textarea:disabled {
   .model-sheet,
   .shortcuts-sheet {
     width: min(28rem, calc(100% - 32px));
+  }
+
+  .btw-sheet {
+    width: min(44rem, calc(100% - 32px));
+    max-height: min(82vh, 48rem);
+  }
+
+  .btw-sheet .sheet-body {
+    max-height: min(82vh, 48rem);
   }
 }
 
