@@ -75,6 +75,10 @@ export type DaemonSettings = {
   searchModel: string | null;
 };
 
+// A session whose messages matched a search: GET /api/search/messages. `snippet` is an excerpt of its newest
+// matching message, cut so that every second piece is a matched word.
+export type MessageMatch = { sessionId: string; snippet: string[] };
+
 // How the sessions list is arranged, kept by the daemon so every paired device shows it the same way.
 // POST /api/list-prefs takes a partial change; the result is sent to every connected client as `listPrefs`.
 export type ListView = 'status' | 'folders';

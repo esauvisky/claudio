@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
-import type { AgentSummary, AnswerPayload, ListFilters, ListHolder, ListSection, ListView, PendingRequest, SessionSummary, WorkflowSummary } from '@claudio/protocol';
-import { postJson } from '../api.js';
+import type { AgentSummary, AnswerPayload, ListFilters, ListHolder, ListSection, ListView, MessageMatch, PendingRequest, SessionSummary, WorkflowSummary } from '@claudio/protocol';
+import { api, postJson } from '../api.js';
 import { activityName } from '../chat.js';
 import { BranchIcon, CheckIcon, ChevronIcon, CloseIcon, FilterIcon, PlusIcon, StarIcon, TerminalIcon } from '../icons.js';
 import { MOD, focusPrompt } from '../keys.js';
@@ -176,7 +176,8 @@ function SessionChildren({ session, activePath, now }: { session: SessionSummary
   );
 }
 
-function Row({ session, active, favorite, now }: { session: SessionSummary; active: boolean; favorite: boolean; now: number }) {
+// `snippet` is where a search matched in the session's messages, every second piece a matched word.
+function Row({ session, active, favorite, now, snippet }: { session: SessionSummary; active: boolean; favorite: boolean; now: number; snippet?: string[] }) {
   return (
     <div
       className="row"
@@ -199,6 +200,7 @@ function Row({ session, active, favorite, now }: { session: SessionSummary; acti
           {titleOf(session)}
         </span>
         <RowMeta session={session} now={now} />
+        {snippet !== undefined && <span className="row-snippet">{snippet.map((piece, i) => (i % 2 === 1 ? <b key={i}>{piece}</b> : piece))}</span>}
       </Link>
       <FavoriteButton sessionId={session.sessionId} favorite={favorite} />
     </div>
@@ -419,6 +421,38 @@ type Deep =
   | { status: 'done'; description: string; sessionIds: string[] }
   | { status: 'failed'; message: string };
 
+// What the daemon found in message text, and for which query.
+type InMessages = { query: string; matches: MessageMatch[]; error: string };
+
+// A pause in typing this long sends the query to the daemon.
+const SEARCH_DELAY_MS = 200;
+
+// The answer for `query` once there is one; until then the previous query's, so the list does not blink on each key.
+function useMessageSearch(query: string): InMessages | null {
+  const [found, setFound] = useState<InMessages | null>(null);
+  useEffect(() => {
+    if (query.length === 0) {
+      setFound(null);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      api<MessageMatch[]>(`/api/search/messages?q=${encodeURIComponent(query)}`, { signal: controller.signal }).then(
+        (matches) => setFound({ query, matches, error: '' }),
+        (caught: unknown) => {
+          // A newer query cancelled this one.
+          if (!controller.signal.aborted) setFound({ query, matches: [], error: `Message search failed. ${String(caught)}` });
+        },
+      );
+    }, SEARCH_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+  return query.length === 0 ? null : found;
+}
+
 const NO_FILTERS: ListFilters = { favorites: false, replies: false, holder: 'any' };
 const setFilters = (filters: ListFilters): void => updateListPrefs({ filters });
 
@@ -560,13 +594,18 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
   const text = query.trim().toLowerCase();
   const filtered = filters.favorites || filters.replies || filters.holder !== 'any';
   const narrowing = text.length > 0 || filtered;
-  const visible = sessions.filter(
+  const passing = sessions.filter(
     (session) =>
       (!filters.favorites || favorites.has(session.sessionId)) &&
       (!filters.replies || isUnread(session)) &&
-      (filters.holder === 'any' || session.owner === filters.holder) &&
-      [titleOf(session), session.title, session.cwd].some((field) => field.toLowerCase().includes(text)),
+      (filters.holder === 'any' || session.owner === filters.holder),
   );
+  const visible = passing.filter((session) => [titleOf(session), session.title, session.cwd].some((field) => field.toLowerCase().includes(text)));
+  const inMessages = useMessageSearch(text);
+  const searchingMessages = text.length > 0 && (inMessages === null || inMessages.query !== text);
+  const snippets = new Map(inMessages === null ? [] : inMessages.matches.map((match) => [match.sessionId, match.snippet]));
+  // The sessions found by their messages alone follow the ones found by title or folder.
+  const onlyInMessages = passing.filter((session) => snippets.has(session.sessionId) && !visible.includes(session)).sort((a, b) => b.lastModified - a.lastModified);
 
   // Sessions arrive with the working ones first, each in the place it keeps while it works, then the others newest first.
   // In the Status view a session shows once, in the first section it belongs to.
@@ -582,7 +621,15 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
   const folders = Map.groupBy(visible, (session) => session.cwd);
 
   const row = (session: SessionSummary) => {
-    const line = <Row session={session} active={activePath === `/s/${session.sessionId}`} favorite={favorites.has(session.sessionId)} now={now} />;
+    const line = (
+      <Row
+        session={session}
+        active={activePath === `/s/${session.sessionId}`}
+        favorite={favorites.has(session.sessionId)}
+        now={now}
+        snippet={snippets.get(session.sessionId)}
+      />
+    );
     return (
       <div className="row-group" key={session.sessionId}>
         {isUnread(session) ? (
@@ -662,7 +709,7 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
             }
           }}
           placeholder={searchModel === null ? 'Search sessions' : 'Search, or describe a session'}
-          aria-label="Search sessions by title or folder"
+          aria-label="Search sessions by title, folder or message"
           title={`Search sessions (${MOD}+K)`}
         />
         <FilterMenu filters={filters} onChange={setFilters} />
@@ -701,7 +748,7 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
                 No sessions yet. Start one with New session, or run <code>claude</code> in a terminal on the computer and it appears here.
               </p>
             )}
-            {sessions.length > 0 && visible.length === 0 && (
+            {sessions.length > 0 && visible.length === 0 && onlyInMessages.length === 0 && !searchingMessages && (
               <p className="empty">
                 {text.length > 0 ? `Nothing to show for “${query.trim()}”.` : 'No session matches these filters.'}{' '}
                 <button
@@ -780,6 +827,23 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
                   </details>
                 );
               })}
+
+            {onlyInMessages.length > 0 && (
+              <section className="section" aria-label="Matches in messages">
+                <h2 className="group">In messages · {onlyInMessages.length}</h2>
+                {onlyInMessages.map(row)}
+              </section>
+            )}
+            {inMessages !== null && inMessages.error.length > 0 && !searchingMessages && (
+              <p className="notice error" role="alert">
+                {inMessages.error}
+              </p>
+            )}
+            {text.length > 0 && (
+              <p className="search-scope" role="status">
+                {searchingMessages ? 'Searching messages…' : 'Messages searched: prompts and replies that hold every word, not tool output or subagents.'}
+              </p>
+            )}
           </>
         )}
       </div>

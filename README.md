@@ -20,7 +20,8 @@ A web and phone UI for the Claude Code sessions on your computer. claudio runs a
 - **Filters and favorites.** Narrow the list to favorites, new replies, or the sessions Claudio or a terminal holds. The view, filters, favorites and folded sections are the same on every device.
 - **New replies.** A session that answered since you last read it, on any device, is marked. It counts as read once the end of the conversation has been on screen for 3 seconds. On a phone you can also swipe it to mark it as read.
 - **Session names.** Optionally, a model you pick names each session after what you are asking for, and renames it when the topic moves.
-- **Deep search.** Describe a session in your own words ("the one where I fixed the timezone bug") and a model you pick finds it among your newest sessions. Plain search filters by title and folder without a model.
+- **Search.** Title and folder matches show as you type, followed by the sessions whose prompts or replies hold the words, with the words in bold in a snippet.
+- **Deep search.** Describe a session in your own words ("the one where I fixed the timezone bug") and a model you pick finds it among your newest sessions.
 - **Keyboard and layout.** `Alt+Up` and `Alt+Down` step through the list. The sidebar can be resized and the text size changed, on each device.
 
 ### Terminal and web, one session at a time

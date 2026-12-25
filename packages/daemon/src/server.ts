@@ -346,6 +346,13 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
     sessionIds: await search.search(request.body.description),
   }));
 
+  // The page drops a request once the query changes.
+  app.get('/api/search/messages', (request: FastifyRequest<{ Querystring: { q: string } }>, reply) => {
+    const superseded = new AbortController();
+    reply.raw.on('close', () => superseded.abort());
+    return search.messages.search(request.query.q, superseded.signal);
+  });
+
   app.get('/api/push/key', () => ({ publicKey: push.publicKey() }));
 
   app.post('/api/push/subscriptions', (request: FastifyRequest<{ Body: PushSubscription }>) => {

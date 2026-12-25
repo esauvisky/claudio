@@ -6,6 +6,7 @@ import { listSessions, query, type SDKResultMessage } from '@anthropic-ai/claude
 import type { ModelInfo } from '@claudio/protocol';
 import type { Catalog } from './catalog.js';
 import { stateDir } from './config.js';
+import { MessageSearch } from './messageSearch.js';
 import type { Naming } from './naming.js';
 import { InputQueue } from './sessions.js';
 import { isMainMessage, isPrompt, type TranscriptRow } from './transcript.js';
@@ -81,11 +82,14 @@ export class DeepSearch {
   private refreshing: Promise<void> | null = null;
   private modelList: Promise<ModelInfo[]> | null = null;
   private claudePath = execSync('which claude').toString().trim();
+  // Plain search over message text, which needs no model.
+  readonly messages: MessageSearch;
 
   constructor(
     private catalog: Catalog,
     private naming: Naming,
   ) {
+    this.messages = new MessageSearch(catalog);
     // Missing files mean the search was never configured and nothing was indexed yet.
     this.model = existsSync(this.settingsPath) ? (JSON.parse(readFileSync(this.settingsPath, 'utf8')) as { model: string | null }).model : null;
     this.index = existsSync(this.indexPath) ? (JSON.parse(readFileSync(this.indexPath, 'utf8')) as Record<string, TranscriptIndex>) : {};
@@ -132,6 +136,7 @@ export class DeepSearch {
 
   // Drops what was read of a session whose transcript starts over: the offset into the old one means nothing in the new.
   forget(sessionId: string): void {
+    this.messages.forget(sessionId);
     delete this.index[sessionId];
     writeFileSync(this.indexPath, JSON.stringify(this.index));
   }

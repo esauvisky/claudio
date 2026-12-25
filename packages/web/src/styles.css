@@ -511,6 +511,26 @@ textarea:disabled {
   color: var(--amber);
 }
 
+/* Where a search matched in a session's messages, the matched words in bold. */
+.row-snippet {
+  grid-column: 2;
+  color: var(--soft);
+  font-size: var(--t-xs);
+  overflow-wrap: anywhere;
+}
+
+.row-snippet b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* What the message search covers, under its results. */
+.search-scope {
+  padding: 8px 8px 4px;
+  color: var(--soft);
+  font-size: var(--t-xs);
+}
+
 .button.deep {
   width: 100%;
   margin-bottom: 6px;
