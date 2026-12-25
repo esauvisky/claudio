@@ -74,14 +74,10 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
   // The menu is for a draft that is only a command name being typed.
   const slash = /^\/(\S*)$/.exec(draft);
   const word = slash === null ? null : slash[1]!.toLowerCase();
-  const found =
+  const matches =
     word === null || menuClosed
       ? []
       : commands.filter((command) => [command.name, ...(command.aliases ?? [])].some((name) => name.toLowerCase().startsWith(word)));
-  // A name typed in full, with no other to complete it to, has nothing left to pick: Enter sends it. Unless its
-  // argument is required: then Enter completes it, and leaves the cursor where the argument goes.
-  const sendable = found.length === 1 && found[0]!.name.toLowerCase() === word && !found[0]!.argumentHint.startsWith('<');
-  const matches = sendable ? [] : found;
   const activeIndex = Math.min(menuIndex, matches.length - 1);
 
   const folded = foldsAtRest && !inUse && !settingsOpen && draft.length === 0 && attached.length === 0 && uploading === 0;
@@ -243,7 +239,7 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
           if (event.key === 'Escape' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
             event.preventDefault();
             event.stopPropagation();
-            if (found.length > 0) setMenuClosed(true);
+            if (matches.length > 0) setMenuClosed(true);
             return;
           }
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey) {
@@ -264,12 +260,6 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
               pick(matches[activeIndex]!);
               return;
             }
-          }
-          // A name typed in full shows no menu; Tab still completes it.
-          if (sendable && event.key === 'Tab' && !event.shiftKey) {
-            event.preventDefault();
-            pick(found[0]!);
-            return;
           }
           if (
             event.key === 'Enter' &&
