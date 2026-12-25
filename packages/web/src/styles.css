@@ -1853,8 +1853,9 @@ textarea:disabled {
   opacity: 1;
 }
 
+/* Not for the focus a mouse click on Cancel leaves on Edit: the actions would stay over the reply's first line. */
 .reply:hover > .reply-actions,
-.reply:focus-within > .reply-actions,
+.reply:focus-within:not(:has(.message-edit:focus:not(:focus-visible))) > .reply-actions,
 .reply-actions:has(.copy[data-copied]) {
   opacity: 1;
 }
