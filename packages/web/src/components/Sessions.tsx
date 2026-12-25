@@ -8,7 +8,6 @@ import { Link, navigate } from '../nav.js';
 import { setFavorite, updateListPrefs, useFavorites, useListPrefs } from '../prefs.js';
 import { ago, clock, span, useNow } from '../time.js';
 import { Markdown, optionHtml } from './Conversation.js';
-import Sheet from './Sheet.js';
 
 export function folderName(cwd: string): string {
   // cwd is empty for transcripts written before Claude Code recorded it
@@ -21,56 +20,25 @@ export const titleOf = (session: SessionSummary): string => session.autoTitle ??
 
 const needsYou = (session: SessionSummary): boolean => session.state === 'waiting' || session.state === 'conflict';
 
-const MARKERS = new Map([
-  ['star', 'Star'], ['❤️', 'Heart'], ['🔥', 'Fire'], ['📌', 'Pin'], ['✅', 'Check mark'],
-  ['💡', 'Light bulb'], ['🚀', 'Rocket'], ['👀', 'Eyes'], ['🐛', 'Bug'], ['🎯', 'Target'],
-]);
+const MARKERS = [undefined, 'star', '❤️', '🔥', '📌', '✅', '💡', '🚀', '👀', '🐛', '🎯'];
 
 export function FavoriteButton({ sessionId, favorite, placement = 'row' }: {
   sessionId: string;
   favorite: string | undefined;
   placement?: 'row' | 'header';
 }) {
-  const [open, setOpen] = useState(false);
-  const label = favorite === undefined ? 'Add to favorites' : `Change favorite: ${MARKERS.get(favorite)}`;
-  const choose = (marker: string | undefined) => {
-    setOpen(false);
-    if (marker !== favorite) setFavorite(sessionId, marker);
-  };
+  const next = MARKERS[(MARKERS.indexOf(favorite) + 1) % MARKERS.length];
+  const label = favorite === undefined ? 'Add to favorites' : next === undefined ? 'Remove from favorites' : `Change favorite to ${next}`;
   return (
-    <>
-      <button
-        className={placement === 'header' ? 'icon-button star' : 'icon-button row-favorite'}
-        aria-pressed={favorite !== undefined}
-        aria-haspopup="dialog"
-        aria-label={label}
-        title={placement === 'header' ? `${label} (Alt+S to toggle)` : label}
-        onClick={() => setOpen(true)}
-      >
-        {favorite === undefined || favorite === 'star' ? <StarIcon filled={favorite === 'star'} /> : favorite}
-      </button>
-      {open && (
-        <Sheet open title="Choose a favorite icon" className="sheet favorite-sheet" onClose={() => setOpen(false)}>
-          <div className="favorite-markers">
-            {Array.from(MARKERS, ([marker, name]) => (
-              <button
-                className="icon-button"
-                key={marker}
-                aria-label={name}
-                title={name}
-                aria-pressed={favorite === marker}
-                onClick={() => choose(marker)}
-              >
-                {marker === 'star' ? <StarIcon filled /> : marker}
-              </button>
-            ))}
-          </div>
-          {favorite !== undefined && (
-            <button className="button" onClick={() => choose(undefined)}>Remove from favorites</button>
-          )}
-        </Sheet>
-      )}
-    </>
+    <button
+      className={placement === 'header' ? 'icon-button star' : 'icon-button row-favorite'}
+      aria-pressed={favorite !== undefined}
+      aria-label={label}
+      title={placement === 'header' ? `${label} (Alt+S to toggle)` : label}
+      onClick={() => setFavorite(sessionId, next)}
+    >
+      {favorite === undefined || favorite === 'star' ? <StarIcon filled={favorite === 'star'} /> : favorite}
+    </button>
   );
 }
 

@@ -3238,36 +3238,6 @@ textarea:disabled {
   gap: 4px;
 }
 
-.favorite-sheet .sheet-body {
-  max-width: 320px;
-  font-size: var(--t-base);
-  margin: auto;
-}
-
-.favorite-markers {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  justify-items: center;
-  gap: 6px;
-}
-
-.favorite-markers .icon-button {
-  width: 44px;
-  height: 44px;
-  font-size: 1.25rem;
-}
-
-.favorite-markers svg {
-  width: 1.25rem;
-  height: 1.25rem;
-  color: var(--amber);
-}
-
-.favorite-markers [aria-pressed='true'] {
-  background: var(--chosen);
-  border: 1px solid var(--accent);
-}
-
 .sheet .control-name {
   color: var(--soft);
   font-size: var(--t-sm);
@@ -3687,10 +3657,6 @@ textarea:disabled {
 
   .sheet[open] {
     animation: none;
-  }
-
-  .favorite-sheet {
-    width: 320px;
   }
 
   .folder-sheet {
