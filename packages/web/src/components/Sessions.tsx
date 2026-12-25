@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AgentSummary, AnswerPayload, ListFilters, ListHolder, ListSection, ListView, MessageMatch, PendingRequest, SessionSummary, WorkflowSummary } from '@claudio/protocol';
 import { api, postJson } from '../api.js';
 import { activityName } from '../chat.js';
@@ -364,7 +364,9 @@ function InlineAnswer({
   );
 }
 
-function NeedsYouCard({ session, favorite, now, onChanged }: { session: SessionSummary; favorite: string | undefined; now: number; onChanged: () => Promise<void> }) {
+type CardProps = { session: SessionSummary; favorite: string | undefined; now: number; snippet?: string[]; onChanged: () => Promise<void> };
+
+function NeedsYouCard({ session, favorite, now, snippet, onChanged }: CardProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -389,6 +391,7 @@ function NeedsYouCard({ session, favorite, now, onChanged }: { session: SessionS
             {titleOf(session)}
           </span>
           <RowMeta session={session} now={now} />
+          {snippet !== undefined && <span className="row-snippet">{snippet.map((piece, i) => (i % 2 === 1 ? <b key={i}>{piece}</b> : piece))}</span>}
         </Link>
         <FavoriteButton sessionId={session.sessionId} favorite={favorite} />
       </div>
@@ -435,6 +438,9 @@ type InMessages = { query: string; matches: MessageMatch[]; error: string };
 // A pause in typing this long sends the query to the daemon.
 const SEARCH_DELAY_MS = 200;
 
+// How often a query that stays in the box is asked again, as the sessions go on.
+const SEARCH_REFRESH_MS = 15_000;
+
 // The answer for `query` once there is one; until then the previous query's, so the list does not blink on each key.
 function useMessageSearch(query: string): InMessages | null {
   const [found, setFound] = useState<InMessages | null>(null);
@@ -444,17 +450,28 @@ function useMessageSearch(query: string): InMessages | null {
       return;
     }
     const controller = new AbortController();
-    const timer = setTimeout(() => {
+    const search = (): void => {
       api<MessageMatch[]>(`/api/search/messages?q=${encodeURIComponent(query)}`, { signal: controller.signal }).then(
         (matches) => setFound({ query, matches, error: '' }),
         (caught: unknown) => {
           // A newer query cancelled this one.
-          if (!controller.signal.aborted) setFound({ query, matches: [], error: `Message search failed. ${String(caught)}` });
+          if (controller.signal.aborted) return;
+          // A repeat that fails leaves what this query had found.
+          setFound((current) => ({
+            query,
+            matches: current !== null && current.query === query ? current.matches : [],
+            error: `Message search failed. ${String(caught)}`,
+          }));
         },
       );
-    }, SEARCH_DELAY_MS);
+    };
+    const timer = setTimeout(search, SEARCH_DELAY_MS);
+    const repeat = setInterval(() => {
+      if (document.visibilityState === 'visible') search();
+    }, SEARCH_REFRESH_MS);
     return () => {
       clearTimeout(timer);
+      clearInterval(repeat);
       controller.abort();
     };
   }, [query]);
@@ -601,14 +618,19 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
 
   const text = query.trim().toLowerCase();
   const filtered = filters.favorites || filters.replies || filters.holder !== 'any';
-  const narrowing = text.length > 0 || filtered;
+  const searching = text.length > 0;
+  const narrowing = searching || filtered;
   const passing = sessions.filter(
     (session) =>
       (!filters.favorites || favorites.has(session.sessionId)) &&
       (!filters.replies || isUnread(session)) &&
       (filters.holder === 'any' || session.owner === filters.holder),
   );
-  const visible = passing.filter((session) => [titleOf(session), session.title, session.cwd].some((field) => field.toLowerCase().includes(text)));
+  // A title or folder matches when it has every word, in any order.
+  const words = text.split(/\s+/);
+  const visible = passing.filter((session) =>
+    [titleOf(session), session.title, session.cwd].some((field) => words.every((word) => field.toLowerCase().includes(word))),
+  );
   const inMessages = useMessageSearch(text);
   const searchingMessages = text.length > 0 && (inMessages === null || inMessages.query !== text);
   const snippets = new Map(inMessages === null ? [] : inMessages.matches.map((match) => [match.sessionId, match.snippet]));
@@ -652,10 +674,26 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
     );
   };
 
+  const card = (session: SessionSummary) => (
+    <NeedsYouCard
+      session={session}
+      favorite={favorites.get(session.sessionId)}
+      now={now}
+      snippet={snippets.get(session.sessionId)}
+      onChanged={onChanged}
+      key={session.sessionId}
+    />
+  );
+  // A search hit that waits for the owner can be answered where it is listed.
+  const hit = (session: SessionSummary) => (needsYou(session) ? card(session) : row(session));
+
+  // A search shows every hit, so nothing folds until it is cleared.
+  const keepOpen = searching ? (event: MouseEvent) => event.preventDefault() : undefined;
+
   // A section folds away when the owner closes it, on every device.
   const section = (key: ListSection, title: string, list: SessionSummary[], body: (session: SessionSummary) => ReactNode = row) => {
     if (list.length === 0) return null;
-    const open = !collapsed.includes(key);
+    const open = searching || !collapsed.includes(key);
     return (
       <details
         className="section"
@@ -666,11 +704,11 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
           updateListPrefs({ collapsed: open ? [...collapsed, key] : collapsed.filter((other) => other !== key) });
         }}
       >
-        <summary className={key === 'needs' ? 'group folder-summary needs' : 'group folder-summary'}>
+        <summary className={key === 'needs' ? 'group folder-summary needs' : 'group folder-summary'} onClick={keepOpen} data-fixed={searching || undefined}>
           <h2>
             {title} · {list.length}
           </h2>
-          <ChevronIcon className="folder-chevron" />
+          {!searching && <ChevronIcon className="folder-chevron" />}
         </summary>
         {list.map(body)}
       </details>
@@ -682,14 +720,29 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
     setDeep({ status: 'idle' });
   };
 
+  // Deep results ignore the filters, so changing one goes back to the list it narrows.
+  const changeFilters = (next: ListFilters): void => {
+    setDeep({ status: 'idle' });
+    setFilters(next);
+  };
+
   const runDeep = (): void => {
     const description = query.trim();
-    setDeep({ status: 'running' });
+    const asked: Deep = { status: 'running' };
+    setDeep(asked);
+    // An answer for words or filters that have changed since is dropped.
+    const answer = (next: Deep): void => setDeep((current) => (current === asked ? next : current));
     postJson<{ sessionIds: string[] }>('/api/search', { description }).then(
-      (found) => setDeep({ status: 'done', description, sessionIds: found.sessionIds }),
-      (caught: unknown) => setDeep({ status: 'failed', message: `Deep search failed. ${String(caught)}` }),
+      (found) => answer({ status: 'done', description, sessionIds: found.sessionIds }),
+      (caught: unknown) => answer({ status: 'failed', message: `Deep search failed. ${String(caught)}` }),
     );
   };
+
+  // Deep results are read from the top, wherever the list they replace was scrolled to.
+  const scroller = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (deep.status === 'done') scroller.current!.scrollTop = 0;
+  }, [deep]);
 
   const canDeep = searchModel !== null && text.length > 0 && deep.status !== 'running';
   // A session the search found can be gone from the list by the time the answer arrives.
@@ -720,9 +773,9 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
           aria-label="Search sessions by title, folder or message"
           title={`Search sessions (${MOD}+K)`}
         />
-        <FilterMenu filters={filters} onChange={setFilters} />
+        <FilterMenu filters={filters} onChange={changeFilters} />
       </div>
-      <FilterChips filters={filters} onChange={setFilters} />
+      <FilterChips filters={filters} onChange={changeFilters} />
       {searchModel !== null && text.length > 0 && deep.status !== 'done' && (
         <button className="button deep" disabled={!canDeep} onClick={runDeep} title="Asks the model picked in Settings to find the session you describe">
           {deep.status === 'running' ? 'Searching…' : 'Deep search'}
@@ -735,14 +788,14 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
       )}
 
       {/* Only the sessions scroll, so the scrollbar never narrows the search field above them. */}
-      <div className="list-scroll">
+      <div className="list-scroll" ref={scroller}>
         {deep.status === 'done' && (
           <section className="section" aria-label="Deep search results">
             <h2 className="group">
               Deep search · {found.length} {found.length === 1 ? 'match' : 'matches'}, most likely first
             </h2>
             {found.length === 0 && <p className="empty">No session fits “{deep.description}”.</p>}
-            {found.map((session) => row(session))}
+            {found.map(hit)}
             <button className="text-button deep-back" onClick={() => write('')}>
               Back to all sessions
             </button>
@@ -782,9 +835,7 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
             {view === 'status' && !statusEmpty && (
               <>
                 {!narrowing && waiting.length === 0 && <p className="all-clear">Nothing needs you right now.</p>}
-                {section('needs', 'Needs you', waiting, (session) => (
-                  <NeedsYouCard session={session} favorite={favorites.get(session.sessionId)} now={now} onChanged={onChanged} key={session.sessionId} />
-                ))}
+                {section('needs', 'Needs you', waiting, card)}
                 {section('working', 'Working', working)}
                 {section('replies', 'New replies', replies)}
                 {section('favorites', 'Favorites', starred)}
@@ -795,9 +846,9 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
 
             {view === 'folders' &&
               [...folders].map(([cwd, list]) => {
-                // Closed unless the open session is one of its rows or a search or filter is narrowing the list; a click
-                // overrides either, on every device.
-                const open = toggled[cwd] ?? (list.some((session) => session.sessionId === activeId) || narrowing);
+                // Closed unless the open session is one of its rows or a filter is narrowing the list; a click overrides
+                // either, on every device. A search opens them all.
+                const open = searching || (toggled[cwd] ?? (list.some((session) => session.sessionId === activeId) || narrowing));
                 return (
                   <details
                     className="folder-group"
@@ -808,7 +859,7 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
                       if (event.currentTarget.open !== open) updateListPrefs({ folders: { ...toggled, [cwd]: event.currentTarget.open } });
                     }}
                   >
-                    <summary className="group folder-summary">
+                    <summary className="group folder-summary" onClick={keepOpen} data-fixed={searching || undefined}>
                       <span className="folder-label" title={cwd}>
                         {folderName(cwd)}
                       </span>
@@ -829,9 +880,9 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
                           <PlusIcon />
                         </button>
                       )}
-                      <ChevronIcon className="folder-chevron" />
+                      {!searching && <ChevronIcon className="folder-chevron" />}
                     </summary>
-                    {list.map(row)}
+                    {list.map(searching ? hit : row)}
                   </details>
                 );
               })}
@@ -839,7 +890,7 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
             {onlyInMessages.length > 0 && (
               <section className="section" aria-label="Matches in messages">
                 <h2 className="group">In messages · {onlyInMessages.length}</h2>
-                {onlyInMessages.map(row)}
+                {onlyInMessages.map(hit)}
               </section>
             )}
             {inMessages !== null && inMessages.error.length > 0 && !searchingMessages && (

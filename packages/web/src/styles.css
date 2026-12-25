@@ -596,8 +596,13 @@ textarea:disabled {
   display: none;
 }
 
-.folder-summary:hover {
+.folder-summary:not([data-fixed]):hover {
   color: var(--ink);
+}
+
+/* While a search holds it open. */
+.folder-summary[data-fixed] {
+  cursor: default;
 }
 
 .folder-label {
