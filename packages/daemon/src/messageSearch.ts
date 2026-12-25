@@ -90,13 +90,17 @@ export async function readMessages(path: string, entry: MessageText): Promise<vo
   }
 }
 
-// The Latin letters that carry accents.
-const ACCENTED = [...Array(0x250 - 0xc0).keys()].map((i) => 0xc0 + i).concat([...Array(0x100).keys()].map((i) => 0x1e00 + i));
+// Under each letter, the Latin letters that are it with an accent. Read from Unicode once: per query it is too slow.
+const ACCENTED = new Map<string, string>();
+for (const code of [...Array(0x250 - 0xc0).keys()].map((i) => 0xc0 + i).concat([...Array(0x100).keys()].map((i) => 0x1e00 + i))) {
+  const letter = String.fromCharCode(code).normalize('NFD')[0]!.toLowerCase();
+  ACCENTED.set(letter, (ACCENTED.get(letter) ?? '') + String.fromCharCode(code));
+}
 
 // A pattern for one character of a query that also takes it with an accent, written as one character or two.
 function anyAccent(char: string): string {
-  const forms = String.fromCharCode(...ACCENTED.filter((code) => String.fromCharCode(code).normalize('NFD')[0]!.toLowerCase() === char.toLowerCase()));
-  const one = forms.length === 0 ? char.replace(/[.*+?^${}()|[\]\\]/, '\\$&') : `[${char}${forms}]`;
+  const forms = ACCENTED.get(char.toLowerCase());
+  const one = forms === undefined ? char.replace(/[.*+?^${}()|[\]\\]/, '\\$&') : `[${char}${forms}]`;
   return `${one}[\\u0300-\\u036f]*`;
 }
 
