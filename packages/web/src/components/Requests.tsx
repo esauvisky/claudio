@@ -115,7 +115,7 @@ function QuestionCard({ request, onAnswer, onOpenImage, onError }: Props) {
             {question.header}
           </h2>
           <div className="question-text" id={`${headId}-${index}-text`}>
-            <Markdown text={question.question} question sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} />
+            <Markdown text={question.question} typed sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} />
           </div>
           {question.multiSelect && <p className="quiet">Pick any number.</p>}
           <div className="options">

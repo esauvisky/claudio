@@ -1405,7 +1405,7 @@ textarea:disabled {
   }
 }
 
-.turn-block[data-folded] .said p {
+.turn-block[data-folded] .said > .md {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
@@ -1413,7 +1413,8 @@ textarea:disabled {
 }
 
 /* A prompt of attachments alone keeps them: they are all there is to know it by. */
-.turn-block[data-folded] .said p ~ .said-attachments {
+.turn-block[data-folded] .said > .player,
+.turn-block[data-folded] .said > .md ~ .said-attachments {
   display: none;
 }
 
@@ -1484,7 +1485,6 @@ textarea:disabled {
   background: var(--side);
   border: 1px solid var(--line);
   border-radius: 20px;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
@@ -2365,6 +2365,20 @@ textarea:disabled {
   padding: 0;
   background: none;
   font-size: inherit;
+}
+
+/* What the owner typed keeps its spaces. Its code stands on the ground colour, since the bubble has the colour code has
+   in a reply. */
+:is(.said, .btw-question) > .md :is(p, li) {
+  white-space: pre-wrap;
+}
+
+:is(.said-row .said, .btw-question) > .md :is(code, pre) {
+  background: var(--bg);
+}
+
+:is(.said-row .said, .btw-question) > .md pre code {
+  background: none;
 }
 
 /* highlight.js token classes. */
@@ -3385,7 +3399,6 @@ textarea:disabled {
   background: var(--side);
   border: 1px solid var(--line);
   border-radius: 12px;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 

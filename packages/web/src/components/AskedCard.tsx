@@ -34,7 +34,7 @@ export default function AskedCard({ anchor, step, pending, sessionId, onOpenImag
           <div className="question" key={question.question}>
             <h2 className="request-title">{question.header}</h2>
             <div className="question-text">
-              <Markdown text={question.question} question sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} />
+              <Markdown text={question.question} typed sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} />
             </div>
             {answer !== undefined && (
               <div className="asked-answer">

@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Attachment } from '@claudio/protocol';
 import { type ChatItem, type Segment, type Task, type WritingBlock, activityWords, currentTurnSteps, toSegments } from '../chat.js';
 import { clock, useNow } from '../time.js';
-import Conversation, { type OpenImage } from './Conversation.js';
+import Conversation, { Markdown, type OpenImage } from './Conversation.js';
 import Sheet from './Sheet.js';
 
 const STICK_TO_BOTTOM_PX = 80;
@@ -101,7 +101,7 @@ export default function BtwDialog({
             }}
           >
             <div className="btw-question">
-              {btw.question.length > 0 && <p>{btw.question}</p>}
+              {btw.question.length > 0 && <Markdown text={btw.question} typed sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} />}
               {btw.attachments.length > 0 && (
                 <div className="btw-attachments">
                   {btw.attachments.map((attachment) =>

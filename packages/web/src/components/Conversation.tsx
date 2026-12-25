@@ -24,6 +24,15 @@ marked.use({
   },
 });
 
+// "[Image #1]: broken" is a sentence, not the address of a link: read as one, the line would be gone from the message.
+marked.use({
+  tokenizer: {
+    def() {
+      return this.options.breaks === true ? undefined : false;
+    },
+  },
+});
+
 // A fence names its language in its first word; a bare fence is guessed, and a language outside highlight.js's
 // common set stays plain.
 marked.use({
@@ -107,7 +116,7 @@ function flashCopied(button: HTMLElement): void {
   }, COPIED_MS);
 }
 
-// Questions are mostly written as plain text, where <name> is a placeholder and __DEV__ a name: both show as typed.
+// Questions, and what the owner types, are mostly plain text, where <name> is a placeholder and __DEV__ a name: both show as typed.
 function showAsTyped(token: Token): void {
   if (token.type === 'html' || (token.type === 'strong' && token.raw.startsWith('__'))) {
     Object.assign(token, { type: 'text', text: token.raw, tokens: undefined });
@@ -125,21 +134,22 @@ export function optionHtml(text: string): string {
 // Memoised because a streaming reply re-renders the whole conversation on every delta.
 export const Markdown = memo(function Markdown({
   text,
-  question = false,
+  typed = false,
   writing = false,
   sessionId,
   onOpenImage,
   onError,
 }: {
   text: string;
-  question?: boolean;
+  // A question or the owner's own words: line breaks are kept, and what looks like HTML shows as typed.
+  typed?: boolean;
   // The reply is still streaming.
   writing?: boolean;
   sessionId: string;
   onOpenImage: OpenImage;
   onError: (message: string) => void;
 }) {
-  const tokens = marked.lexer(text, { ...marked.defaults, breaks: question });
+  const tokens = marked.lexer(text, { ...marked.defaults, breaks: typed });
   // The markdown is cut after each top-level block that names a media file, and its players go there as elements of
   // their own: any render may write the markup anew, and a player inside it would start over. A streaming reply gets its
   // players once it is written, since the finished message replaces the one being written.
@@ -149,7 +159,7 @@ export const Markdown = memo(function Markdown({
   tokens.forEach((block, index) => {
     const media: Media[] = [];
     marked.walkTokens([block], (token) => {
-      if (question) showAsTyped(token);
+      if (typed) showAsTyped(token);
       if (token.type !== 'link' && token.type !== 'image') return;
       const image = token.type === 'image';
       const href = token.href;
@@ -405,7 +415,7 @@ function Message({
           return;
         }
         // Selecting the text or opening an attachment is not a tap on the message.
-        if (!tapOpens || target.closest('.said') === null || target.closest('button') !== null || !window.getSelection()!.isCollapsed) return;
+        if (!tapOpens || target.closest('.said') === null || target.closest('button, a, img, .player') !== null || !window.getSelection()!.isCollapsed) return;
         placeAt(event.clientY);
         setSlide(strip.current!.offsetWidth);
       }}
@@ -1066,7 +1076,7 @@ export default function Conversation({
                         }}
                         onClick={(event) => {
                           // A click folds and unfolds, as the chevron does. Where nothing hovers, a tap is for the actions.
-                          if (!canFold || !window.matchMedia('(hover: hover)').matches || (event.target as Element).closest('button') !== null) return;
+                          if (!canFold || !window.matchMedia('(hover: hover)').matches || (event.target as Element).closest('button, a, img, .player') !== null) return;
                           // Selecting by drag or Shift is not a click. A double click toggles twice and keeps its word, and
                           // the third click of a triple one keeps the paragraph.
                           const moved = Math.hypot(event.clientX - pressed.current.x, event.clientY - pressed.current.y);
@@ -1074,7 +1084,7 @@ export default function Conversation({
                           folding.onFold(turn.key, !folded, event.currentTarget.closest<HTMLElement>('.turn-block')!);
                         }}
                       >
-                        {segment.text.length > 0 && <p>{segment.text}</p>}
+                        {segment.text.length > 0 && <Markdown text={segment.text} typed sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} />}
                         {segment.attachments.length > 0 && (
                           <div className="said-attachments">
                             {segment.attachments.map(({ name, picture }, index) =>

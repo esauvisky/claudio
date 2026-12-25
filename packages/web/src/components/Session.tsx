@@ -21,7 +21,7 @@ import { ago, useNow } from '../time.js';
 import { Connection } from '../ws.js';
 import BtwDialog, { type BtwState } from './BtwDialog.js';
 import Composer, { type ComposerHandle } from './Composer.js';
-import Conversation, { type Pending, RunningTray } from './Conversation.js';
+import Conversation, { Markdown, type Pending, RunningTray } from './Conversation.js';
 import ImageViewer, { type ViewedImage } from './ImageViewer.js';
 import RequestCard, { type Request, dropAnswers } from './Requests.js';
 import SessionControls, { type Settings, SessionControlShortcuts, modelName, resolvedModelId, settingsSummary } from './SessionControls.js';
@@ -922,7 +922,13 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
             {requests.filter((request) => !asking.has(request.toolUseId)).map(requestCard)}
             {queued.map((prompt) => (
               <div className="queued" key={prompt.id}>
-                <p className="said">{prompt.text.length > 0 ? prompt.text : `${prompt.attachments.length} attachments`}</p>
+                <div className="said">
+                  {prompt.text.length > 0 ? (
+                    <Markdown text={prompt.text} typed sessionId={sessionId} onOpenImage={(src, name) => setImage({ src, name })} onError={setError} />
+                  ) : (
+                    `${prompt.attachments.length} attachments`
+                  )}
+                </div>
                 <p className="queued-meta">
                   {pending === 'running' ? 'Sends when this turn ends' : 'Held because the turn was stopped'}
                   <span className="queued-actions">

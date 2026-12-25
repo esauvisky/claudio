@@ -345,7 +345,7 @@ function InlineAnswer({
       <div>
         <p className="card-ask">{question.header}</p>
         {/* The image viewer belongs to the session, so an image opens the session. */}
-        <Markdown text={question.question} question sessionId={sessionId} onOpenImage={() => navigate(`/s/${sessionId}`)} onError={onError} />
+        <Markdown text={question.question} typed sessionId={sessionId} onOpenImage={() => navigate(`/s/${sessionId}`)} onError={onError} />
       </div>
       <div className="card-options">
         {question.options.map((option) => (
