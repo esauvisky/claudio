@@ -17,6 +17,7 @@ function notify(): void {
 // How the sessions list is arranged, kept by the daemon and shared by every paired device. Null until the
 // daemon first sends it, which it does as soon as the socket opens.
 let listPrefs: ListPrefs | null = null;
+let savingFavorites = false;
 
 export function startListPrefs(): () => void {
   const connection = new Connection({
@@ -24,7 +25,8 @@ export function startListPrefs(): () => void {
     onMessage: (message) => {
       // This socket watches no session, so the arrangement is all the daemon sends it.
       if (message.type !== 'listPrefs') throw new Error(`unexpected message on the list socket: ${message.type}`);
-      listPrefs = message.prefs;
+      // The daemon can echo an earlier click while the user is still cycling icons.
+      listPrefs = savingFavorites ? { ...message.prefs, favorites: listPrefs!.favorites } : message.prefs;
       notify();
     },
     onConnection: () => {},
@@ -55,11 +57,26 @@ export function useFavorites(): Map<string, string> {
   return favoriteMarkers(useListPrefs());
 }
 
-export function setFavorite(sessionId: string, marker: string | undefined): void {
-  const favorites = favoriteMarkers(listPrefs!);
-  if (marker === undefined) favorites.delete(sessionId);
-  else favorites.set(sessionId, marker);
-  updateListPrefs({ favorites: Array.from(favorites, ([id, emoji]) => emoji === 'star' ? id : { sessionId: id, emoji }) });
+export async function setFavorite(sessionId: string, marker: string | undefined): Promise<void> {
+  const markers = favoriteMarkers(listPrefs!);
+  if (marker === undefined) markers.delete(sessionId);
+  else markers.set(sessionId, marker);
+  const favorites = Array.from(markers, ([id, emoji]) => emoji === 'star' ? id : { sessionId: id, emoji });
+  listPrefs = { ...listPrefs!, favorites };
+  notify();
+
+  // One writer sends only the latest choice made during each round trip.
+  if (savingFavorites) return;
+  savingFavorites = true;
+  try {
+    let sent: ListPrefs['favorites'];
+    do {
+      sent = listPrefs.favorites;
+      await postJson<ListPrefs>('/api/list-prefs', { favorites: sent });
+    } while (sent !== listPrefs.favorites);
+  } finally {
+    savingFavorites = false;
+  }
 }
 
 export function toggleFavorite(sessionId: string): void {
