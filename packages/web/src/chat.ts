@@ -705,6 +705,24 @@ export function groupTurns(segments: Segment[]): TurnGroup[] {
   return groups;
 }
 
+// The turns that can be folded to their prompt line, by key, each with how much it holds: a fold lasts until its turn
+// gets more. A turn still going is left out, so what Claude is doing cannot be folded away: the last one, one with a
+// call that has not answered, and one a reply is being written into, which can be above a prompt sent mid-stream.
+export function foldableTurns(turns: TurnGroup[], working: boolean): Map<string, number> {
+  const foldable = new Map<string, number>();
+  turns.forEach((turn, index) => {
+    if (turn.segments[0]!.kind !== 'said' || turn.segments.length === 1) return;
+    const steps = turn.segments.flatMap((segment) => (segment.kind === 'work' ? segment.steps : []));
+    const going =
+      working &&
+      (index === turns.length - 1 ||
+        steps.some((step) => step.kind !== 'thinking' && step.result === null) ||
+        [...turn.segments, ...steps].some((part) => part.key.startsWith('writing:')));
+    if (!going) foldable.set(turn.key, turn.segments.length + steps.length);
+  });
+  return foldable;
+}
+
 // A task a tool call started, such as a subagent or a background command, as the SDK reports its progress.
 export type Task = {
   description: string;

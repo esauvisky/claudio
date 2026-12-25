@@ -153,6 +153,23 @@ export function ChevronIcon({ className }: { className: string }) {
   );
 }
 
+// Two chevrons closing on each other, and opening apart: folding and unfolding every turn.
+export function FoldIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path d="M4.5 2.5L8 6l3.5-3.5M4.5 13.5L8 10l3.5 3.5" {...stroke} />
+    </svg>
+  );
+}
+
+export function UnfoldIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path d="M4.5 6L8 2.5 11.5 6M4.5 10L8 13.5l3.5-3.5" {...stroke} />
+    </svg>
+  );
+}
+
 export function FilterIcon() {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">

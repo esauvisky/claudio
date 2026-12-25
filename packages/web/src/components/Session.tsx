@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type {
   Attachment,
   ClientMessage,
@@ -11,8 +12,8 @@ import type {
   SlashCommand,
 } from '@claudio/protocol';
 import { api } from '../api.js';
-import { type ChatItem, type Step, type StreamEvent, type Task, type WritingBlock, agentOf, answeringEffort, answeringModel, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, orderItems, toChatItem, toSegments, upsertItem } from '../chat.js';
-import { ArrowDownIcon, BackIcon, BranchIcon, MoreIcon, StarIcon, TerminalIcon } from '../icons.js';
+import { type ChatItem, type Step, type StreamEvent, type Task, type WritingBlock, agentOf, answeringEffort, answeringModel, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, foldableTurns, groupTurns, orderItems, toChatItem, toSegments, upsertItem } from '../chat.js';
+import { ArrowDownIcon, BackIcon, BranchIcon, FoldIcon, MoreIcon, StarIcon, TerminalIcon, UnfoldIcon } from '../icons.js';
 import { Link, navigate } from '../nav.js';
 import { toggleFavorite, useFavorites } from '../prefs.js';
 import { ago, useNow } from '../time.js';
@@ -103,6 +104,8 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   const [image, setImage] = useState<ViewedImage | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [btw, setBtw] = useState<BtwState | null>(null);
+  // The turns folded by hand, each with how much it held then.
+  const [folds, setFolds] = useState<ReadonlyMap<string, number>>(new Map());
   const favorites = useFavorites();
   const now = useNow(30_000);
 
@@ -485,6 +488,54 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   // While Claude works a message can go two ways: into the turn now, or held until the turn ends.
   const working = owner === 'daemon' && state === 'running';
 
+  const foldable = useMemo(() => foldableTurns(groupTurns(segments), pending !== null), [segments, pending]);
+  // A folded turn that got something since, such as a background task's answer, is open again.
+  const folded = new Set([...foldable].filter(([key, size]) => folds.has(key) && size <= folds.get(key)!).map(([key]) => key));
+  const allFolded = folded.size === foldable.size;
+
+  const setTurns = (keys: string[], fold: boolean): void => {
+    setFolds((current) => {
+      const next = new Map(current);
+      for (const key of keys) {
+        if (fold) next.set(key, foldable.get(key)!);
+        else next.delete(key);
+      }
+      return next;
+    });
+  };
+  // Folds or unfolds without moving the turn being looked at, `anchor`: its prompt stays where it is, and one that
+  // folds from above the view comes to the top of it.
+  const foldTurns = (keys: string[], fold: boolean, anchor: HTMLElement): void => {
+    const element = chat.current!;
+    const top = anchor.getBoundingClientRect().top;
+    const held = fold && keys.includes(anchor.dataset.turn!) ? Math.max(top, element.getBoundingClientRect().top) : top;
+    // Rendered at once, so the view is put right before it is painted or followed to the end.
+    flushSync(() => setTurns(keys, fold));
+    element.scrollTop += anchor.getBoundingClientRect().top - held;
+    // Only a view on the very end keeps following it: one merely near it, which is enough after a scroll, would be
+    // pulled off the turn it holds. Said in the next frame, after that scroll's event and before the size observer.
+    requestAnimationFrame(() => {
+      measure();
+      stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 2;
+    });
+  };
+  const foldAll = (): void => {
+    const keys = [...(allFolded ? folds : foldable).keys()];
+    // A view that follows the end stays there.
+    if (stickToBottom.current) {
+      flushSync(() => setTurns(keys, !allFolded));
+      jumpToLatest();
+      return;
+    }
+    const element = chat.current!;
+    const viewTop = element.getBoundingClientRect().top;
+    const turns = [...element.querySelectorAll<HTMLElement>('.turn-block')];
+    const inView = turns.find((turn) => turn.getBoundingClientRect().bottom > viewTop);
+    // The view can be past the whole conversation, in a long queue under it.
+    const anchor = inView === undefined ? turns.at(-1)! : inView;
+    foldTurns(keys, !allFolded, anchor);
+  };
+
   // The handoff actions for whoever holds the session now: inline on a wide screen, in the details sheet on a phone.
   const act = (message: ClientMessage): void => {
     setDetailsOpen(false);
@@ -660,6 +711,16 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
             >
               <StarIcon filled={favorite} />
             </button>
+            {foldable.size > 0 && (
+              <button
+                className="icon-button fold-all"
+                aria-label={allFolded ? 'Unfold all turns' : 'Fold all turns'}
+                title={allFolded ? 'Unfold all turns' : 'Fold all turns'}
+                onClick={foldAll}
+              >
+                {allFolded ? <UnfoldIcon /> : <FoldIcon />}
+              </button>
+            )}
           </div>
         </div>
         {actions.length > 0 && <div className="head-actions">{actions}</div>}
@@ -764,6 +825,16 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
               sessionId={sessionId}
               folder={folder}
               segments={segments}
+              folding={{
+                foldable,
+                folded,
+                onFold: (key, fold, turn) => foldTurns([key], fold, turn),
+                onReveal: (key) => {
+                  // The browser is scrolling to something in it, which following the end would undo.
+                  stickToBottom.current = false;
+                  setTurns([key], false);
+                },
+              }}
               tasks={tasks}
               pending={pending}
               loaded={loaded}

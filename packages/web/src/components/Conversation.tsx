@@ -3,7 +3,7 @@ import DOMPurify from 'dompurify';
 import hljs from 'highlight.js/lib/common';
 import { type Token, marked } from 'marked';
 import { postJson } from '../api.js';
-import { type Picture, type Segment, type Step, type Task, activityName, activityWords, currentTurnSteps, groupTurns } from '../chat.js';
+import { type Picture, type Segment, type Step, type Task, type TurnGroup, activityName, activityWords, currentTurnSteps, groupTurns } from '../chat.js';
 import { CheckIcon, ChevronIcon, CopyIcon, PencilIcon } from '../icons.js';
 import { Link } from '../nav.js';
 import { clock, fullTime, shortDuration, stamp, useNow } from '../time.js';
@@ -619,6 +619,77 @@ function WorkGroup({
   );
 }
 
+// A turn: its prompt, then what followed it, which folds away to one line saying what it holds.
+function TurnBlock({
+  turn,
+  folding,
+  tasks,
+  now,
+  children,
+}: {
+  turn: TurnGroup;
+  folding: Folding | null;
+  tasks: Map<string, Task>;
+  now: number;
+  children: ReactNode[];
+}) {
+  const folded = folding !== null && folding.folded.has(turn.key);
+  // The prompt's wrapper is there whether or not the turn can fold now, so nothing in it is mounted again when its
+  // work ends. A closed details is also what the browser opens for a search hit inside it.
+  if (folding === null || turn.segments[0]!.kind !== 'said' || children.length === 1) {
+    return (
+      <section className="turn-block" data-turn={turn.key}>
+        {children}
+      </section>
+    );
+  }
+  const steps = turn.segments.flatMap((segment) => (segment.kind === 'work' ? segment.steps : []));
+  const replies = turn.segments.filter((segment) => segment.kind === 'reply').length;
+  const notes = turn.segments.filter((segment) => segment.kind === 'note').length;
+  const failed = steps.filter((step) => step.result !== null && step.result.isError).length;
+  const running = steps.filter((step) => taskOf(step, tasks)?.status === 'running').length;
+  const held = [
+    steps.length > 0 && `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`,
+    replies > 0 && `${replies} ${replies === 1 ? 'reply' : 'replies'}`,
+    notes > 0 && `${notes} ${notes === 1 ? 'note' : 'notes'}`,
+  ].filter((part) => part !== false);
+  return (
+    <section className="turn-block" data-turn={turn.key} data-folded={folded || undefined}>
+      {children[0]}
+      <details
+        className="turn-fold"
+        open={!folded}
+        // Opened by the browser and not from here: the state follows.
+        onToggle={(event) => {
+          if (folded && event.currentTarget.open) folding.onReveal(turn.key);
+        }}
+      >
+        <summary
+          onClick={(event) => {
+            event.preventDefault();
+            folding.onFold(turn.key, false, event.currentTarget.closest<HTMLElement>('.turn-block')!);
+          }}
+        >
+          <span className="work-label">
+            {held.join(' · ')}
+            {failed > 0 && <span className="turn-failed"> · {failed} failed</span>}
+            {running > 0 && <span className="turn-running"> · {running} running</span>}
+          </span>
+          {turn.endedAt !== undefined && (
+            <span className="work-meta">
+              <time dateTime={new Date(turn.endedAt).toISOString()} title={fullTime(turn.endedAt)}>
+                {stamp(turn.endedAt, now)}
+              </time>
+              {turn.durationMs !== undefined && ` · ${shortDuration(turn.durationMs)}`}
+            </span>
+          )}
+        </summary>
+        <div className="turn-rest">{children.slice(1)}</div>
+      </details>
+    </section>
+  );
+}
+
 // Ticks on its own, so the conversation above it is not re-rendered every second.
 function WorkingLine({ segments, turnStartedAt }: { segments: Segment[]; turnStartedAt: number | undefined }) {
   const now = useNow(1000);
@@ -686,8 +757,20 @@ export function RunningTray({
   );
 }
 
+// Which turns are folded to their prompt line, by turn key.
+export type Folding = {
+  foldable: ReadonlyMap<string, number>;
+  folded: ReadonlySet<string>;
+  // From a turn's own controls; the view holds its place around `turn`.
+  onFold: (key: string, fold: boolean, turn: HTMLElement) => void;
+  // The browser opened a folded turn itself, for a search hit or a link into it.
+  onReveal: (key: string) => void;
+};
+
 type Props = {
   sessionId: string;
+  // Null where turns do not fold: a subagent's transcript and a side question.
+  folding: Folding | null;
   folder?: string | null;
   segments: Segment[];
   // The tasks tool calls started, keyed by the id of the call.
@@ -709,6 +792,7 @@ type Props = {
 
 export default function Conversation({
   sessionId,
+  folding,
   folder = null,
   segments,
   tasks,
@@ -767,9 +851,11 @@ export default function Conversation({
         }
         if (unfinished) lastWorkKey = null;
         const showDurationOnUser = !unfinished && lastWorkKey === null && turn.durationMs !== undefined;
+        const canFold = folding !== null && folding.foldable.has(turn.key);
+        const folded = folding !== null && folding.folded.has(turn.key);
 
         return (
-          <section className="turn-block" key={turn.key}>
+          <TurnBlock turn={turn} folding={folding} tasks={tasks} now={now} key={turn.key}>
             {turn.segments.map((segment) => {
               switch (segment.kind) {
                 case 'said': {
@@ -844,6 +930,18 @@ export default function Conversation({
                           </div>
                         )}
                       </div>
+                      {canFold && (
+                        <button
+                          type="button"
+                          className="icon-button fold-turn"
+                          aria-expanded={!folded}
+                          aria-label={folded ? 'Unfold this turn' : 'Fold this turn'}
+                          title={folded ? 'Unfold this turn' : 'Fold this turn'}
+                          onClick={(event) => folding.onFold(turn.key, !folded, event.currentTarget.closest<HTMLElement>('.turn-block')!)}
+                        >
+                          <ChevronIcon className="tool-chevron" />
+                        </button>
+                      )}
                     </Message>
                   );
                 }
@@ -969,7 +1067,7 @@ export default function Conversation({
                 }
               }
             })}
-          </section>
+          </TurnBlock>
         );
       })}
     </>

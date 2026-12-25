@@ -135,6 +135,7 @@ export default function BtwDialog({
               <div className="btw-answer">
                 <Conversation
                   sessionId={sessionId}
+                  folding={null}
                   folder={folder}
                   segments={segments}
                   tasks={NO_TASKS}

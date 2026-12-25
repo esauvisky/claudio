@@ -155,6 +155,7 @@ export default function Agent({ sessionId, agentId, runId, parent }: Props) {
             )}
             <Conversation
               sessionId={sessionId}
+              folding={null}
               folder={folder}
               segments={segments}
               tasks={NO_TASKS}

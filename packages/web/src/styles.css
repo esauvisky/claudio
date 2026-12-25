@@ -1245,7 +1245,7 @@ textarea:disabled {
   height: 13px;
 }
 
-.session-line > .star {
+.session-line > :is(.star, .fold-all) {
   margin: -10px -4px;
 }
 
@@ -1366,6 +1366,68 @@ textarea:disabled {
   margin-top: 6px;
   padding-top: 14px;
   border-top: 1px solid var(--line);
+}
+
+/* A turn folds to its prompt, cut to one line, over a line saying what it holds. The control is at the far left of the
+   prompt's line, out of sight until the pointer is over the turn while the turn is open. */
+.fold-turn {
+  order: 1;
+  /* At the top of the prompt, where it stays when the prompt is cut to a line. */
+  align-self: flex-start;
+  margin-right: auto;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+.turn-block:hover .fold-turn,
+.turn-block[data-folded] .fold-turn,
+.fold-turn:focus-visible {
+  opacity: 1;
+}
+
+.fold-turn[aria-expanded='true'] .tool-chevron {
+  rotate: 90deg;
+}
+
+.turn-block[data-folded] .said p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+
+/* A prompt of attachments alone keeps them: they are all there is to know it by. */
+.turn-block[data-folded] .said p ~ .said-attachments {
+  display: none;
+}
+
+.turn-fold[open] > summary {
+  display: none;
+}
+
+.turn-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  color: var(--soft);
+  font-size: var(--t-sm);
+  border-radius: 10px;
+  list-style: none;
+}
+
+.turn-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.turn-fold > summary:hover {
+  background: var(--hover);
+}
+
+.turn-rest {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 /* The owner's message at the right, its time and actions in the free space beside it. */
@@ -3706,6 +3768,7 @@ textarea:disabled {
   }
 
   .tool > summary,
+  .turn-fold > summary,
   .option,
   .slash-row,
   .wf-agent {
@@ -3736,7 +3799,7 @@ textarea:disabled {
     touch-action: pan-y pinch-zoom;
   }
 
-  .said-row > .said,
+  .said-row > :is(.said, .fold-turn),
   .reply > .md,
   .reply > .player,
   .message-meta {
@@ -3744,7 +3807,12 @@ textarea:disabled {
     transition: translate 220ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  [data-dragging] > :is(.said, .md, .player, .message-meta) {
+  /* Nothing hovers to bring it out. */
+  .fold-turn {
+    opacity: 0.7;
+  }
+
+  [data-dragging] > :is(.said, .fold-turn, .md, .player, .message-meta) {
     transition: none;
   }
 
@@ -3792,7 +3860,7 @@ textarea:disabled {
 
   .tool-chevron,
   .folder-chevron,
-  .said-row > .said,
+  .said-row > :is(.said, .fold-turn),
   .reply > .md,
   .reply > .player,
   .message-meta,
