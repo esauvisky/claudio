@@ -20,13 +20,15 @@ export const titleOf = (session: SessionSummary): string => session.autoTitle ??
 
 const needsYou = (session: SessionSummary): boolean => session.state === 'waiting' || session.state === 'conflict';
 
-const MARKERS = [undefined, 'star', '❤️', '🔥', '📌', '✅', '💡', '🚀', '👀', '🐛', '🎯'];
+const MARKERS = [undefined, 'star', '❤️', '🔥', '📌', '💡'];
+const RETIRED_MARKERS = new Set<string | undefined>(['✅', '🚀', '👀', '🐛', '🎯']);
 
-export function FavoriteButton({ sessionId, favorite, placement = 'row' }: {
+export function FavoriteButton({ sessionId, favorite: saved, placement = 'row' }: {
   sessionId: string;
   favorite: string | undefined;
   placement?: 'row' | 'header';
 }) {
+  const favorite = RETIRED_MARKERS.has(saved) ? 'star' : saved;
   const next = MARKERS[(MARKERS.indexOf(favorite) + 1) % MARKERS.length];
   const label = favorite === undefined ? 'Add to favorites' : next === undefined ? 'Remove from favorites' : `Change favorite to ${next}`;
   return (
