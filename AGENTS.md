@@ -1,5 +1,9 @@
 # claudio: notes for agents
 
+## Shared UI improvements with Pris
+
+Whenever the user asks for a Claudio interface improvement (for example, `/btw`), implement it in parallel in the Pris repository (`../pris`) without waiting for a separate request. Follow `../pris/AGENTS.md` and adapt the behavior to Pris’s UI.
+
 ## Committing small tasks
 
 When you finish a small task (a UI fix, a quality-of-life tweak and the like), commit it on its own without waiting to be asked, as long as you have no open questions for the user and are confident it causes no regressions. Otherwise leave it uncommitted and say why.
