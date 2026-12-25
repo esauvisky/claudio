@@ -243,7 +243,7 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
           if (event.key === 'Escape' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
             event.preventDefault();
             event.stopPropagation();
-            if (matches.length > 0) setMenuClosed(true);
+            if (found.length > 0) setMenuClosed(true);
             return;
           }
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey) {
@@ -264,6 +264,12 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
               pick(matches[activeIndex]!);
               return;
             }
+          }
+          // A name typed in full shows no menu; Tab still completes it.
+          if (sendable && event.key === 'Tab' && !event.shiftKey) {
+            event.preventDefault();
+            pick(found[0]!);
+            return;
           }
           if (
             event.key === 'Enter' &&
