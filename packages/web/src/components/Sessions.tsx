@@ -5,7 +5,7 @@ import { activityName } from '../chat.js';
 import { BranchIcon, CheckIcon, ChevronIcon, CloseIcon, FilterIcon, PlusIcon, StarIcon, TerminalIcon } from '../icons.js';
 import { MOD, focusPrompt } from '../keys.js';
 import { Link, navigate } from '../nav.js';
-import { setFavorite, updateListPrefs, useFavorites, useListPrefs } from '../prefs.js';
+import { toggleFavorite, updateListPrefs, useFavorites, useListPrefs } from '../prefs.js';
 import { ago, clock, span, useNow } from '../time.js';
 import { Markdown, optionHtml } from './Conversation.js';
 
@@ -20,7 +20,6 @@ export const titleOf = (session: SessionSummary): string => session.autoTitle ??
 
 const needsYou = (session: SessionSummary): boolean => session.state === 'waiting' || session.state === 'conflict';
 
-const MARKERS = [undefined, 'star', '❤️', '🔥', '📌', '💡'];
 const RETIRED_MARKERS = new Set<string | undefined>(['✅', '🚀', '👀', '🐛', '🎯']);
 
 export function FavoriteButton({ sessionId, favorite: saved, placement = 'row' }: {
@@ -29,15 +28,14 @@ export function FavoriteButton({ sessionId, favorite: saved, placement = 'row' }
   placement?: 'row' | 'header';
 }) {
   const favorite = RETIRED_MARKERS.has(saved) ? 'star' : saved;
-  const next = MARKERS[(MARKERS.indexOf(favorite) + 1) % MARKERS.length];
-  const label = favorite === undefined ? 'Add to favorites' : next === undefined ? 'Remove from favorites' : `Change favorite to ${next}`;
+  const label = favorite === undefined ? 'Add to favorites' : `Favorite: ${favorite}. Click again within 2 seconds to change the icon.`;
   return (
     <button
       className={placement === 'header' ? 'icon-button star' : 'icon-button row-favorite'}
       aria-pressed={favorite !== undefined}
       aria-label={label}
       title={placement === 'header' ? `${label} (Alt+S to toggle)` : label}
-      onClick={() => setFavorite(sessionId, next)}
+      onClick={(event) => toggleFavorite(sessionId, event.timeStamp)}
     >
       {favorite === undefined || favorite === 'star' ? <StarIcon filled={favorite === 'star'} /> : favorite}
     </button>

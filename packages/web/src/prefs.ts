@@ -57,10 +57,18 @@ export function useFavorites(): Map<string, string> {
   return favoriteMarkers(useListPrefs());
 }
 
-export async function setFavorite(sessionId: string, marker: string | undefined): Promise<void> {
+const MARKERS = ['star', '❤️', '🔥', '📌', '💡'];
+// A row can move between sections after the first click. Alt+S ends the click sequence.
+let lastFavoriteClick: { sessionId: string; at: number } | null = null;
+
+export async function toggleFavorite(sessionId: string, clickedAt: number | null = null): Promise<void> {
+  const repeat = clickedAt !== null && lastFavoriteClick?.sessionId === sessionId && clickedAt - lastFavoriteClick.at < 2000;
+  lastFavoriteClick = clickedAt === null ? null : { sessionId, at: clickedAt };
   const markers = favoriteMarkers(listPrefs!);
-  if (marker === undefined) markers.delete(sessionId);
-  else markers.set(sessionId, marker);
+  const current = markers.get(sessionId);
+  if (current === undefined) markers.set(sessionId, 'star');
+  else if (repeat) markers.set(sessionId, MARKERS[(MARKERS.indexOf(current) + 1) % MARKERS.length]!);
+  else markers.delete(sessionId);
   const favorites = Array.from(markers, ([id, emoji]) => emoji === 'star' ? id : { sessionId: id, emoji });
   listPrefs = { ...listPrefs!, favorites };
   notify();
@@ -77,10 +85,6 @@ export async function setFavorite(sessionId: string, marker: string | undefined)
   } finally {
     savingFavorites = false;
   }
-}
-
-export function toggleFavorite(sessionId: string): void {
-  setFavorite(sessionId, favoriteMarkers(listPrefs!).has(sessionId) ? undefined : 'star');
 }
 
 export function toggleListView(): void {
