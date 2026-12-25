@@ -1803,6 +1803,10 @@ textarea:disabled {
   margin-bottom: 0;
 }
 
+.player figcaption a {
+  color: inherit;
+}
+
 .player audio {
   width: min(100%, 28rem);
 }

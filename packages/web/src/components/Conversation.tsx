@@ -81,7 +81,12 @@ function Player({ kind, src, name }: Media) {
           setFailed(true);
         }}
       />
-      <figcaption>{name}</figcaption>
+      <figcaption>
+        {/* A browser ignores `download` for another origin's file, which then opens beside Claudio. */}
+        <a href={src} download={name} target="_blank" rel="noopener noreferrer">
+          {name}
+        </a>
+      </figcaption>
     </figure>
   );
 }
