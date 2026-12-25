@@ -58,6 +58,10 @@ export function toggleFavorite(sessionId: string): void {
   updateListPrefs({ favorites: [...favorites] });
 }
 
+export function toggleListView(): void {
+  updateListPrefs({ view: listPrefs!.view === 'status' ? 'folders' : 'status' });
+}
+
 // Per-device choices, kept in localStorage: nothing below is shared with the computer or other devices.
 // The width of the sessions panel beside a session, in px. Only wide screens show the two side by side.
 export const SIDE_WIDTH = { min: 220, max: 640, initial: 300 };

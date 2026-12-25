@@ -8,9 +8,11 @@ import Session from './components/Session.js';
 import Sessions, { ViewSwitch } from './components/Sessions.js';
 import Settings from './components/Settings.js';
 import Share from './components/Share.js';
+import Sheet from './components/Sheet.js';
 import { GearIcon, LogoMark, Wordmark } from './icons.js';
+import { MOD, altMatch, focusPrompt, isEditable, isModalOpen, modMatch } from './keys.js';
 import { Link, navigate, usePath } from './nav.js';
-import { SIDE_WIDTH, latestFolder, setSideWidth, startListPrefs, useListPrefsReady, useSideWidth } from './prefs.js';
+import { SIDE_WIDTH, latestFolder, setSideWidth, startListPrefs, toggleFavorite, toggleListView, useListPrefsReady, useSideWidth } from './prefs.js';
 
 const REFRESH_MS = 5000;
 
@@ -51,12 +53,75 @@ function keepSessionPlaces(previous: SessionSummary[], next: SessionSummary[]): 
   return keepPlaces(previous, settled, (session) => session.sessionId, (session) => session.state !== 'idle' && session.state !== 'stored');
 }
 
+const SHORTCUT_GROUPS: Array<{ title: string; items: Array<{ keys: string[]; label: string }> }> = [
+  {
+    title: 'Composer',
+    items: [
+      { keys: [MOD, 'Enter'], label: 'Send message (Enter also sends a single line)' },
+      { keys: [MOD, 'Shift', 'Enter'], label: 'Queue message while working' },
+      { keys: ['Shift', 'Enter'], label: 'New line (Enter also adds lines once multi-line)' },
+      { keys: ['Alt', 'I'], label: 'Focus prompt' },
+      { keys: ['Esc'], label: 'Close menus/dialogs, then focus prompt' },
+      { keys: ['Alt', 'M'], label: 'Change model' },
+      { keys: ['Alt', 'T'], label: 'Cycle effort' },
+      { keys: ['Shift', 'Tab'], label: 'Cycle permissions' },
+    ],
+  },
+  {
+    title: 'Navigation',
+    items: [
+      { keys: [MOD, 'K'], label: 'Focus session search (Esc clears, then returns to prompt)' },
+      { keys: ['Alt', '↑ / ↓'], label: 'Previous / next session' },
+      { keys: ['Alt', 'W'], label: 'Next session that needs you' },
+      { keys: ['Alt', 'N'], label: 'New session' },
+      { keys: [MOD, ','], label: 'Settings' },
+    ],
+  },
+  {
+    title: 'Sessions & view',
+    items: [
+      { keys: ['Alt', 'S'], label: 'Toggle favorite on open session' },
+      { keys: ['Alt', 'V'], label: 'Switch Status / Folders view' },
+      { keys: ['Alt', '/'], label: 'Keyboard shortcuts (? outside inputs)' },
+    ],
+  },
+];
+
+function ShortcutsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Sheet open={open} title="Keyboard shortcuts" className="sheet shortcuts-sheet" onClose={onClose}>
+      <div className="shortcuts-groups">
+        {SHORTCUT_GROUPS.map((group) => (
+          <section className="shortcuts-group" key={group.title}>
+            <h3 className="shortcuts-heading">{group.title}</h3>
+            <dl className="shortcuts-rows">
+              {group.items.map((item) => (
+                <div className="shortcut-row" key={item.label}>
+                  <dt>{item.label}</dt>
+                  <dd className="shortcut-keys">
+                    {item.keys.map((key) => (
+                      <kbd className="kbd" key={key}>
+                        {key}
+                      </kbd>
+                    ))}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
+    </Sheet>
+  );
+}
+
 export default function App() {
   const path = usePath();
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [paired, setPaired] = useState(true);
   const [listError, setListError] = useState('');
   const [searchModel, setSearchModel] = useState<string | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const sideWidth = useSideWidth();
   const listPrefsReady = useListPrefsReady();
 
@@ -102,9 +167,91 @@ export default function App() {
       : rest.length === 4 && rest[0] === 'workflow' && rest[2] === 'agent'
         ? { agentId: rest[3]!, runId: rest[1]! }
         : null;
+  const ready = paired && path !== '/pair' && sessions !== null && listPrefsReady;
   useEffect(() => {
-    // Alt+Up and Alt+Down step through the sessions the sidebar shows, in its order.
+    if (!ready) return;
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (altMatch(event, '/', 'Slash') || (!event.ctrlKey && !event.metaKey && !event.altKey && event.key === '?' && !isEditable(event.target))) {
+        if (shortcutsOpen) {
+          event.preventDefault();
+          setShortcutsOpen(false);
+          return;
+        }
+        if (!isModalOpen()) {
+          event.preventDefault();
+          setShortcutsOpen(true);
+        }
+        return;
+      }
+      if (isModalOpen()) return;
+      if (event.key === 'Escape' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+        if (event.defaultPrevented) return;
+        const field = document.querySelector<HTMLTextAreaElement>('.composer-input:not(:disabled)');
+        if (field !== null) {
+          event.preventDefault();
+          if (document.activeElement !== field) field.focus();
+        }
+        return;
+      }
+      if (modMatch(event, 'k')) {
+        event.preventDefault();
+        const search = document.querySelector<HTMLInputElement>('.side .search input')!;
+        if (search.offsetParent === null) {
+          navigate('/');
+          requestAnimationFrame(() => {
+            const field = document.querySelector<HTMLInputElement>('.side .search input')!;
+            field.focus();
+            field.select();
+          });
+        } else {
+          search.focus();
+          search.select();
+        }
+        return;
+      }
+      if (altMatch(event, 'i', 'KeyI')) {
+        event.preventDefault();
+        focusPrompt();
+        return;
+      }
+      if (altMatch(event, 'n', 'KeyN')) {
+        event.preventDefault();
+        navigate('/new');
+        return;
+      }
+      if (altMatch(event, 's', 'KeyS')) {
+        if (sessionId !== null && agentRoute === null) {
+          event.preventDefault();
+          toggleFavorite(sessionId);
+        }
+        return;
+      }
+      if (altMatch(event, 'v', 'KeyV')) {
+        event.preventDefault();
+        toggleListView();
+        return;
+      }
+      if (modMatch(event, ',')) {
+        event.preventDefault();
+        navigate('/settings');
+        return;
+      }
+      if (altMatch(event, 'w', 'KeyW')) {
+        const waiting = sessions
+          .filter((session) => session.state === 'waiting' || session.state === 'conflict')
+          .sort((a, b) => a.lastModified - b.lastModified);
+        if (waiting.length === 0) return;
+        event.preventDefault();
+        const index = sessionId === null ? -1 : waiting.findIndex((session) => session.sessionId === sessionId);
+        const target = waiting[(index + 1) % waiting.length]!;
+        const nextPath = `/s/${target.sessionId}`;
+        navigate(nextPath);
+        // Absent when the session is folded inside a collapsed section or hidden by filters.
+        const link = document.querySelector(`.side a[href="${nextPath}"]`);
+        if (link !== null) link.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      // Alt+Up and Alt+Down step through the sessions the sidebar shows, in its order.
       if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
       // A card links to its session more than once.
@@ -125,7 +272,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [path]);
+  }, [ready, path, sessionId, agentRoute, sessions, shortcutsOpen]);
 
   const onSettings = path === '/settings';
   useEffect(() => {
@@ -164,7 +311,7 @@ export default function App() {
             <LogoMark />
             <Wordmark />
           </Link>
-          <Link to="/new" className="button dark">
+          <Link to="/new" className="button dark" title="New session (Alt+N)">
             New session
           </Link>
         </div>
@@ -175,10 +322,19 @@ export default function App() {
         )}
         <Sessions sessions={sessions} activeId={sessionId} activePath={path} searchModel={searchModel} onChanged={refresh} />
         <div className="side-foot">
-          <Link to="/settings" className="foot-link" aria-current={view === 'settings' ? 'page' : undefined}>
+          <Link to="/settings" className="foot-link" aria-current={view === 'settings' ? 'page' : undefined} title={`Settings (${MOD}+,)`}>
             <GearIcon />
             Settings
           </Link>
+          <button
+            type="button"
+            className="icon-button foot-shortcuts"
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts (Alt+/ or ?)"
+            onClick={() => setShortcutsOpen(true)}
+          >
+            ?
+          </button>
           <ViewSwitch />
         </div>
         <div
@@ -237,6 +393,7 @@ export default function App() {
           <p className="quiet">Pick a session on the left, or start a new one.</p>
         </main>
       )}
+      <ShortcutsSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
   );
 }

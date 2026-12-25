@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Attachment, ClientMessage, ModelInfo } from '@claudio/protocol';
 import { api } from '../api.js';
 import { Link, navigate } from '../nav.js';
 import { setLatestFolder } from '../prefs.js';
 import { Connection } from '../ws.js';
 import Composer, { type ComposerHandle } from './Composer.js';
-import SessionControls, { type Settings, settingsSummary } from './SessionControls.js';
+import SessionControls, { type Settings, SessionControlShortcuts, settingsSummary } from './SessionControls.js';
 import Sheet from './Sheet.js';
 
 function nameOf(path: string): string {
@@ -50,7 +50,7 @@ export default function NewSession({ initialFolder, recentFolders }: { initialFo
   }, []);
 
   // The pickers are the session's own; until the session exists, what they set is kept here and sent with the prompt.
-  const pick = (message: ClientMessage): void => {
+  const pick = useCallback((message: ClientMessage): void => {
     switch (message.type) {
       case 'setModel':
         setSettings((current) => ({ ...current, model: message.model }));
@@ -64,7 +64,7 @@ export default function NewSession({ initialFolder, recentFolders }: { initialFo
       default:
         throw new Error(`not a setting: ${message.type}`);
     }
-  };
+  }, []);
 
   // Typing past the listed folder narrows its subfolders, so a path can be completed without a request per key.
   const prefix = browsed === '/' ? '/' : `${browsed}/`;
@@ -149,6 +149,14 @@ export default function NewSession({ initialFolder, recentFolders }: { initialFo
           onSend={create}
           onStop={() => {}}
           onError={setError}
+        />
+        <SessionControlShortcuts
+          sessionId={DRAFT_ID}
+          models={models}
+          settings={settings}
+          currentEffort={settings.effort === null ? undefined : settings.effort}
+          send={pick}
+          onDone={() => composer.current!.focus()}
         />
       </div>
 

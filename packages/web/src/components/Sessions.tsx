@@ -3,6 +3,7 @@ import type { AgentSummary, AnswerPayload, ListFilters, ListHolder, ListSection,
 import { postJson } from '../api.js';
 import { activityName } from '../chat.js';
 import { BranchIcon, CheckIcon, ChevronIcon, CloseIcon, FilterIcon, PlusIcon, StarIcon, TerminalIcon } from '../icons.js';
+import { MOD, focusPrompt } from '../keys.js';
 import { Link, navigate } from '../nav.js';
 import { toggleFavorite, updateListPrefs, useFavorites, useListPrefs } from '../prefs.js';
 import { ago, clock, span, useNow } from '../time.js';
@@ -444,6 +445,7 @@ function FilterMenu({ filters, onChange }: { filters: ListFilters; onChange: (fi
     };
     const escape = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
+      event.preventDefault();
       setOpen(false);
       button.current!.focus();
     };
@@ -528,7 +530,7 @@ const VIEWS: Array<{ value: ListView; label: string }> = [
 export function ViewSwitch() {
   const { view } = useListPrefs();
   return (
-    <div className="view-switch" role="radiogroup" aria-label="Arrange sessions by">
+    <div className="view-switch" role="radiogroup" aria-label="Arrange sessions by" title="Switch view (Alt+V)">
       {VIEWS.map((option) => (
         <button
           className="view-option"
@@ -649,9 +651,19 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
           onChange={(event) => write(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && canDeep) runDeep();
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              if (query.length > 0 || deep.status !== 'idle') {
+                write('');
+              } else {
+                event.currentTarget.blur();
+                focusPrompt();
+              }
+            }
           }}
           placeholder={searchModel === null ? 'Search sessions' : 'Search, or describe a session'}
           aria-label="Search sessions by title or folder"
+          title={`Search sessions (${MOD}+K)`}
         />
         <FilterMenu filters={filters} onChange={setFilters} />
       </div>

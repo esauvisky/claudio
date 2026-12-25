@@ -2,6 +2,7 @@ import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useSt
 import type { Attachment, SlashCommand } from '@claudio/protocol';
 import { LIMITS_NOTICE, fits, lastNumber, loadDraft, numberFiles, saveDraft, token, uploadNumbered } from '../drafts.js';
 import { ArrowUpIcon, ChevronIcon, ClipboardIcon, CloseIcon, PaperclipIcon, StopIcon } from '../icons.js';
+import { MOD } from '../keys.js';
 import Sheet from './Sheet.js';
 
 // A tap elsewhere takes the focus away before it lands, and folding right then would move what is under the finger.
@@ -10,6 +11,7 @@ const FOLD_MS = 200;
 export type ComposerHandle = {
   // Puts a message back in the field, as when a queued message is taken back to be edited.
   fill: (text: string, attachments: Attachment[]) => void;
+  focus: () => void;
 };
 
 type Props = {
@@ -63,6 +65,9 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
       setAttached(attachments.map((attachment) => ({ attachment, label: token(attachment.number, attachment.kind === 'file' ? attachment.name : null) })));
       numbered.current = lastNumber(attachments);
       input.current!.focus();
+    },
+    focus: () => {
+      if (!input.current!.disabled) input.current!.focus();
     },
   }));
 
@@ -229,7 +234,18 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
           attachAndReport(files);
         }}
         onKeyDown={(event) => {
-          // On a touch keyboard Enter has to stay a line break; commands are picked by tapping them.
+          if (event.key === 'Escape' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (matches.length > 0) setMenuClosed(true);
+            return;
+          }
+          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey) {
+            event.preventDefault();
+            if (canSend) submit(event.shiftKey && onQueue !== null ? onQueue : onSend);
+            return;
+          }
+          // On a touch keyboard commands are picked by tapping them.
           const touch = window.matchMedia('(pointer: coarse)').matches;
           if (matches.length > 0) {
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -237,19 +253,26 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
               setMenuIndex((activeIndex + (event.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length);
               return;
             }
-            if (event.key === 'Tab' || (event.key === 'Enter' && !touch)) {
+            if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey && !touch)) {
               event.preventDefault();
               pick(matches[activeIndex]!);
               return;
             }
-            if (event.key === 'Escape') {
-              setMenuClosed(true);
-              return;
-            }
           }
-          if (event.key !== 'Enter' || event.shiftKey || touch) return;
-          event.preventDefault();
-          if (canSend) submit(onSend);
+          if (
+            event.key === 'Enter' &&
+            !event.shiftKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey &&
+            !touch &&
+            !event.nativeEvent.isComposing &&
+            !draft.includes('\n')
+          ) {
+            event.preventDefault();
+            if (canSend) submit(onSend);
+            return;
+          }
         }}
         placeholder={placeholder}
         aria-label="Message"
@@ -304,7 +327,12 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
         )}
         <span className="composer-space" />
         {onQueue !== null && (
-          <button className="button plain" disabled={!canSend} onClick={() => submit(onQueue)} title="Holds the message and sends it when this turn ends">
+          <button
+            className="button plain"
+            disabled={!canSend}
+            onClick={() => submit(onQueue)}
+            title={`Holds the message and sends it when this turn ends (${MOD}+Shift+Enter)`}
+          >
             Queue
           </button>
         )}
@@ -318,7 +346,11 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
           disabled={!canSend}
           onClick={() => submit(onSend)}
           aria-label="Send"
-          title={onQueue === null ? 'Send. Enter sends, Shift+Enter adds a line.' : 'Send now: Claude reads it at its next step in this turn. Enter does the same.'}
+          title={
+            onQueue === null
+              ? `Send (Enter on one line, or ${MOD}+Enter)`
+              : `Send now: Claude reads it at its next step in this turn (Enter on one line, or ${MOD}+Enter)`
+          }
         >
           <ArrowUpIcon />
         </button>

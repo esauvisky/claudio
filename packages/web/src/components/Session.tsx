@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   Attachment,
   ClientMessage,
@@ -21,7 +21,7 @@ import Composer, { type ComposerHandle } from './Composer.js';
 import Conversation, { type Pending, RunningTray } from './Conversation.js';
 import ImageViewer, { type ViewedImage } from './ImageViewer.js';
 import RequestCard, { type Request, dropAnswers } from './Requests.js';
-import SessionControls, { type Settings, modelName, resolvedModelId, settingsSummary } from './SessionControls.js';
+import SessionControls, { type Settings, SessionControlShortcuts, modelName, resolvedModelId, settingsSummary } from './SessionControls.js';
 import { titleOf } from './Sessions.js';
 import Sheet from './Sheet.js';
 
@@ -355,10 +355,10 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
     return () => observer.disconnect();
   }, []);
 
-  const send = (message: ClientMessage): void => {
+  const send = useCallback((message: ClientMessage): void => {
     setError('');
     connection.current!.send(message);
-  };
+  }, []);
 
   // Forks right away when the message is the /fork command, whether it was sent or queued.
   const say = (type: 'prompt' | 'enqueue', text: string, attachments: Attachment[]): void => {
@@ -565,7 +565,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
               className="icon-button star"
               aria-pressed={favorite}
               aria-label={favorite ? 'Remove from favorites' : 'Add to favorites'}
-              title={favorite ? 'Remove from favorites' : 'Add to favorites'}
+              title={favorite ? 'Remove from favorites (Alt+S)' : 'Add to favorites (Alt+S)'}
               onClick={() => toggleFavorite(sessionId)}
             >
               <StarIcon filled={favorite} />
@@ -789,6 +789,16 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           onError={setError}
         />
       </div>
+      {owner === 'daemon' && (
+        <SessionControlShortcuts
+          sessionId={sessionId}
+          models={models}
+          settings={settings}
+          currentEffort={effort}
+          send={send}
+          onDone={() => composer.current!.focus()}
+        />
+      )}
       <ImageViewer image={image} onClose={() => setImage(null)} />
     </main>
   );

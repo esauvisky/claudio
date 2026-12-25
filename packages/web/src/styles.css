@@ -1069,6 +1069,13 @@ textarea:disabled {
   color: var(--ink);
 }
 
+.foot-shortcuts {
+  width: 28px;
+  height: 28px;
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+
 /* A notice that fails inside the notifications row keeps its red reason. */
 .notice.failed {
   color: var(--red-text);
@@ -3131,6 +3138,126 @@ textarea:disabled {
   field-sizing: fixed;
 }
 
+/* Searchable model picker opened by Alt+M. */
+.model-picker {
+  display: grid;
+  gap: 8px;
+}
+
+.model-list {
+  display: grid;
+  gap: 2px;
+  max-height: min(22rem, 50dvh);
+  overflow-y: auto;
+}
+
+.model-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  text-align: left;
+}
+
+.model-option[aria-selected='true'] {
+  background: var(--active);
+}
+
+.model-option[data-current] {
+  color: var(--accent-text);
+}
+
+.model-option[data-current] .model-option-name {
+  font-weight: 600;
+}
+
+.model-option svg {
+  flex: none;
+}
+
+.model-option-main {
+  display: grid;
+  min-width: 0;
+}
+
+.model-option-name {
+  overflow-wrap: anywhere;
+}
+
+.model-option-sub {
+  color: var(--soft);
+  font-size: var(--t-xs);
+}
+
+.model-empty {
+  padding: 12px 10px;
+  font-size: var(--t-sm);
+}
+
+/* Keyboard shortcuts help sheet opened by Alt+/ or ?. */
+.shortcuts-groups {
+  display: grid;
+  gap: 14px;
+  max-height: 68dvh;
+  overflow-y: auto;
+}
+
+.shortcuts-group {
+  display: grid;
+  gap: 4px;
+}
+
+.shortcuts-heading {
+  margin: 0;
+  color: var(--soft);
+  font-size: var(--t-xs);
+  font-weight: 600;
+}
+
+.shortcuts-rows {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--t-sm);
+}
+
+.shortcut-row dt {
+  color: var(--ink);
+}
+
+.shortcut-keys {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+
+.kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: var(--t-xs);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
 /* The image viewer: the image on a black ground at the size of the screen, whatever the theme. */
 .viewer {
   width: 100%;
@@ -3338,6 +3465,11 @@ textarea:disabled {
   .folder-sheet {
     width: min(32rem, calc(100% - 32px));
   }
+
+  .model-sheet,
+  .shortcuts-sheet {
+    width: min(28rem, calc(100% - 32px));
+  }
 }
 
 /* Touch: targets a thumb can hit, and text fields iOS does not zoom into */
@@ -3367,6 +3499,10 @@ textarea:disabled {
 
   .paste {
     display: grid;
+  }
+
+  .foot-shortcuts {
+    display: none;
   }
 
   .folder-summary {

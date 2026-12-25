@@ -186,7 +186,10 @@ function EditBox({ initial, note, onSave, onCancel }: { initial: string; note: s
         autoFocus
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') onCancel();
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            onCancel();
+          }
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) save();
         }}
       />
