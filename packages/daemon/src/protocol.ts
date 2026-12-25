@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
-import { forkSession, getSessionInfo, getSessionMessages } from '@anthropic-ai/claude-agent-sdk';
+import { forkSession, getSessionInfo, getSessionMessages, type SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { WebSocket } from 'ws';
 import type { Attachment, ClientMessage, DaemonMessage } from '@claudio/protocol';
 import { type Catalog, untilExited } from './catalog.js';
@@ -12,7 +12,7 @@ import type { Naming } from './naming.js';
 import type { Push } from './push.js';
 import type { DeepSearch } from './search.js';
 import type { Seen } from './seen.js';
-import type { Block, Sessions } from './sessions.js';
+import { type Block, retryOf, type Sessions } from './sessions.js';
 import type { Takeover } from './takeover.js';
 import { openTerminalWindow, type TerminalMonitor } from './terminal.js';
 import { agentTranscriptPath } from './agents.js';
@@ -155,6 +155,9 @@ export class ProtocolServer {
       case 'editPrompt':
         await this.editPrompt(message.sessionId, message.messageId, message.block, message.text);
         return;
+      case 'retry':
+        await this.retry(message.sessionId, message.text);
+        return;
       case 'fork': {
         const forkId = await this.fork(message.sessionId, message.text, message.attachments);
         this.send(client, { type: 'sessionCreated', sessionId: forkId });
@@ -214,12 +217,8 @@ export class ProtocolServer {
     this.attachWatchers(sessionId);
   }
 
-  // Cuts the conversation right before a prompt and sends the edited prompt in its place. The prompt's other blocks,
-  // such as its images, go with it. A turn in progress ends with the process that runs it; the queue is kept.
+  // Sends an edited prompt in place of the original. The prompt's other blocks, such as its images, go with it.
   private async editPrompt(sessionId: string, messageId: string, block: number, text: string): Promise<void> {
-    if (this.catalog.holder(sessionId, this.sessions.state(sessionId)).owner === 'terminal') {
-      throw new Error('A terminal holds this session. Take it over to edit its prompts.');
-    }
     const messages = await getSessionMessages(sessionId);
     const index = messages.findIndex((message) => message.uuid === messageId);
     if (index === -1) throw new Error('This message is not in the transcript: Claude has not read it yet, or an earlier edit cut it.');
@@ -231,11 +230,33 @@ export class ProtocolServer {
     if (typeof original === 'string' && block !== 0) throw new Error(`message ${messageId} has a single text block, not ${block}`);
     if (typeof original !== 'string' && original[block]!.type !== 'text') throw new Error(`block ${block} of message ${messageId} is not text`);
     const content: Block[] = typeof original === 'string' ? [{ type: 'text', text }] : original.with(block, { type: 'text', text });
+    await this.replacePrompt(sessionId, messages, index, text, content);
+  }
+
+  // Runs the last prompt again, or `text` in its place, the way editing that prompt does.
+  private async retry(sessionId: string, text: string): Promise<void> {
+    const messages = await getSessionMessages(sessionId);
+    const unread = this.sessions.midTurnPrompt(sessionId);
+    // Going back to the prompt before it would drop the one Claude has not read yet.
+    if (unread !== null && !messages.some((message) => message.uuid === unread)) {
+      throw new Error('Claude has not read your last message yet. Retry once it has.');
+    }
+    const retried = retryOf(messages, text);
+    if (retried === undefined) throw new Error('There is no prompt to retry.');
+    await this.replacePrompt(sessionId, messages, retried.index, retried.text, retried.content);
+  }
+
+  // Cuts the conversation right before the prompt at `index` of its history and sends `content` in its place.
+  // A turn in progress ends with the process that runs it; the queue is kept.
+  private async replacePrompt(sessionId: string, messages: SessionMessage[], index: number, text: string, content: Block[]): Promise<void> {
+    if (this.catalog.holder(sessionId, this.sessions.state(sessionId)).owner === 'terminal') {
+      throw new Error('A terminal holds this session. Take it over to edit or retry its prompts.');
+    }
     const info = await getSessionInfo(sessionId);
     if (info === undefined) throw new Error(`session not found: ${sessionId}`);
     if (info.cwd === undefined) throw new Error(`session ${sessionId} has no recorded folder`);
     const path = this.catalog.transcriptPath(sessionId);
-    const resumeAt = index === 0 ? null : rowBefore(path, messageId);
+    const resumeAt = index === 0 ? null : rowBefore(path, messages[index]!.uuid);
     const snapshot = this.sessions.has(sessionId) ? this.sessions.snapshotOf(sessionId) : null;
     if (snapshot !== null) {
       const processes = this.catalog.liveEntries(sessionId);

@@ -5,7 +5,7 @@ import type { TerminalMonitor } from './terminal.js';
 
 const EXIT_TIMEOUT_MS = 10_000;
 const POLL_MS = 250;
-const ASK_AGAIN =
+export const ASK_AGAIN =
   'This session moved from the terminal to the web while you were waiting for my answer, so your last question or ' +
   'permission request was never answered. Ask it again.';
 

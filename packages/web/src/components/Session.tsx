@@ -55,6 +55,12 @@ const BTW: SlashCommand = {
   argumentHint: '<question>',
 };
 
+const RETRY: SlashCommand = {
+  name: 'retry',
+  description: 'Redo your last prompt, or send new text with its attachments. Drops what followed',
+  argumentHint: '[new text]',
+};
+
 type Props = {
   sessionId: string;
   // Absent for a session created a moment ago: it reaches the list with its first message.
@@ -420,7 +426,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
     if (!window.matchMedia('(pointer: coarse)').matches) composer.current!.focus();
   };
 
-  // Handles claudio's own /fork and /btw commands right away, whether sent or queued.
+  // Handles claudio's own /fork, /btw and /retry commands right away, whether sent or queued.
   const say = (type: 'prompt' | 'enqueue', text: string, attachments: Attachment[]): void => {
     if (/^\/btw(\s|$)/.test(text)) {
       const question = text.slice('/btw'.length).trim();
@@ -434,6 +440,16 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
       const btwId = crypto.randomUUID();
       setBtw({ id: btwId, question, attachments, items: [], writing: [], running: true, startedAt: Date.now(), error: '' });
       send({ type: 'btw', sessionId, btwId, text: question, attachments });
+      return;
+    }
+    if (/^\/retry(\s|$)/.test(text)) {
+      if (attachments.length > 0) {
+        setError('/retry keeps the attachments of your last prompt. Remove the new ones.');
+        composer.current!.fill(text, attachments);
+        return;
+      }
+      stickToBottom.current = true;
+      send({ type: 'retry', sessionId, text: text.slice('/retry'.length).trim() });
       return;
     }
     stickToBottom.current = true;
@@ -845,7 +861,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           ref={composer}
           sessionId={sessionId}
           foldsAtRest
-          commands={[FORK, BTW, ...commands.filter((command) => command.name !== 'fork' && command.name !== 'btw')]}
+          commands={[FORK, BTW, RETRY, ...commands.filter((command) => !['fork', 'btw', 'retry'].includes(command.name))]}
           canPrompt={connected && owner !== 'terminal' && state !== 'conflict'}
           placeholder={placeholderFor(connected, state, owner, requests.length > 0)}
           canStop={owner === 'daemon' && pending !== null}

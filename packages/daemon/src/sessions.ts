@@ -16,6 +16,7 @@ import {
   type Query,
   type SDKMessage,
   type SDKUserMessage,
+  type SessionMessage,
   type SlashCommand as SdkSlashCommand,
 } from '@anthropic-ai/claude-agent-sdk';
 import type { AnswerPayload, Attachment, DaemonMessage, QueuedPrompt, SessionState, SlashCommand } from '@claudio/protocol';
@@ -23,6 +24,7 @@ import { z } from 'zod';
 import { SessionChannel } from './channel.js';
 import type { Config } from './config.js';
 import type { Naming } from './naming.js';
+import { ASK_AGAIN } from './takeover.js';
 import { type Push, cut, oneLine } from './push.js';
 
 type PendingRequest = {
@@ -49,6 +51,8 @@ type LiveSession = {
   queue: QueuedPrompt[];
   // An interrupted turn leaves the queue alone: the user stopped Claude, so the next prompt is theirs to send.
   interrupted: boolean;
+  // Set by a prompt sent into a turn, cleared by one that starts a turn.
+  midTurnPrompt: string | null;
   // A resumed process absorbs the end of a task the previous one left running as a turn with no model call.
   // It is no answer, so it notifies no one.
   lastTurnEmpty: boolean;
@@ -216,6 +220,48 @@ function promptBlocks(text: string, attachments: Attachment[]): { content: Block
   return { content: [...textBlocks, ...attachmentBlocks(attachments)], echo: [...textBlocks, ...echoed] };
 }
 
+// The labels attachmentBlocks writes: the text blocks of a prompt that are not the user's words.
+const ATTACHMENT_LABEL = /^(?:\[Image #\d+\]$|\[File #\d+: .+\] \/)/;
+
+// User rows Claude Code writes itself: the mark of a stopped turn, and what commands and `!` shell lines print.
+const NOT_ASKED = /^(?:\[Request interrupted by user|<local-command-|<bash-)/;
+
+// Whether a row of the history is something the owner asked for, as opposed to a tool's result, a notification,
+// or one of claudio's own notes to Claude.
+function isAsked(message: SessionMessage): boolean {
+  if (message.type !== 'user' || message.parent_tool_use_id !== null) return false;
+  // The SDK's type leaves these fields out. Only some rows carry an origin.
+  const { isCompactSummary, origin } = message as SessionMessage & { isCompactSummary?: boolean; origin?: { kind: string } };
+  if (isCompactSummary === true || (origin !== undefined && origin.kind !== 'human')) return false;
+  const { content } = message.message as { content: string | Block[] };
+  if (typeof content !== 'string' && content.some((block) => block.type === 'tool_result')) return false;
+  const first = typeof content === 'string' ? content : content.find((block) => block.type === 'text')?.text;
+  // undefined: a row with no text at all.
+  return first !== undefined && !NOT_ASKED.test(first) && first !== CUT_SHORT && first !== ASK_AGAIN;
+}
+
+// What /retry sends and where: the last prompt of a history as it was, or with `newText` as its text and the same
+// attachments. Undefined when the history has no prompt.
+export function retryOf(messages: SessionMessage[], newText: string): { index: number; text: string; content: Block[] } | undefined {
+  const index = messages.findLastIndex(isAsked);
+  if (index === -1) return undefined;
+  const original = (messages[index]!.message as { content: string | Block[] }).content;
+  let content: Block[] = typeof original === 'string' ? [{ type: 'text', text: original }] : original;
+  // A slash command is stored in tags, and only runs again when it is sent the way it was typed.
+  const first = content[0]!;
+  if (first.type === 'text' && /^<command-(name|message)>/.test(first.text)) {
+    const name = /<command-name>(.*?)<\/command-name>/.exec(first.text)![1]!;
+    const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(first.text);
+    // Not every command row has the args tag.
+    content = [{ type: 'text', text: args === null ? name : `${name} ${args[1]}`.trim() }];
+  }
+  // The last such block: an editor puts its own context blocks before the user's words. -1 for only attachments.
+  const own = content.findLastIndex((block) => block.type === 'text' && !ATTACHMENT_LABEL.test(block.text));
+  if (newText.length === 0) return { index, text: own === -1 ? '' : (content[own] as { text: string }).text, content };
+  const block: Block = { type: 'text', text: newText };
+  return { index, text: newText, content: own === -1 ? [block, ...content] : content.with(own, block) };
+}
+
 // A notification line for a question: its chip and the first sentence of the first question.
 function questionLine(questions: Array<{ header: string; question: string }>): string {
   const more = questions.length > 1 ? ` (+${questions.length - 1} more)` : '';
@@ -260,6 +306,15 @@ export class Sessions {
 
   state(sessionId: string): SessionState | undefined {
     return this.live.get(sessionId)?.state;
+  }
+
+  // The id of the last prompt sent into the turn in progress, which reaches the transcript only once Claude reads it.
+  // Null when no prompt was.
+  midTurnPrompt(sessionId: string): string | null {
+    const session = this.live.get(sessionId);
+    // A session the daemon does not hold has no turn of its own.
+    if (session === undefined || session.state === 'idle') return null;
+    return session.midTurnPrompt;
   }
 
   waitingFor(sessionId: string): string | undefined {
@@ -356,12 +411,14 @@ export class Sessions {
 
   private deliver(session: LiveSession, content: Block[], echo: Block[]): void {
     session.interrupted = false;
+    const uuid = randomUUID();
+    session.midTurnPrompt = session.state === 'idle' ? null : uuid;
     const message = {
       type: 'user',
       message: { role: 'user', content },
       parent_tool_use_id: null,
       origin: { kind: 'human' },
-      uuid: randomUUID(),
+      uuid,
     } as SDKUserMessage;
     session.input.push(message);
     // The SDK does not echo prompts back, and every client has to see what another one sent.
@@ -612,6 +669,7 @@ export class Sessions {
       lastReply: '',
       queue: [],
       interrupted: false,
+      midTurnPrompt: null,
       lastTurnEmpty: false,
       chosen: { model: null, effort: null },
       created: identity.sessionId !== undefined,

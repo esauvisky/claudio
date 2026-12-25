@@ -94,14 +94,15 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
   };
 
   const submit = (deliver: (text: string, attachments: Attachment[]) => void): void => {
-    deliver(
-      draft.trim(),
-      attached.map((entry) => entry.attachment),
-    );
     setDraft('');
     setAttached([]);
     numbered.current = 0;
     setInUse(false);
+    // Last, so a message that is refused can put itself back.
+    deliver(
+      draft.trim(),
+      attached.map((entry) => entry.attachment),
+    );
   };
 
   const attach = async (files: File[]): Promise<void> => {
