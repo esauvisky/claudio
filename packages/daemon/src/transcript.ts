@@ -184,6 +184,19 @@ export function effortsOf(path: string): Map<string, string> {
   return new Map(rows.map((row) => [row.uuid, row.effort!]));
 }
 
+// What the owner answered to each AskUserQuestion call, by the uuid of the row that carries its result: the result as
+// Claude Code keeps it, with the questions, the answers and the notes apart.
+export function answersOf(path: string): Map<string, unknown> {
+  const lines = readFileSync(path, 'utf8').split('\n');
+  // After the last newline comes nothing, or a row Claude is still writing.
+  lines.pop();
+  const rows = lines
+    .filter((line) => line.includes('"toolUseResult":{') && line.includes('"answers":'))
+    .map((line) => JSON.parse(line) as { type: string; uuid: string; toolUseResult: { questions?: unknown; answers?: unknown } })
+    .filter((row) => row.type === 'user' && row.toolUseResult.questions !== undefined && row.toolUseResult.answers !== undefined);
+  return new Map(rows.map((row) => [row.uuid, row.toolUseResult]));
+}
+
 // Replaces the text of one block of one of Claude's messages, leaving every other row as it was. The file is
 // replaced whole, so a process that still has the old one open cannot write into the middle of the new one.
 export function rewriteReply(path: string, messageId: string, block: number, text: string): void {

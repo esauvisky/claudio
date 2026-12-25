@@ -710,6 +710,7 @@ export class Sessions {
         type: 'request',
         sessionId,
         requestId,
+        toolUseId: options.toolUseID,
         kind: isQuestion ? 'question' : 'permission',
         payload: isQuestion ? input : { toolName, input, canAlwaysAllow: options.suggestions !== undefined },
       };

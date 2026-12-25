@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import type { DaemonMessage } from '@claudio/protocol';
 import { SessionChannel } from '../src/channel.js';
-import { effortsOf, lastRowAt, rewriteReply, rowBefore, TranscriptTail, turnActivity } from '../src/transcript.js';
+import { answersOf, effortsOf, lastRowAt, rewriteReply, rowBefore, TranscriptTail, turnActivity } from '../src/transcript.js';
 
 describe('TranscriptTail', () => {
   it('emits only message rows appended after it started, and holds back a half-written row', async () => {
@@ -137,6 +137,25 @@ describe('effortsOf', () => {
     expect([...effortsOf(path)]).toEqual([
       ['a1', 'medium'],
       ['a3', 'high'],
+    ]);
+  });
+});
+
+describe('answersOf', () => {
+  it('reads the answers to questions, timeouts included, and no other result', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'claudio-answers-')), 'session.jsonl');
+    const answered = { questions: [{ question: 'Which?' }], answers: { 'Which?': 'A' }, annotations: { 'Which?': { notes: 'soon' } } };
+    const late = { questions: [{ question: 'When?' }], answers: {}, afkTimeoutMs: 300000 };
+    const rows = [
+      { type: 'user', uuid: 'u1', toolUseResult: answered },
+      { type: 'user', uuid: 'u2', toolUseResult: { stdout: '"answers":' } },
+      { type: 'user', uuid: 'u3', toolUseResult: 'Error: denied' },
+      { type: 'user', uuid: 'u4', toolUseResult: late },
+    ];
+    writeFileSync(path, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n{"type":"user","uuid":"u5","toolUseResult":{"answers":`);
+    expect([...answersOf(path)]).toEqual([
+      ['u1', answered],
+      ['u4', late],
     ]);
   });
 });

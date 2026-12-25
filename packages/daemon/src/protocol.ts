@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
-import { forkSession, getSessionInfo, getSessionMessages, type SessionMessage } from '@anthropic-ai/claude-agent-sdk';
+import { forkSession, getSessionInfo, type SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { WebSocket } from 'ws';
 import type { Attachment, ClientMessage, DaemonMessage } from '@claudio/protocol';
 import { type Catalog, untilExited } from './catalog.js';
@@ -219,7 +219,7 @@ export class ProtocolServer {
 
   // Sends an edited prompt in place of the original. The prompt's other blocks, such as its images, go with it.
   private async editPrompt(sessionId: string, messageId: string, block: number, text: string): Promise<void> {
-    const messages = await getSessionMessages(sessionId);
+    const messages = await this.catalog.history(sessionId);
     const index = messages.findIndex((message) => message.uuid === messageId);
     if (index === -1) throw new Error('This message is not in the transcript: Claude has not read it yet, or an earlier edit cut it.');
     // The SDK's type leaves this field out. A summary stands for everything before it, so cutting there loses it all.
@@ -235,7 +235,7 @@ export class ProtocolServer {
 
   // Runs the last prompt again, or `text` in its place, the way editing that prompt does.
   private async retry(sessionId: string, text: string): Promise<void> {
-    const messages = await getSessionMessages(sessionId);
+    const messages = await this.catalog.history(sessionId);
     const unread = this.sessions.midTurnPrompt(sessionId);
     // Going back to the prompt before it would drop the one Claude has not read yet.
     if (unread !== null && !messages.some((message) => message.uuid === unread)) {

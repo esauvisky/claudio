@@ -167,7 +167,8 @@ export type ClientMessage =
 export type DaemonMessage =
   | { type: 'sessionCreated'; sessionId: string }
   | { type: 'event'; sessionId: string; source: 'sdk' | 'terminal'; message: unknown }
-  | { type: 'request'; sessionId: string; requestId: string; kind: 'question' | 'permission'; payload: unknown }
+  // `toolUseId` is the tool call that waits, which places a question where Claude asked it.
+  | { type: 'request'; sessionId: string; requestId: string; toolUseId: string; kind: 'question' | 'permission'; payload: unknown }
   | { type: 'requestResolved'; sessionId: string; requestId: string; status: string }
   | { type: 'sessionState'; sessionId: string; state: SessionState; owner: SessionOwner }
   | { type: 'commands'; sessionId: string; commands: SlashCommand[]; models: ModelInfo[] }
