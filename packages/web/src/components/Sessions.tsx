@@ -364,9 +364,9 @@ function InlineAnswer({
   );
 }
 
-type CardProps = { session: SessionSummary; favorite: string | undefined; now: number; snippet?: string[]; onChanged: () => Promise<void> };
+type CardProps = { session: SessionSummary; active: boolean; favorite: string | undefined; now: number; snippet?: string[]; onChanged: () => Promise<void> };
 
-function NeedsYouCard({ session, favorite, now, snippet, onChanged }: CardProps) {
+function NeedsYouCard({ session, active, favorite, now, snippet, onChanged }: CardProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -385,7 +385,7 @@ function NeedsYouCard({ session, favorite, now, snippet, onChanged }: CardProps)
   return (
     <article className="card" aria-labelledby={`card-${session.sessionId}`}>
       <div className="card-top">
-        <Link to={open} className="card-head">
+        <Link to={open} className="card-head" aria-current={active ? 'page' : undefined}>
           <span className="dot" data-state={session.state} />
           <span className="card-title" id={`card-${session.sessionId}`}>
             {titleOf(session)}
@@ -677,6 +677,7 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
   const card = (session: SessionSummary) => (
     <NeedsYouCard
       session={session}
+      active={activePath === `/s/${session.sessionId}`}
       favorite={favorites.get(session.sessionId)}
       now={now}
       snippet={snippets.get(session.sessionId)}
@@ -684,8 +685,16 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
       key={session.sessionId}
     />
   );
-  // A search hit that waits for the owner can be answered where it is listed.
-  const hit = (session: SessionSummary) => (needsYou(session) ? card(session) : row(session));
+  // A search hit that waits for the owner can be answered where it is listed, over its subagents and workflow runs.
+  const hit = (session: SessionSummary) =>
+    needsYou(session) ? (
+      <div className="row-group" key={session.sessionId}>
+        {card(session)}
+        <SessionChildren session={session} activePath={activePath} now={now} />
+      </div>
+    ) : (
+      row(session)
+    );
 
   // A search shows every hit, so nothing folds until it is cleared.
   const keepOpen = searching ? (event: MouseEvent) => event.preventDefault() : undefined;
