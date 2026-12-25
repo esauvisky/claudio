@@ -70,6 +70,15 @@ describe('snippetOf', () => {
     expect(snippetOf(messages, 'redis nothing')).toBeNull();
   });
 
+  it('takes Latin letters with or without their accents, and other scripts as typed', () => {
+    expect(snippetOf(['regar com água'], 'agua')).toEqual(['regar com ', 'água', '']);
+    expect(snippetOf(['SÃO três'], 'sao tres')).toEqual(['', 'SÃO', ' ', 'três', '']);
+    expect(snippetOf(['um cafe\u0301 frio'], 'café')).toEqual(['um ', 'cafe\u0301', ' frio']);
+    expect(snippetOf(['мой ёж'], 'мой ёж')).toEqual(['', 'мой', ' ', 'ёж', '']);
+    expect(snippetOf(['мой ёж'], 'мои')).toBeNull();
+    expect(snippetOf(['한글 がく'], '한글 がく')).toEqual(['', '한글', ' ', 'がく', '']);
+  });
+
   it('cuts a long message around the first matched word and marks the cuts', () => {
     const [head, word, tail] = snippetOf([`${'a '.repeat(100)}needle\n\n${'b '.repeat(100)}`], 'needle')!;
     expect(head).toBe(`…${'a '.repeat(15)}`);

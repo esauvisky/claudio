@@ -90,15 +90,29 @@ export async function readMessages(path: string, entry: MessageText): Promise<vo
   }
 }
 
+// The Latin letters that carry accents.
+const ACCENTED = [...Array(0x250 - 0xc0).keys()].map((i) => 0xc0 + i).concat([...Array(0x100).keys()].map((i) => 0x1e00 + i));
+
+// A pattern for one character of a query that also takes it with an accent, written as one character or two.
+function anyAccent(char: string): string {
+  const forms = String.fromCharCode(...ACCENTED.filter((code) => String.fromCharCode(code).normalize('NFD')[0]!.toLowerCase() === char.toLowerCase()));
+  const one = forms.length === 0 ? char.replace(/[.*+?^${}()|[\]\\]/, '\\$&') : `[${char}${forms}]`;
+  return `${one}[\\u0300-\\u036f]*`;
+}
+
 // An excerpt of the newest message that holds every word of the query, cut into pieces of which every second one is
 // a matched word. Null when no single message holds them all.
 export function snippetOf(messages: string[], query: string): string[] | null {
+  // Accents on Latin letters do not count. Other scripts are left as typed: their marks make other letters.
   // The longest first, so a word that is part of another does not split it.
   const words = query
+    .normalize('NFD')
+    .replace(/(\p{Script=Latin})[\u0300-\u036f]+/gu, '$1')
+    .normalize('NFC')
     .split(/\s+/)
     .filter((word) => word.length > 0)
     .sort((a, b) => b.length - a.length)
-    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    .map((word) => Array.from(word, anyAccent).join(''));
   const each = words.map((word) => new RegExp(word, 'iu'));
   const message = messages.findLast((text) => each.every((word) => word.test(text)));
   if (message === undefined) return null;
