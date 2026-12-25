@@ -4,7 +4,7 @@ import { Fields, Markdown, type OpenImage, optionHtml } from './Conversation.js'
 
 export type Request = Extract<DaemonMessage, { type: 'request' }>;
 
-type Question = {
+export type Question = {
   question: string;
   header: string;
   multiSelect: boolean;

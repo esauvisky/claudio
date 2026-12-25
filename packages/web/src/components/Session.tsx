@@ -12,10 +12,11 @@ import type {
   SlashCommand,
 } from '@claudio/protocol';
 import { api } from '../api.js';
-import { type ChatItem, type Step, type StreamEvent, type Task, type WritingBlock, agentOf, answeringEffort, answeringModel, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, foldableTurns, groupTurns, orderItems, toChatItem, toSegments, upsertItem } from '../chat.js';
+import { type ChatItem, type Step, type StreamEvent, type Task, type WritingBlock, agentOf, answeringEffort, answeringModel, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, foldableTurns, groupTurns, orderItems, stepsOf, toChatItem, toSegments, upsertItem } from '../chat.js';
 import { ArrowDownIcon, BackIcon, BranchIcon, FoldIcon, MoreIcon, TerminalIcon, UnfoldIcon } from '../icons.js';
 import { Link, navigate } from '../nav.js';
 import { useFavorites } from '../prefs.js';
+import { useHeldView } from '../scroll.js';
 import { ago, useNow } from '../time.js';
 import { Connection } from '../ws.js';
 import BtwDialog, { type BtwState } from './BtwDialog.js';
@@ -129,6 +130,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   const shown = useRef<ChatItem[]>([]);
   const chat = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
+  const heldView = useHeldView(chat);
   // Stored history comes first (negative integer places). Live/replayed items keep their arrival order (with a
   // reply being written placed where its stream began, above a prompt sent mid-stream) and anchor before any
   // matched stored item that followed them in the replay buffer.
@@ -267,7 +269,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
         const kept = new Set(stored.map((item) => item.id));
         const removed = shown.current.slice(shown.current.findLastIndex((item) => kept.has(item.id)) + 1);
         const changing = toSegments(removed, null)
-          .flatMap((segment) => (segment.kind === 'work' ? segment.steps : []))
+          .flatMap(stepsOf)
           // A step with no call is a notification or a message that reached the turn.
           .filter((step) => step.kind === 'tool' && step.toolUseId !== null && !READ_ONLY_TOOLS.has(step.tool));
         const names = [...new Set(changing.map((step) => step.name))];
@@ -401,44 +403,51 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   }, [items, writing]);
   shown.current = ordered;
   const segments = useMemo(() => toSegments(ordered, folder), [ordered, folder]);
-  // Records where the view stands relative to the end and to a pending request; returns whether it is at the end.
+  // The card of the question or permission request Claude waits on, here or in a terminal; null when it waits on none.
+  const waitingCard = (): HTMLElement | null => chat.current!.querySelector<HTMLElement>('.request, .asked[data-waiting]');
+  // How far down the view goes to follow the conversation: to its end, but never past the first line of a request.
+  const followTop = (): number => {
+    const element = chat.current!;
+    const end = element.scrollHeight - element.clientHeight;
+    const card = waitingCard();
+    if (card === null) return end;
+    return Math.min(end, element.scrollTop + card.getBoundingClientRect().top - element.getBoundingClientRect().top - CHAT_PADDING_PX);
+  };
+
+  // Records where the view stands relative to the end and to a pending request; returns whether it follows the conversation.
   const measure = (): boolean => {
     const element = chat.current!;
     const atEnd = element.scrollHeight - element.scrollTop - element.clientHeight < STICK_TO_BOTTOM_PX;
     setAway(!atEnd);
-    const card = element.querySelector<HTMLElement>('.request');
-    setRequestOffScreen(
-      card !== null &&
-        (card.offsetTop > element.scrollTop + element.clientHeight - REQUEST_PEEK_PX ||
-          card.offsetTop + card.offsetHeight < element.scrollTop + REQUEST_PEEK_PX),
-    );
-    return atEnd;
+    const view = element.getBoundingClientRect();
+    const card = waitingCard()?.getBoundingClientRect();
+    setRequestOffScreen(card !== undefined && (card.top > view.bottom - REQUEST_PEEK_PX || card.bottom < view.top + REQUEST_PEEK_PX));
+    return atEnd || Math.abs(element.scrollTop - followTop()) < 2;
   };
 
-  // Shows as much of the conversation above the request as fits, but never at the cost of the request's first line.
-  const showRequest = (): void => {
-    const element = chat.current!;
-    const card = element.querySelector<HTMLElement>('.request')!;
-    element.scrollTop = Math.min(element.scrollHeight - element.clientHeight, card.offsetTop - CHAT_PADDING_PX);
+  const follow = (): void => {
+    chat.current!.scrollTop = followTop();
   };
+
+  const pending: Pending = state === 'running' ? 'running' : state === 'waiting' ? 'waiting' : null;
 
   useLayoutEffect(() => {
-    if (stickToBottom.current) {
-      if (requests.length > 0) showRequest();
-      else chat.current!.scrollTop = chat.current!.scrollHeight;
-    }
+    if (stickToBottom.current) follow();
+    else heldView.hold();
     measure();
-  }, [segments, requests]);
+    heldView.note();
+  }, [segments, requests, pending]);
 
   // The working line, queued prompts and notices change the height without a new segment, and so does a composer that
   // grows or a keyboard that opens: a view that follows the end keeps following it.
   useEffect(() => {
     const element = chat.current!;
     const observer = new ResizeObserver(() => {
-      if (!stickToBottom.current) return;
-      if (element.querySelector('.request') !== null) showRequest();
-      else element.scrollTop = element.scrollHeight;
-      measure();
+      if (stickToBottom.current) {
+        follow();
+        measure();
+      }
+      heldView.note();
     });
     observer.observe(element);
     observer.observe(element.querySelector('.column')!);
@@ -510,7 +519,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
 
   const jumpToLatest = (): void => {
     stickToBottom.current = true;
-    chat.current!.scrollTop = chat.current!.scrollHeight;
+    follow();
   };
 
   // Unfolds the rows that hold a step and opens the step itself, then brings it into view.
@@ -521,6 +530,8 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
     // A workflow's card has no fold of its own.
     if (own !== null) own.open = true;
     stickToBottom.current = false;
+    // What is read now is the step, not what stood at the top before the rows unfolded.
+    heldView.note();
     row.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
@@ -531,7 +542,6 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
     setTimeout(() => setCopied(false), COPIED_MS);
   };
 
-  const pending: Pending = state === 'running' ? 'running' : state === 'waiting' ? 'waiting' : null;
   const held = owner === 'terminal' && state !== 'stored' && state !== 'conflict' ? ' in a terminal' : '';
   // While Claude works a message can go two ways: into the turn now, or held until the turn ends.
   const working = owner === 'daemon' && state === 'running';
@@ -563,6 +573,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
     // Rendered at once, so the view is put right before it is painted or followed to the end.
     flushSync(() => setTurns(keys, fold));
     element.scrollTop += anchor.getBoundingClientRect().top - held;
+    heldView.note();
     // Only a view on the very end keeps following it: one merely near it, which is enough after a scroll, would be
     // pulled off the turn it holds. Said in the next frame, after that scroll's event and before the size observer.
     requestAnimationFrame(() => {
@@ -712,6 +723,21 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
     return listed === undefined ? null : `/s/${sessionId}/agent/${listed.agentId}`;
   };
 
+  const requestCard = (request: Request): ReactNode => (
+    <RequestCard
+      request={request}
+      key={request.requestId}
+      onAnswer={(result) => {
+        stickToBottom.current = true;
+        send({ type: 'answer', sessionId, requestId: request.requestId, result });
+      }}
+      onOpenImage={(src, name) => setImage({ src, name })}
+      onError={setError}
+    />
+  );
+  // The questions that stand in the conversation, each with its card in its place.
+  const asking = new Set(segments.flatMap((segment) => (segment.kind === 'question' ? [segment.step.toolUseId] : [])));
+
   return (
     <main className="session">
       <header className="session-head">
@@ -822,6 +848,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           ref={chat}
           onScroll={() => {
             stickToBottom.current = measure();
+            heldView.note();
           }}
         >
           <div className="column">
@@ -874,6 +901,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
               now={now}
               turnStartedAt={summary === undefined ? undefined : summary.turnStartedAt}
               agentPath={agentPath}
+              requests={new Map(requests.map((request) => [request.toolUseId, requestCard(request)]))}
               onEditPrompt={
                 connected && owner !== 'terminal'
                   ? (messageId, block, text) => {
@@ -890,18 +918,8 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
               onOpenImage={(src, name) => setImage({ src, name })}
               onError={setError}
             />
-            {requests.map((request) => (
-              <RequestCard
-                request={request}
-                key={request.requestId}
-                onAnswer={(result) => {
-                  stickToBottom.current = true;
-                  send({ type: 'answer', sessionId, requestId: request.requestId, result });
-                }}
-                onOpenImage={(src, name) => setImage({ src, name })}
-                onError={setError}
-              />
-            ))}
+            {/* A request whose call the conversation does not show, such as a subagent's. */}
+            {requests.filter((request) => !asking.has(request.toolUseId)).map(requestCard)}
             {queued.map((prompt) => (
               <div className="queued" key={prompt.id}>
                 <p className="said">{prompt.text.length > 0 ? prompt.text : `${prompt.attachments.length} attachments`}</p>
@@ -938,7 +956,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           </div>
         </div>
         {requestOffScreen ? (
-          <button className="button accent jump" onClick={showRequest}>
+          <button className="button accent jump" onClick={follow}>
             Claude is waiting for you. Show the request
           </button>
         ) : (

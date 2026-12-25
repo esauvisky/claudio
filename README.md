@@ -32,11 +32,11 @@ A web and phone UI for the Claude Code sessions on your computer. claudio runs a
 
 ### Conversation
 
-- **Readable replies.** Markdown with tables, highlighted code and copy buttons. Tool calls fold into one line per run of work and open to show each step with its arguments and result. Each turn shows when it ended and how long it took.
+- **Readable replies.** Markdown with tables, highlighted code and copy buttons. While Claude works, everything it says stays in view; once the answer comes, the steps and messages that led to it fold into one line that opens to all of them, in order. Each turn shows when it ended and how long it took.
 - **Folding turns.** A finished turn folds to its prompt line, one at a time or all at once from the session's header. The turn in progress stays open.
 - **Images and files.** Images Claude shows or links appear inline and open full screen. A link to a file on the computer opens it there in its default application, or in the browser when you tap it on a phone.
 - **Audio and video.** Media files a reply links or shows get a player under the text, with seeking. Nothing plays on its own, and a file the browser cannot play stays a link.
-- **Questions and permissions.** Permission requests (allow once, always allow, deny) and Claude's questions appear as cards you can answer from any device. When Claude attaches a preview to its options, the card shows it. Answers you have not sent yet are kept when you leave the session.
+- **Questions and permissions.** Permission requests (allow once, always allow, deny) and Claude's questions appear as cards you can answer from any device. When Claude attaches a preview to its options, the card shows it. An answered question stays where it was asked, with your answer. Answers you have not sent yet are kept when you leave the session.
 - **Queue or send now.** While Claude works, a message can be queued for when the turn ends, or sent now so Claude reads it at its next step. A queued message can be taken back and edited.
 - **Edit and fork.** Editing one of your messages cuts the session there and sends the new text in its place. One of Claude's replies can be rewritten too, and Claude reads the new text from then on. `/retry [new text]` runs your last prompt again, or the new text with the same attachments. `/fork [prompt]` copies the session into a new one, opens it and sends it the prompt, while the original goes on. The two link to each other.
 - **Attachments.** Attach or paste files and images. They appear in the prompt as `[Image #n]` and `[File #n]` tokens, with a thumbnail for each image.

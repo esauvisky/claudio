@@ -1,11 +1,14 @@
 export type Picture = { src: string };
 
+// What the owner answered to each question of an AskUserQuestion call, by the question's text.
+export type Answers = Record<string, string>;
+
 export type ChatBlock =
   | { type: 'text'; text: string }
   | { type: 'thinking'; text: string }
   | { type: 'image'; picture: Picture }
   | { type: 'tool_use'; id: string; name: string; args: Record<string, unknown>; input: string; preview: string }
-  | { type: 'tool_result'; toolUseId: string; text: string; pictures: Picture[]; isError: boolean }
+  | { type: 'tool_result'; toolUseId: string; text: string; pictures: Picture[]; isError: boolean; answers?: Answers }
   | { type: 'other'; label: string };
 
 export type MessageOrigin =
@@ -56,6 +59,9 @@ type RawMessage = {
   parent_tool_use_id?: string | null;
   origin?: MessageOrigin;
   local_command_source?: string;
+  // The result of a tool call as Claude Code keeps it, under one name on the live stream and another in a transcript.
+  tool_use_result?: unknown;
+  toolUseResult?: unknown;
 };
 
 // The tool claudio gives every session it runs, so Claude can put an image in front of the owner.
@@ -167,6 +173,24 @@ export function activityWords(tool: string, target: string): string {
   return `${toolLabel(tool)} ${target}`.trim();
 }
 
+// The answers a message carries; undefined on any message that is not the result of a question.
+function answersIn(message: RawMessage): Answers | undefined {
+  const result = (message.tool_use_result ?? message.toolUseResult) as
+    | { questions?: unknown; answers?: Answers; annotations?: Record<string, { notes?: string }> }
+    | string
+    | null
+    | undefined;
+  if (typeof result !== 'object' || result === null || result.questions === undefined || result.answers === undefined) return undefined;
+  const { answers, annotations } = result;
+  return Object.fromEntries(
+    Object.entries(answers).map(([question, answer]) => {
+      const notes = annotations?.[question]?.notes;
+      if (notes === undefined) return [question, answer];
+      return [question, answer === '(notes only)' ? notes : `${answer}\n${notes}`];
+    }),
+  );
+}
+
 function toBlock(block: RawBlock): ChatBlock {
   switch (block.type) {
     case 'text':
@@ -207,7 +231,11 @@ export function toChatItem(raw: unknown, receivedAt?: number): ChatItem | null {
   if (message.isMeta === true || message.isSidechain === true || message.isSynthetic === true) return null;
   if (typeof message.parent_tool_use_id === 'string') return null;
   const content = message.message.content;
-  const blocks: ChatBlock[] = typeof content === 'string' ? [{ type: 'text', text: content }] : content.map(toBlock);
+  const answers = answersIn(message);
+  const blocks: ChatBlock[] =
+    typeof content === 'string'
+      ? [{ type: 'text', text: content }]
+      : content.map(toBlock).map((block) => (block.type === 'tool_result' && answers !== undefined ? { ...block, answers } : block));
   // Stored transcript rows carry ISO timestamps; live SDK messages carry one once stamped by the daemon (receivedAt covers live arrivals before restart).
   const at = typeof message.timestamp === 'string' ? Date.parse(message.timestamp) : receivedAt;
   const localCommand = typeof message.local_command_source === 'string';
@@ -338,7 +366,8 @@ export type Step = {
   // The thinking text, or the arguments as they stream in.
   input: string;
   // null while the tool has not answered, and for thinking, which has no result.
-  result: { text: string; pictures: Picture[]; isError: boolean } | null;
+  // `answers` is set on the result of a question the owner was asked, empty when none came in time.
+  result: { text: string; pictures: Picture[]; isError: boolean; answers?: Answers } | null;
 };
 
 // The conversation as it is read: what the user said, what Claude said, and the work in between as one run.
@@ -347,11 +376,19 @@ export type SaidAttachment = { name: string; picture: Picture | null };
 
 export type Segment =
   | { kind: 'said'; key: string; text: string; attachments: SaidAttachment[]; at?: number }
-  // `interim` is set on what Claude said on the way: it went on to think or to call a tool after it.
-  | { kind: 'reply'; key: string; text: string; interim: boolean; at?: number }
+  // `interim` is set on what Claude said on the way: it went on to think or to call a tool after it. `newest` is set
+  // on what it said last, with nothing after it: the answer, once the turn is over.
+  | { kind: 'reply'; key: string; text: string; interim: boolean; newest: boolean; at?: number }
   | { kind: 'note'; key: string; label: string }
   // `at` is when the run last moved: its latest call or result.
-  | { kind: 'work'; key: string; steps: Step[]; at?: number };
+  | { kind: 'work'; key: string; steps: Step[]; at?: number }
+  // An AskUserQuestion call, which stands where it was made and splits the work around it.
+  | { kind: 'question'; key: string; step: Step; at?: number };
+
+export function stepsOf(segment: Segment): Step[] {
+  if (segment.kind === 'work') return segment.steps;
+  return segment.kind === 'question' ? [segment.step] : [];
+}
 
 function xmlTag(text: string, tag: string): string | null {
   const open = `<${tag}>`;
@@ -414,8 +451,8 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
   const prefix = folder === null || folder.length === 0 ? null : `${folder}/`;
   const segments: Segment[] = [];
   const stepsById = new Map<string, Step>();
-  // The run each tool call is in, so its result moves that run's time.
-  const workById = new Map<string, Extract<Segment, { kind: 'work' }>>();
+  // The run or question each tool call is in, so its result moves that one's time.
+  const holderById = new Map<string, Extract<Segment, { kind: 'work' | 'question' }>>();
   // The replies since Claude was last prompted or last did something. A task notification or a peer's message prompts
   // it too, so the answer it had finished before one stays an answer.
   let openReplies: Array<Extract<Segment, { kind: 'reply' }>> = [];
@@ -456,11 +493,13 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
               if (clean.length > 0) segments.push({ kind: 'note', key, label: clean });
               return;
             }
-            const reply: Extract<Segment, { kind: 'reply' }> = { kind: 'reply', key, text: block.text, interim: false, at: item.at };
+            const reply: Extract<Segment, { kind: 'reply' }> = { kind: 'reply', key, text: block.text, interim: false, newest: false, at: item.at };
             segments.push(reply);
             openReplies.push(reply);
             return;
           }
+          // Claude Code's own mark of a stopped turn: what Claude had said by then is no answer.
+          if (block.text.startsWith('[Request interrupted by user')) markInterim();
           openReplies = [];
           if (item.origin !== undefined && item.origin.kind === 'task-notification') {
             addStep(taskNotificationStep(key, block.text), item.at);
@@ -558,11 +597,17 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
             result: null,
           };
           stepsById.set(block.id, step);
-          workById.set(block.id, addStep(step, item.at));
+          if (block.name === 'AskUserQuestion') {
+            const question: Extract<Segment, { kind: 'question' }> = { kind: 'question', key, step, at: item.at };
+            segments.push(question);
+            holderById.set(block.id, question);
+            return;
+          }
+          holderById.set(block.id, addStep(step, item.at));
           return;
         }
         case 'tool_result': {
-          const result = { text: block.text, pictures: block.pictures, isError: block.isError };
+          const result = { text: block.text, pictures: block.pictures, isError: block.isError, answers: block.answers };
           const step = stepsById.get(block.toolUseId);
           // The call is missing when a client joins mid-turn and the replay starts after it.
           if (step === undefined) {
@@ -570,7 +615,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
             return;
           }
           step.result = result;
-          if (item.at !== undefined) workById.get(block.toolUseId)!.at = item.at;
+          if (item.at !== undefined) holderById.get(block.toolUseId)!.at = item.at;
           return;
         }
         case 'other':
@@ -578,6 +623,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
       }
     });
   }
+  for (const reply of openReplies) reply.newest = true;
   return segments;
 }
 
@@ -596,7 +642,7 @@ export function agentOf(step: Step): string | null {
 // The steps since the user last spoke: the work of the turn in progress, or of the last one.
 export function currentTurnSteps(segments: Segment[]): Step[] {
   const lastSaid = segments.findLastIndex((segment) => segment.kind === 'said');
-  return segments.slice(lastSaid + 1).flatMap((segment) => (segment.kind === 'work' ? segment.steps : []));
+  return segments.slice(lastSaid + 1).flatMap(stepsOf);
 }
 
 export type WorkflowPhase = {
@@ -690,7 +736,7 @@ export function groupTurns(segments: Segment[]): TurnGroup[] {
       groups.push(current);
     }
     current.segments.push(segment);
-    if ((segment.kind === 'reply' || segment.kind === 'work') && segment.at !== undefined) {
+    if (segment.kind !== 'note' && segment.at !== undefined) {
       if (current.startedAt === undefined) current.startedAt = segment.at;
       // A call's result can arrive after text that follows the call.
       current.endedAt = current.endedAt === undefined ? segment.at : Math.max(current.endedAt, segment.at);
@@ -705,6 +751,41 @@ export function groupTurns(segments: Segment[]): TurnGroup[] {
   return groups;
 }
 
+type Reply = Extract<Segment, { kind: 'reply' }>;
+
+// The way to an answer, folded: the steps and what Claude said between them, in the order they came.
+export type Trail = { kind: 'trail'; key: string; parts: Array<{ kind: 'step'; step: Step } | { kind: 'said'; reply: Reply }> };
+
+// What each turn shows. Once Claude has answered, everything on the way to that answer folds into a trail; a question
+// stays, with a trail before it and another after it. Until then, and in a turn that ended with no answer, all of it
+// stands as it came. While `working`, what Claude said last is not an answer yet: it may go on after it. `settled`
+// holds the replies that ended a turn before: one stays an answer when a background task sets Claude to work again.
+export function foldTrails(turns: TurnGroup[], working: boolean, settled: ReadonlySet<string>): Array<Array<Segment | Trail>> {
+  const answer = turns
+    .flatMap((turn) => turn.segments)
+    .findLastIndex((segment) => segment.kind === 'reply' && !segment.interim && (!working || !segment.newest || settled.has(segment.key)));
+  let index = 0;
+  return turns.map((turn) => {
+    const shown: Array<Segment | Trail> = [];
+    for (const segment of turn.segments) {
+      const before = index < answer;
+      index += 1;
+      if (!before || !(segment.kind === 'work' || (segment.kind === 'reply' && segment.interim))) {
+        shown.push(segment);
+        continue;
+      }
+      let trail = shown.at(-1);
+      if (trail === undefined || trail.kind !== 'trail') {
+        trail = { kind: 'trail', key: `trail:${segment.key}`, parts: [] };
+        shown.push(trail);
+      }
+      if (segment.kind === 'reply') trail.parts.push({ kind: 'said', reply: segment });
+      else trail.parts.push(...segment.steps.map((step) => ({ kind: 'step' as const, step })));
+    }
+    return shown;
+  });
+}
+
 // The turns that can be folded to their prompt line, by key, each with how much it holds: a fold lasts until its turn
 // gets more. A turn still going is left out, so what Claude is doing cannot be folded away: the last one, one with a
 // call that has not answered, and one a reply is being written into, which can be above a prompt sent mid-stream.
@@ -712,7 +793,7 @@ export function foldableTurns(turns: TurnGroup[], working: boolean): Map<string,
   const foldable = new Map<string, number>();
   turns.forEach((turn, index) => {
     if (turn.segments[0]!.kind !== 'said') return;
-    const steps = turn.segments.flatMap((segment) => (segment.kind === 'work' ? segment.steps : []));
+    const steps = turn.segments.flatMap(stepsOf);
     const going =
       working &&
       (index === turns.length - 1 ||

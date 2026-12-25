@@ -1716,6 +1716,11 @@ textarea:disabled {
   color: var(--ink);
 }
 
+/* What Claude said between the steps, in line with their text. */
+.work-group .tools > .reply {
+  padding: 6px 11px;
+}
+
 .work-tools {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -2596,9 +2601,10 @@ textarea:disabled {
   overflow-wrap: anywhere;
 }
 
-/* Questions and permission requests: a card at the end of the conversation until answered */
+/* Questions and permission requests. A question stays where Claude asked it, once answered with the answer alone. */
 
-.request {
+.request,
+.asked {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
@@ -2747,6 +2753,72 @@ textarea:disabled {
 /* A sketch is drawn in columns: it scrolls sideways and never wraps. */
 .preview pre {
   overflow-x: auto;
+  font-family: var(--mono);
+  font-size: var(--t-xs);
+  line-height: 1.4;
+}
+
+/* The answer is what the owner reads the card for: in full ink, on the line of its mark. */
+.asked-answer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 8px;
+  font-weight: 600;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.asked-answer > svg {
+  height: 1.5em;
+  color: var(--accent-text);
+}
+
+.asked-others {
+  color: var(--soft);
+  font-size: var(--t-sm);
+}
+
+.asked-others > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  list-style: none;
+}
+
+.asked-others > summary::-webkit-details-marker {
+  display: none;
+}
+
+.asked-others > summary:hover {
+  color: var(--ink);
+}
+
+.asked-others[open] > summary .tool-chevron {
+  rotate: 90deg;
+}
+
+.asked-others ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.asked-others li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.asked-others .option-desc {
+  grid-column: auto;
+}
+
+.asked-others pre {
+  overflow-x: auto;
+  margin-top: 4px;
   font-family: var(--mono);
   font-size: var(--t-xs);
   line-height: 1.4;

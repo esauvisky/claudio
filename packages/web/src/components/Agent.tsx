@@ -5,6 +5,7 @@ import { type ChatItem, type Task, answeringModel, toChatItem, toSegments, upser
 import { BackIcon, ChevronIcon } from '../icons.js';
 import { Link } from '../nav.js';
 import { useNow } from '../time.js';
+import { useHeldView } from '../scroll.js';
 import { Connection } from '../ws.js';
 import Conversation from './Conversation.js';
 import ImageViewer, { type ViewedImage } from './ImageViewer.js';
@@ -50,6 +51,7 @@ export default function Agent({ sessionId, agentId, runId, parent }: Props) {
   const now = useNow(30_000);
   const chat = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
+  const heldView = useHeldView(chat);
 
   useEffect(() => {
     const historyUrl =
@@ -93,12 +95,15 @@ export default function Agent({ sessionId, agentId, runId, parent }: Props) {
   const folder = parent === undefined ? null : parent.cwd;
   const segments = useMemo(() => toSegments(items, folder), [items, folder]);
 
-  useLayoutEffect(() => {
-    if (stickToBottom.current) chat.current!.scrollTop = chat.current!.scrollHeight;
-  }, [segments]);
-
   const agent = findAgent(parent, agentId, runId);
   const running = agent !== undefined && agent.running;
+
+  useLayoutEffect(() => {
+    if (stickToBottom.current) chat.current!.scrollTop = chat.current!.scrollHeight;
+    else heldView.hold();
+    heldView.note();
+  }, [segments, running]);
+
   const workflow = runId === null || parent === undefined || parent.workflows === undefined ? undefined : parent.workflows.find((run) => run.runId === runId);
 
   const title = agent !== undefined ? agent.label : agentId;
@@ -137,6 +142,7 @@ export default function Agent({ sessionId, agentId, runId, parent }: Props) {
           onScroll={() => {
             const element = chat.current!;
             stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < STICK_TO_BOTTOM_PX;
+            heldView.note();
           }}
         >
           <div className="column">

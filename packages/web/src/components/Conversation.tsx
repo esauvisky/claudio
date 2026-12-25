@@ -3,10 +3,11 @@ import DOMPurify from 'dompurify';
 import hljs from 'highlight.js/lib/common';
 import { type Token, marked } from 'marked';
 import { postJson } from '../api.js';
-import { type Picture, type Segment, type Step, type Task, type TurnGroup, activityName, activityWords, currentTurnSteps, groupTurns } from '../chat.js';
+import { type Picture, type Segment, type Step, type Task, type Trail, type TurnGroup, activityName, activityWords, currentTurnSteps, foldTrails, groupTurns, stepsOf } from '../chat.js';
 import { CheckIcon, ChevronIcon, CopyIcon, PencilIcon } from '../icons.js';
 import { Link } from '../nav.js';
 import { clock, fullTime, shortDuration, stamp, useNow } from '../time.js';
+import AskedCard from './AskedCard.js';
 import WorkflowCard from './WorkflowCard.js';
 
 const COPIED_MS = 2000;
@@ -318,12 +319,15 @@ const META_HALF_PX = 20;
 // A message with its time and its actions. Where nothing hovers they are off the screen, and dragging the message to the
 // left brings them in at the height of the finger, until a tap elsewhere. A tap on the owner's bubble does the same.
 function Message({
+  anchor,
   className,
   metaClassName,
   meta,
   tapOpens,
   children,
 }: {
+  // The key the view holds its place by.
+  anchor: string;
   className: string;
   metaClassName: string;
   meta: ReactNode;
@@ -363,6 +367,7 @@ function Message({
     <div
       ref={row}
       className={className}
+      data-anchor={anchor}
       data-dragging={dragging || undefined}
       style={{ '--slide': `${-slide}px`, '--slide-at': `${height}px` } as CSSProperties}
       onPointerDown={(event) => {
@@ -589,32 +594,53 @@ function ShownImage({ step, onOpenImage }: { step: Step; onOpenImage: OpenImage 
   );
 }
 
-// A finished run of work, folded into one line: how many steps, which tools, how many failed, and how many
-// tasks its steps started are still running, since those can outlast it. Opens to the rows.
+// Workflows and shown images stand on their own, outside the line a run of work folds into.
+function inFold(step: Step): boolean {
+  return step.kind !== 'image' && step.tool !== 'Workflow';
+}
+
+function foldedParts(trail: Trail): Trail['parts'] {
+  return trail.parts.filter((part) => part.kind === 'said' || inFold(part.step));
+}
+
+// A finished run of work, folded into one line: how many steps, which tools, how many messages between them, how many
+// failed, and how many tasks its steps started are still running, since those can outlast it. Opens to all of it, in order.
 function WorkGroup({
+  anchor,
   steps,
+  messages,
   tasks,
   turnMeta,
-  agentPath,
-  onOpenImage,
+  children,
 }: {
+  anchor: string;
   steps: Step[];
+  messages: number;
   tasks: Map<string, Task>;
   turnMeta?: { endedAt?: number; durationMs?: number; now: number };
-  agentPath: AgentPath;
-  onOpenImage: OpenImage;
+  children: ReactNode;
 }) {
   const byName = Map.groupBy(steps, (step) => step.name);
   const failed = steps.filter((step) => step.result !== null && step.result.isError).length;
   const running = steps.filter((step) => taskOf(step, tasks)?.status === 'running').length;
   return (
-    <details className="turn work-group">
+    <details className="turn work-group" data-anchor={anchor}>
       <summary>
         <span className="work-label">
-          <span>
-            {steps.length} {steps.length === 1 ? 'step' : 'steps'}
-          </span>
-          <span className="work-tools"> · {[...byName].map(([name, list]) => (list.length === 1 ? name : `${name} ${list.length}`)).join(' · ')}</span>
+          {steps.length > 0 && (
+            <>
+              <span>
+                {steps.length} {steps.length === 1 ? 'step' : 'steps'}
+              </span>
+              <span className="work-tools"> · {[...byName].map(([name, list]) => (list.length === 1 ? name : `${name} ${list.length}`)).join(' · ')}</span>
+            </>
+          )}
+          {messages > 0 && (
+            <span>
+              {steps.length > 0 && ' · '}
+              {messages} {messages === 1 ? 'message' : 'messages'}
+            </span>
+          )}
           {failed > 0 && <span className="turn-failed"> · {failed} failed</span>}
           {running > 0 && <span className="turn-running"> · {running} running</span>}
         </span>
@@ -634,11 +660,7 @@ function WorkGroup({
         )}
         <ChevronIcon className="tool-chevron" />
       </summary>
-      <div className="tools">
-        {steps.map((step) => (
-          <ToolRow step={step} task={taskOf(step, tasks)} pending={null} agentPath={agentPath(step)} onOpenImage={onOpenImage} key={step.key} />
-        ))}
-      </div>
+      <div className="tools">{children}</div>
     </details>
   );
 }
@@ -668,12 +690,14 @@ function TurnBlock({
     );
   }
   const steps = turn.segments.flatMap((segment) => (segment.kind === 'work' ? segment.steps : []));
+  const questions = turn.segments.filter((segment) => segment.kind === 'question').length;
   const replies = turn.segments.filter((segment) => segment.kind === 'reply').length;
   const notes = turn.segments.filter((segment) => segment.kind === 'note').length;
   const failed = steps.filter((step) => step.result !== null && step.result.isError).length;
   const running = steps.filter((step) => taskOf(step, tasks)?.status === 'running').length;
   const held = [
     steps.length > 0 && `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`,
+    questions > 0 && `${questions} ${questions === 1 ? 'question' : 'questions'}`,
     replies > 0 && `${replies} ${replies === 1 ? 'reply' : 'replies'}`,
     notes > 0 && `${notes} ${notes === 1 ? 'note' : 'notes'}`,
   ].filter((part) => part !== false);
@@ -748,7 +772,7 @@ export function RunningTray({
   agentPath: AgentPath;
   onShowStep: (key: string) => void;
 }) {
-  const running = segments.flatMap((segment) => (segment.kind === 'work' ? segment.steps : [])).filter((step) => taskOf(step, tasks)?.status === 'running');
+  const running = segments.flatMap(stepsOf).filter((step) => taskOf(step, tasks)?.status === 'running');
   if (pending !== 'running' && running.length === 0) return null;
   return (
     <div className="running-tray">
@@ -807,6 +831,8 @@ type Props = {
   loaded: boolean;
   now: number;
   turnStartedAt: number | undefined;
+  // The cards of the questions that wait for an answer here, by the tool call that asks; none where nobody can answer.
+  requests?: ReadonlyMap<string, ReactNode>;
   // Null while a prompt cannot be edited: the computer is not connected, a terminal holds the session, or this is a
   // workflow agent's transcript.
   onEditPrompt: EditMessage | null;
@@ -827,6 +853,7 @@ export default function Conversation({
   loaded,
   now,
   turnStartedAt,
+  requests,
   onEditPrompt,
   onEditReply,
   agentPath,
@@ -834,6 +861,12 @@ export default function Conversation({
   onError,
 }: Props) {
   const turns = useMemo(() => groupTurns(segments), [segments]);
+  // The replies that ended a turn on this page.
+  const settled = useRef(new Set<string>());
+  const shown = useMemo(() => {
+    if (pending === null) for (const segment of segments) if (segment.kind === 'reply' && segment.newest) settled.current.add(segment.key);
+    return foldTrails(turns, pending !== null, settled.current);
+  }, [turns, segments, pending]);
   // The key of the segment being edited.
   const [editing, setEditing] = useState<string | null>(null);
   // The key of the segment whose edit was just cancelled: its Edit button takes the focus back.
@@ -861,6 +894,82 @@ export default function Conversation({
 
   const lastSegmentKey = segments.at(-1)?.key;
 
+  const replyRow = (segment: Extract<Segment, { kind: 'reply' }>): ReactNode => {
+    if (editing === segment.key && onEditReply !== null) {
+      const { messageId, block } = messageOf(segment.key);
+      return (
+        <EditBox
+          key={segment.key}
+          initial={segment.text}
+          note="Rewrites this reply in the session. Claude reads the new text from the next turn on."
+          onCancel={() => {
+            setEditing(null);
+            setCancelled(segment.key);
+          }}
+          onSave={(text) => {
+            setEditing(null);
+            onEditReply(messageId, block, text);
+          }}
+        />
+      );
+    }
+    return (
+      <Message
+        key={segment.key}
+        anchor={segment.key}
+        className={segment.interim ? 'reply interim' : 'reply'}
+        metaClassName="reply-actions"
+        tapOpens={false}
+        meta={
+          <>
+            {segment.at !== undefined && (
+              <time
+                className="message-time"
+                dateTime={new Date(segment.at).toISOString()}
+                title={fullTime(segment.at)}
+              >
+                {stamp(segment.at, now)}
+              </time>
+            )}
+            {onEditReply !== null && (
+              <EditButton
+                label="Edit this reply"
+                takeFocus={cancelled === segment.key}
+                onTookFocus={() => setCancelled(null)}
+                onClick={() => setEditing(segment.key)}
+              />
+            )}
+            <CopyText text={segment.text} label="Copy this reply" />
+          </>
+        }
+      >
+        <Markdown
+          text={segment.text}
+          writing={segment.key.startsWith('writing:')}
+          sessionId={sessionId}
+          onOpenImage={onOpenImage}
+          onError={onError}
+        />
+      </Message>
+    );
+  };
+
+  // What of a run of work stands outside its folded line, under it.
+  const apartRows = (steps: Step[]): ReactNode => (
+    <>
+      {steps
+        .filter((step) => step.tool === 'Workflow')
+        .map((step) => (
+          <WorkflowCard sessionId={sessionId} step={step} task={taskOf(step, tasks)} now={now} key={step.key} />
+        ))}
+      {steps
+        .filter((step) => step.kind === 'image')
+        .map((step) => (
+          <ShownImage step={step} onOpenImage={onOpenImage} key={step.key} />
+        ))}
+    </>
+  );
+
   return (
     <>
       {turns.map((turn, turnIndex) => {
@@ -869,16 +978,14 @@ export default function Conversation({
         const unfinished =
           pending !== null &&
           (turnIndex === turns.length - 1 ||
-            turn.segments.some((seg) => seg.kind === 'work' && seg.steps.some((step) => step.kind !== 'thinking' && step.result === null)));
-        // Identify the last finished work-group in this turn that has regular (non-image, non-workflow) steps,
-        // so it can carry the turn's finish time and duration on its own line with zero extra height.
+            turn.segments.flatMap(stepsOf).some((step) => step.kind !== 'thinking' && step.result === null));
+        // The last folded run of work in this turn carries the turn's finish time and duration on its own line, with
+        // zero extra height.
         let lastWorkKey: string | null = null;
-        for (const seg of turn.segments) {
-          if (seg.kind !== 'work') continue;
-          const own = seg.key === lastSegmentKey ? pending : null;
-          if (own !== null) continue;
-          const regular = seg.steps.filter((s) => s.kind !== 'image' && s.tool !== 'Workflow');
-          if (regular.length > 0) lastWorkKey = seg.key;
+        for (const piece of shown[turnIndex]!) {
+          if (piece.kind === 'trail' ? foldedParts(piece).length > 0 : piece.kind === 'work' && piece.steps.some(inFold) && !(piece.key === lastSegmentKey && pending !== null)) {
+            lastWorkKey = piece.key;
+          }
         }
         if (unfinished) lastWorkKey = null;
         const showDurationOnUser = !unfinished && lastWorkKey === null && turn.durationMs !== undefined;
@@ -887,7 +994,7 @@ export default function Conversation({
 
         return (
           <TurnBlock turn={turn} folding={folding} tasks={tasks} now={now} key={turn.key}>
-            {turn.segments.map((segment) => {
+            {shown[turnIndex]!.map((segment) => {
               switch (segment.kind) {
                 case 'said': {
                   const titleParts: string[] = [];
@@ -916,6 +1023,7 @@ export default function Conversation({
                   return (
                     <Message
                       key={segment.key}
+                      anchor={segment.key}
                       className="said-row"
                       metaClassName="said-meta"
                       tapOpens
@@ -1004,105 +1112,78 @@ export default function Conversation({
                     </Message>
                   );
                 }
-                case 'reply': {
-                  if (editing === segment.key && onEditReply !== null) {
-                    const { messageId, block } = messageOf(segment.key);
-                    return (
-                      <EditBox
-                        key={segment.key}
-                        initial={segment.text}
-                        note="Rewrites this reply in the session. Claude reads the new text from the next turn on."
-                        onCancel={() => {
-                          setEditing(null);
-                          setCancelled(segment.key);
-                        }}
-                        onSave={(text) => {
-                          setEditing(null);
-                          onEditReply(messageId, block, text);
-                        }}
-                      />
-                    );
-                  }
-                  return (
-                    <Message
-                      key={segment.key}
-                      className={segment.interim ? 'reply interim' : 'reply'}
-                      metaClassName="reply-actions"
-                      tapOpens={false}
-                      meta={
-                        <>
-                          {segment.at !== undefined && (
-                            <time
-                              className="message-time"
-                              dateTime={new Date(segment.at).toISOString()}
-                              title={fullTime(segment.at)}
-                            >
-                              {stamp(segment.at, now)}
-                            </time>
-                          )}
-                          {onEditReply !== null && (
-                            <EditButton
-                              label="Edit this reply"
-                              takeFocus={cancelled === segment.key}
-                              onTookFocus={() => setCancelled(null)}
-                              onClick={() => setEditing(segment.key)}
-                            />
-                          )}
-                          <CopyText text={segment.text} label="Copy this reply" />
-                        </>
-                      }
-                    >
-                      <Markdown
-                        text={segment.text}
-                        writing={segment.key.startsWith('writing:')}
-                        sessionId={sessionId}
-                        onOpenImage={onOpenImage}
-                        onError={onError}
-                      />
-                    </Message>
-                  );
-                }
+                case 'reply':
+                  return replyRow(segment);
                 case 'note':
                   return (
                     <p className="quiet note" key={segment.key}>
                       {segment.label}
                     </p>
                   );
+                case 'question': {
+                  const { step } = segment;
+                  const request = step.toolUseId === null || requests === undefined ? undefined : requests.get(step.toolUseId);
+                  if (request !== undefined) return <Fragment key={segment.key}>{request}</Fragment>;
+                  // Still being written: the working line says so.
+                  if (step.args.questions === undefined) return null;
+                  return (
+                    <AskedCard anchor={segment.key} step={step} pending={pending} sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} key={segment.key} />
+                  );
+                }
+                case 'trail': {
+                  const parts = foldedParts(segment);
+                  return (
+                    <div className="work-cluster" key={segment.key}>
+                      {parts.length > 0 && (
+                        <WorkGroup
+                          anchor={segment.key}
+                          steps={parts.flatMap((part) => (part.kind === 'step' ? [part.step] : []))}
+                          messages={parts.filter((part) => part.kind === 'said').length}
+                          tasks={tasks}
+                          turnMeta={segment.key === lastWorkKey ? { endedAt: turn.endedAt, durationMs: turn.durationMs, now } : undefined}
+                        >
+                          {parts.map((part) =>
+                            part.kind === 'said' ? (
+                              replyRow(part.reply)
+                            ) : (
+                              <ToolRow
+                                step={part.step}
+                                task={taskOf(part.step, tasks)}
+                                pending={null}
+                                agentPath={agentPath(part.step)}
+                                onOpenImage={onOpenImage}
+                                key={part.step.key}
+                              />
+                            ),
+                          )}
+                        </WorkGroup>
+                      )}
+                      {apartRows(segment.parts.flatMap((part) => (part.kind === 'step' ? [part.step] : [])))}
+                    </div>
+                  );
+                }
                 case 'work': {
                   const own = segment.key === lastSegmentKey ? pending : null;
-                  const steps = segment.steps.filter((step) => !(own === 'waiting' && step.name === 'Question' && step.result === null));
-                  const workflows = steps.filter((step) => step.tool === 'Workflow');
-                  const images = steps.filter((step) => step.kind === 'image');
-                  const regular = steps.filter((step) => step.kind !== 'image' && step.tool !== 'Workflow');
+                  const { steps } = segment;
 
                   if (own === null) {
+                    const regular = steps.filter(inFold);
                     return (
                       <div className="work-cluster" key={segment.key}>
                         {regular.length > 0 && (
                           <WorkGroup
+                            anchor={segment.key}
                             steps={regular}
+                            messages={0}
                             tasks={tasks}
-                            turnMeta={
-                              segment.key === lastWorkKey
-                                ? { endedAt: turn.endedAt, durationMs: turn.durationMs, now }
-                                : undefined
-                            }
-                            agentPath={agentPath}
-                            onOpenImage={onOpenImage}
-                          />
+                            turnMeta={segment.key === lastWorkKey ? { endedAt: turn.endedAt, durationMs: turn.durationMs, now } : undefined}
+                          >
+                            {regular.map((step) => (
+                              <ToolRow step={step} task={taskOf(step, tasks)} pending={null} agentPath={agentPath(step)} onOpenImage={onOpenImage} key={step.key} />
+                            ))}
+                          </WorkGroup>
                         )}
-                        {workflows.map((step) => (
-                          <WorkflowCard
-                            sessionId={sessionId}
-                            step={step}
-                            task={taskOf(step, tasks)}
-                            now={now}
-                            key={step.key}
-                          />
-                        ))}
-                        {images.map((step) => (
-                          <ShownImage step={step} onOpenImage={onOpenImage} key={step.key} />
-                        ))}
+                        {apartRows(steps)}
                       </div>
                     );
                   }
