@@ -278,9 +278,26 @@ function EditBox({ initial, note, onSave, onCancel }: { initial: string; note: s
   );
 }
 
-function EditButton({ label, onClick }: { label: string; onClick: (event: MouseEvent<HTMLButtonElement>) => void }) {
+function EditButton({
+  label,
+  takeFocus,
+  onTookFocus,
+  onClick,
+}: {
+  label: string;
+  takeFocus: boolean;
+  onTookFocus: () => void;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  // Not autoFocus: the message's strip, which slides in on focus, has its ref only once the whole message is mounted.
+  useEffect(() => {
+    if (!takeFocus) return;
+    button.current!.focus();
+    onTookFocus();
+  }, [takeFocus]);
   return (
-    <button className="copy message-edit" aria-label={label} title={label} onClick={onClick}>
+    <button ref={button} className="copy message-edit" aria-label={label} title={label} onClick={onClick}>
       <PencilIcon />
     </button>
   );
@@ -387,9 +404,9 @@ function Message({
       <div
         ref={strip}
         className={`message-meta ${metaClassName}`}
-        // Reached with a keyboard or a screen reader.
-        onFocus={() => {
-          if (!slid) setSlide(strip.current!.offsetWidth);
+        // Reached with a keyboard or a screen reader, not the focus a tap on Cancel leaves on Edit.
+        onFocus={(event) => {
+          if (!slid && event.target.matches(':focus-visible')) setSlide(strip.current!.offsetWidth);
         }}
       >
         {meta}
@@ -814,6 +831,8 @@ export default function Conversation({
   const turns = useMemo(() => groupTurns(segments), [segments]);
   // The key of the segment being edited.
   const [editing, setEditing] = useState<string | null>(null);
+  // The key of the segment whose edit was just cancelled: its Edit button takes the focus back.
+  const [cancelled, setCancelled] = useState<string | null>(null);
   // Where the mouse went down on a prompt, to tell a click from a drag that selects.
   const pressed = useRef({ x: 0, y: 0 });
 
@@ -878,7 +897,10 @@ export default function Conversation({
                         key={segment.key}
                         initial={segment.text}
                         note={`Replaces this message and drops everything after it.${pending === null ? '' : ' The turn in progress is stopped.'} Files Claude changed stay changed.`}
-                        onCancel={() => setEditing(null)}
+                        onCancel={() => {
+                          setEditing(null);
+                          setCancelled(segment.key);
+                        }}
                         onSave={(text) => {
                           setEditing(null);
                           onEditPrompt(messageId, block, text);
@@ -909,6 +931,8 @@ export default function Conversation({
                               {onEditPrompt !== null && (
                                 <EditButton
                                   label="Edit this message"
+                                  takeFocus={cancelled === segment.key}
+                                  onTookFocus={() => setCancelled(null)}
                                   onClick={(event) => {
                                     // Opened, to show what the edit is about to replace.
                                     if (folded) folding!.onFold(turn.key, false, event.currentTarget.closest<HTMLElement>('.turn-block')!);
@@ -983,7 +1007,10 @@ export default function Conversation({
                         key={segment.key}
                         initial={segment.text}
                         note="Rewrites this reply in the session. Claude reads the new text from the next turn on."
-                        onCancel={() => setEditing(null)}
+                        onCancel={() => {
+                          setEditing(null);
+                          setCancelled(segment.key);
+                        }}
                         onSave={(text) => {
                           setEditing(null);
                           onEditReply(messageId, block, text);
@@ -1008,7 +1035,14 @@ export default function Conversation({
                               {stamp(segment.at, now)}
                             </time>
                           )}
-                          {onEditReply !== null && <EditButton label="Edit this reply" onClick={() => setEditing(segment.key)} />}
+                          {onEditReply !== null && (
+                            <EditButton
+                              label="Edit this reply"
+                              takeFocus={cancelled === segment.key}
+                              onTookFocus={() => setCancelled(null)}
+                              onClick={() => setEditing(segment.key)}
+                            />
+                          )}
                           <CopyText text={segment.text} label="Copy this reply" />
                         </>
                       }
