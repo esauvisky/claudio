@@ -531,6 +531,7 @@ function ToolRow({
   task,
   pending,
   agentPath,
+  withPictures,
   onOpenImage,
 }: {
   step: Step;
@@ -538,6 +539,8 @@ function ToolRow({
   pending: Pending;
   // The page of the subagent the step started or writes to, null when it is about none.
   agentPath: string | null;
+  // False when the response shows the same images.
+  withPictures: boolean;
   onOpenImage: OpenImage;
 }) {
   const doing = task === undefined ? null : (task.summary ?? (task.status === 'running' && task.lastTool !== null ? activityName(task.lastTool) : null));
@@ -574,7 +577,7 @@ function ToolRow({
           </>
         )}
       </details>
-      {step.result !== null && step.result.pictures.length > 0 && <Thumbs pictures={step.result.pictures} name={step.name} onOpenImage={onOpenImage} />}
+      {withPictures && step.result !== null && step.result.pictures.length > 0 && <Thumbs pictures={step.result.pictures} name={step.name} onOpenImage={onOpenImage} />}
     </div>
   );
 }
@@ -610,6 +613,17 @@ function inFold(step: Step): boolean {
 
 function readImage(step: Step): boolean {
   return step.tool === 'Read' && step.result !== null && step.result.pictures.length > 0;
+}
+
+// The paths of the images a turn's response shows: with the show-image tool, or in the markdown of an answer. A path can
+// be relative to the session's folder.
+function responseImages(turn: TurnGroup): string[] {
+  return turn.segments.flatMap((segment) => {
+    if (segment.kind === 'reply' && !segment.interim) return [...segment.text.matchAll(/!\[[^\]]*\]\(<?(?:file:\/\/)?([^)>\s]+)/g)].map((match) => match[1]!);
+    return stepsOf(segment)
+      .filter((step) => step.kind === 'image' && step.result !== null && !step.result.isError)
+      .map((step) => step.args.path as string);
+  });
 }
 
 function foldedParts(trail: Trail): Trail['parts'] {
@@ -983,17 +997,9 @@ export default function Conversation({
     <AskedCard anchor={key} step={step} pending={pending} sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} key={key} />
   );
 
-  // What of a run of work stands outside its folded line, under it. The images Claude read stand there while the line is
-  // closed, and under their own rows once it is open.
+  // What of a run of work stands outside its card, under it.
   const apartRows = (steps: Step[]): ReactNode => (
     <>
-      {steps.some(readImage) && (
-        <div className="read-images">
-          {steps.filter(readImage).map((step) => (
-            <Thumbs pictures={step.result!.pictures} name={step.preview} onOpenImage={onOpenImage} key={step.key} />
-          ))}
-        </div>
-      )}
       {steps
         .filter((step) => step.tool === 'Workflow')
         .map((step) => (
@@ -1167,33 +1173,51 @@ export default function Conversation({
                 }
                 case 'trail': {
                   const parts = foldedParts(segment);
+                  const steps = parts.flatMap((part) => (part.kind === 'step' ? [part.step] : []));
+                  const inResponse = responseImages(turn);
+                  const repeated = steps.filter((step) => {
+                    if (!readImage(step)) return false;
+                    const file = step.args.file_path as string;
+                    return inResponse.some((path) => file === path || file.endsWith(`/${path}`));
+                  });
+                  const read = steps.filter((step) => readImage(step) && !repeated.includes(step));
                   return (
                     <div className="work-cluster" key={segment.key}>
                       {parts.length > 0 && (
-                        <WorkGroup
-                          anchor={segment.key}
-                          steps={parts.flatMap((part) => (part.kind === 'step' ? [part.step] : []))}
-                          messages={parts.filter((part) => part.kind === 'said').length}
-                          questions={parts.filter((part) => part.kind === 'asked').length}
-                          tasks={tasks}
-                          turnMeta={segment.key === lastWorkKey ? { endedAt: turn.endedAt, durationMs: turn.durationMs, now } : undefined}
-                        >
-                          {parts.map((part) => {
-                            if (part.kind === 'said') return replyRow(part.reply);
-                            if (part.kind === 'asked') return askedCard(part.question);
-                            if (part.step.kind === 'thinking') return thinkingRow(part.step);
-                            return (
-                              <ToolRow
-                                step={part.step}
-                                task={taskOf(part.step, tasks)}
-                                pending={null}
-                                agentPath={agentPath(part.step)}
-                                onOpenImage={onOpenImage}
-                                key={part.step.key}
-                              />
-                            );
-                          })}
-                        </WorkGroup>
+                        <div className="work-card">
+                          <WorkGroup
+                            anchor={segment.key}
+                            steps={steps}
+                            messages={parts.filter((part) => part.kind === 'said').length}
+                            questions={parts.filter((part) => part.kind === 'asked').length}
+                            tasks={tasks}
+                            turnMeta={segment.key === lastWorkKey ? { endedAt: turn.endedAt, durationMs: turn.durationMs, now } : undefined}
+                          >
+                            {parts.map((part) => {
+                              if (part.kind === 'said') return replyRow(part.reply);
+                              if (part.kind === 'asked') return askedCard(part.question);
+                              if (part.step.kind === 'thinking') return thinkingRow(part.step);
+                              return (
+                                <ToolRow
+                                  step={part.step}
+                                  task={taskOf(part.step, tasks)}
+                                  pending={null}
+                                  agentPath={agentPath(part.step)}
+                                  withPictures={!repeated.includes(part.step)}
+                                  onOpenImage={onOpenImage}
+                                  key={part.step.key}
+                                />
+                              );
+                            })}
+                          </WorkGroup>
+                          {read.length > 0 && (
+                            <div className="read-images">
+                              {read.map((step) => (
+                                <Thumbs pictures={step.result!.pictures} name={step.preview} onOpenImage={onOpenImage} key={step.key} />
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       )}
                       {apartRows(segment.parts.flatMap((part) => (part.kind === 'step' ? [part.step] : [])))}
                     </div>
@@ -1217,7 +1241,7 @@ export default function Conversation({
                         }
                         if (step.kind === 'image') return <ShownImage step={step} onOpenImage={onOpenImage} key={step.key} />;
                         if (step.kind === 'thinking') return thinkingRow(step);
-                        return <ToolRow step={step} task={taskOf(step, tasks)} pending={own} agentPath={agentPath(step)} onOpenImage={onOpenImage} key={step.key} />;
+                        return <ToolRow step={step} task={taskOf(step, tasks)} pending={own} agentPath={agentPath(step)} withPictures onOpenImage={onOpenImage} key={step.key} />;
                       })}
                     </div>
                   );

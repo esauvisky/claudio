@@ -1660,12 +1660,22 @@ textarea:disabled {
   gap: 6px;
 }
 
+/* The tool summary and all it holds, in a card like the owner's message. */
+.work-card {
+  padding: 3px;
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+
+.work-card .turn > summary {
+  border-radius: 16px;
+}
+
 .turn > summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  /* Quiet: no ground and no outline, so a folded run neither catches the eye nor reads as the hairline between
-     turns. It takes a ground only under the pointer. */
   padding: 4px 10px;
   background: transparent;
   border: 1px solid transparent;
@@ -1709,6 +1719,7 @@ textarea:disabled {
 /* What the line holds, once it is opened. */
 .work-group .tools {
   margin-top: 6px;
+  padding-bottom: 6px;
   color: var(--ink);
 }
 
@@ -1755,7 +1766,16 @@ textarea:disabled {
   gap: 6px;
 }
 
-/* An open line has each image under its own row. */
+.read-images {
+  padding: 2px 10px 6px;
+}
+
+/* In line with the text of the row. */
+.step > .thumbs {
+  padding-inline: 11px;
+}
+
+/* An open summary has each image under its own row. */
 .work-group[open] ~ .read-images {
   display: none;
 }
@@ -2373,17 +2393,17 @@ textarea:disabled {
   font-size: inherit;
 }
 
-/* What the owner typed keeps its spaces. Its code stands on the ground colour, since the bubble has the colour code has
-   in a reply. */
+/* What the owner typed keeps its spaces. Code in a bubble or in the tool summary's card stands on the ground colour,
+   since those have the colour code has in a reply. */
 :is(.said, .btw-question) > .md :is(p, li) {
   white-space: pre-wrap;
 }
 
-:is(.said-row .said, .btw-question) > .md :is(code, pre) {
+:is(.said-row .said > .md, .btw-question > .md, .work-card .md) :is(code, pre) {
   background: var(--bg);
 }
 
-:is(.said-row .said, .btw-question) > .md pre code {
+:is(.said-row .said > .md, .btw-question > .md, .work-card .md) pre code {
   background: none;
 }
 
@@ -2491,11 +2511,15 @@ textarea:disabled {
   gap: 4px;
 }
 
+/* No ground, and soft: a call is less than what Claude thinks and says around it. */
 .tool {
-  background: var(--side);
   border: 1px solid transparent;
   border-radius: 10px;
   font-size: var(--t-sm);
+}
+
+.tool[open] {
+  border-color: var(--line);
 }
 
 .tool > summary {
@@ -2503,6 +2527,7 @@ textarea:disabled {
   align-items: center;
   gap: 8px;
   padding: 4px 10px;
+  color: var(--soft);
   border-radius: 10px;
   list-style: none;
 }
@@ -2517,7 +2542,7 @@ textarea:disabled {
 
 .tool-name {
   flex: none;
-  color: var(--soft);
+  font-weight: 600;
 }
 
 .tool-preview {
@@ -3923,6 +3948,12 @@ textarea:disabled {
     padding-inline: 10px;
     overflow-x: clip;
     touch-action: pan-y pinch-zoom;
+  }
+
+  /* In the tool summary, as wide as its card. */
+  .work-card .tools > .reply {
+    margin-inline: -4px;
+    padding-inline: 15px;
   }
 
   .said-row > :is(.said, .fold-turn),
