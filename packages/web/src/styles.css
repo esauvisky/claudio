@@ -1660,16 +1660,16 @@ textarea:disabled {
   gap: 6px;
 }
 
-/* The tool summary and all it holds, in a card like the owner's message. */
+/* The tool summary and all it holds: a faint outline with no ground, the least of what a turn shows. */
 .work-card {
-  padding: 3px;
-  background: var(--side);
-  border: 1px solid var(--line);
-  border-radius: 20px;
+  padding: 1px;
+  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  border-radius: 10px;
 }
 
 .work-card .turn > summary {
-  border-radius: 16px;
+  font-size: var(--t-xs);
+  border-radius: 8px;
 }
 
 .turn > summary {
@@ -2393,17 +2393,17 @@ textarea:disabled {
   font-size: inherit;
 }
 
-/* What the owner typed keeps its spaces. Code in a bubble or in the tool summary's card stands on the ground colour,
-   since those have the colour code has in a reply. */
+/* What the owner typed keeps its spaces. Its code stands on the ground colour, since the bubble has the colour code has
+   in a reply. */
 :is(.said, .btw-question) > .md :is(p, li) {
   white-space: pre-wrap;
 }
 
-:is(.said-row .said > .md, .btw-question > .md, .work-card .md) :is(code, pre) {
+:is(.said-row .said, .btw-question) > .md :is(code, pre) {
   background: var(--bg);
 }
 
-:is(.said-row .said > .md, .btw-question > .md, .work-card .md) pre code {
+:is(.said-row .said, .btw-question) > .md pre code {
   background: none;
 }
 
@@ -3952,8 +3952,8 @@ textarea:disabled {
 
   /* In the tool summary, as wide as its card. */
   .work-card .tools > .reply {
-    margin-inline: -4px;
-    padding-inline: 15px;
+    margin-inline: -2px;
+    padding-inline: 13px;
   }
 
   .said-row > :is(.said, .fold-turn),
