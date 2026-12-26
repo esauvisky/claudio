@@ -1593,10 +1593,6 @@ textarea:disabled {
   outline-offset: -2px;
 }
 
-.running-item .tool-name {
-  font-weight: 500;
-}
-
 .running-doing {
   flex: 0 1 auto;
   min-width: 0;
@@ -1752,10 +1748,16 @@ textarea:disabled {
   gap: 4px;
 }
 
-.thumbs {
+.thumbs,
+.read-images {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* An open line has each image under its own row. */
+.work-group[open] ~ .read-images {
+  display: none;
 }
 
 .thumb,
@@ -2515,14 +2517,13 @@ textarea:disabled {
 
 .tool-name {
   flex: none;
-  font-weight: 600;
+  color: var(--soft);
 }
 
 .tool-preview {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: var(--soft);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

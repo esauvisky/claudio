@@ -32,7 +32,7 @@ A web and phone UI for the Claude Code sessions on your computer. claudio runs a
 
 ### Conversation
 
-- **Readable replies.** Markdown with tables, highlighted code and copy buttons. While Claude works, everything it thinks and says stays in view; once the answer comes, the thinking, messages, tool calls and questions that led to it fold into one line that opens to all of them, in order. Each turn shows when it ended and how long it took.
+- **Readable replies.** Markdown with tables, highlighted code and copy buttons. While Claude works, everything it thinks and says stays in view; once the answer comes, the thinking, messages, tool calls and questions that led to it fold into one line that opens to all of them, in order. Images Claude read stay in view as thumbnails. Each turn shows when it ended and how long it took.
 - **Folding turns.** A finished turn folds to its prompt line, one at a time or all at once from the session's header. The turn in progress stays open.
 - **Images and files.** Images Claude shows or links appear inline and open full screen. A link to a file on the computer opens it there in its default application, or in the browser when you tap it on a phone.
 - **Audio and video.** Media files a reply links or shows get a player under the text, with seeking. Nothing plays on its own, and a file the browser cannot play stays a link.

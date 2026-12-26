@@ -608,6 +608,10 @@ function inFold(step: Step): boolean {
   return step.kind !== 'image' && step.tool !== 'Workflow';
 }
 
+function readImage(step: Step): boolean {
+  return step.tool === 'Read' && step.result !== null && step.result.pictures.length > 0;
+}
+
 function foldedParts(trail: Trail): Trail['parts'] {
   return trail.parts.filter((part) => part.kind !== 'step' || inFold(part.step));
 }
@@ -979,9 +983,17 @@ export default function Conversation({
     <AskedCard anchor={key} step={step} pending={pending} sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} key={key} />
   );
 
-  // What of a run of work stands outside its folded line, under it.
+  // What of a run of work stands outside its folded line, under it. The images Claude read stand there while the line is
+  // closed, and under their own rows once it is open.
   const apartRows = (steps: Step[]): ReactNode => (
     <>
+      {steps.some(readImage) && (
+        <div className="read-images">
+          {steps.filter(readImage).map((step) => (
+            <Thumbs pictures={step.result!.pictures} name={step.preview} onOpenImage={onOpenImage} key={step.key} />
+          ))}
+        </div>
+      )}
       {steps
         .filter((step) => step.tool === 'Workflow')
         .map((step) => (
