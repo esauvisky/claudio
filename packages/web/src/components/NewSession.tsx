@@ -203,7 +203,7 @@ export default function NewSession({ initialFolder, recentFolders }: { initialFo
           commands={[]}
           canPrompt={!creating}
           placeholder={folder === null ? 'Ask Claude, in your home folder' : `Ask Claude, in ${nameOf(folder)}`}
-          canStop={false}
+          waiting={false}
           onQueue={null}
           settings={{
             pickers: <SessionControls sessionId={DRAFT_ID} models={models} settings={settings} send={pick} />,

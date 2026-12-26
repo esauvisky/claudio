@@ -23,8 +23,8 @@ type Props = {
   commands: SlashCommand[];
   canPrompt: boolean;
   placeholder: string;
-  canStop: boolean;
-  // Set while a turn runs: holds the message until that turn ends, instead of sending it into the turn.
+  waiting: boolean;
+  // Set throughout a live turn, including while a question is open.
   onQueue: ((text: string, attachments: Attachment[]) => void) | null;
   // A stopped turn can still have queued messages even when new ones cannot be queued.
   onEditLastQueued?: () => void;
@@ -36,7 +36,7 @@ type Props = {
   onError: (message: string) => void;
 };
 
-export default function Composer({ ref, sessionId, foldsAtRest = false, commands, canPrompt, placeholder, canStop, onQueue, onEditLastQueued, settings, onSend, onStop, onError }: Props) {
+export default function Composer({ ref, sessionId, foldsAtRest = false, commands, canPrompt, placeholder, waiting, onQueue, onEditLastQueued, settings, onSend, onStop, onError }: Props) {
   const [saved] = useState(() => loadDraft(sessionId));
   const [draft, setDraft] = useState(saved.text);
   const [attached, setAttached] = useState(saved.attached);
@@ -102,7 +102,7 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
     }
   }
   const activeIndex = Math.min(menuIndex, matches.length - 1);
-  const queueByDefault = onQueue !== null && !isCommand;
+  const queueByDefault = onQueue !== null && !waiting && !isCommand;
   const primary = queueByDefault ? onQueue : onSend;
 
   const empty = draft.length === 0 && attached.length === 0 && uploading === 0;
@@ -279,7 +279,7 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
           }
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey) {
             event.preventDefault();
-            if (canSend) submit(event.shiftKey ? onSend : primary);
+            if (canSend) submit(event.shiftKey && onQueue !== null ? onQueue : onSend);
             return;
           }
           // On a touch keyboard commands are picked by tapping them.
@@ -368,12 +368,12 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
             className="button plain"
             disabled={!canSend}
             onClick={() => submit(onSend)}
-            title={`Claude reads it at the next step in this turn (${MOD}+Shift+Enter)`}
+            title={`Claude reads it at the next step in this turn (${MOD}+Enter)`}
           >
             Send now
           </button>
         )}
-        {canStop && (
+        {onQueue !== null && (
           <button className="icon-button stop" onClick={onStop} aria-label="Stop Claude" title="Stop Claude">
             <StopIcon />
           </button>
@@ -383,7 +383,7 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
           disabled={!canSend}
           onClick={() => submit(primary)}
           aria-label={queueByDefault ? 'Queue' : 'Send'}
-          title={`${queueByDefault ? 'Queue for when this turn ends' : 'Send'} (Enter on one line, or ${MOD}+Enter)`}
+          title={queueByDefault ? `Queue for when this turn ends (Enter on one line, or ${MOD}+Shift+Enter)` : `Send (Enter on one line, or ${MOD}+Enter)`}
         >
           {queueByDefault ? 'Queue' : <ArrowUpIcon />}
         </button>

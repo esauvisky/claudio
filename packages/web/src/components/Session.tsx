@@ -560,8 +560,6 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   };
 
   const held = owner === 'terminal' && state !== 'stored' && state !== 'conflict' ? ' in a terminal' : '';
-  // While Claude works a message can go two ways: into the turn now, or held until the turn ends.
-  const working = owner === 'daemon' && state === 'running';
 
   const foldable = useMemo(
     () => foldableTurns(groupTurns(segments), pending !== null || unanswered),
@@ -1043,8 +1041,8 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           commands={[FORK, BTW, RETRY, ...commands.filter((command) => !['fork', 'btw', 'retry'].includes(command.name))]}
           canPrompt={connected && owner !== 'terminal' && state !== 'conflict'}
           placeholder={placeholderFor(connected, state, owner, requests.length > 0)}
-          canStop={owner === 'daemon' && pending !== null}
-          onQueue={working ? (text, attachments) => say('enqueue', text, attachments) : null}
+          waiting={pending === 'waiting'}
+          onQueue={owner === 'daemon' && pending !== null ? (text, attachments) => say('enqueue', text, attachments) : null}
           onEditLastQueued={lastQueued === undefined ? undefined : () => editQueued(lastQueued)}
           settings={
             owner === 'daemon'

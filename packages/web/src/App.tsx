@@ -57,8 +57,9 @@ const SHORTCUT_GROUPS: Array<{ title: string; items: Array<{ keys: string[]; lab
   {
     title: 'Composer',
     items: [
-      { keys: [MOD, 'Enter'], label: 'Send, or queue while working (also Enter on one line)' },
-      { keys: [MOD, 'Shift', 'Enter'], label: 'Send now while working' },
+      { keys: ['Enter'], label: 'Send one line, or queue while working' },
+      { keys: [MOD, 'Enter'], label: 'Send now' },
+      { keys: [MOD, 'Shift', 'Enter'], label: 'Queue for when this turn ends' },
       { keys: ['↑'], label: 'Edit the newest queued message when the composer is empty' },
       { keys: ['Shift', 'Enter'], label: 'New line (Enter also adds lines once multi-line)' },
       { keys: ['Alt', 'I'], label: 'Focus prompt' },
