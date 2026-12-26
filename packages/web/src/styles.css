@@ -1652,7 +1652,7 @@ textarea:disabled {
   gap: 14px;
 }
 
-/* A finished run of work, in one line that opens to its rows. */
+/* The way to an answer, in one line that opens to all of it. */
 .turn {
   color: var(--soft);
   font-size: var(--t-sm);
@@ -1710,7 +1710,7 @@ textarea:disabled {
   rotate: 90deg;
 }
 
-/* The rows of a folded run of work, once it is opened. */
+/* What the line holds, once it is opened. */
 .work-group .tools {
   margin-top: 6px;
   color: var(--ink);
@@ -1731,14 +1731,18 @@ textarea:disabled {
   font-weight: 600;
 }
 
-/* Thinking in the run that is happening right now, in full; it folds into the run once a reply follows. */
+/* Thinking, always in full: small and italic, so it reads as thinking and not as a reply. */
 .thinking {
   /* Inset like the text inside a tool row: its border and padding. */
   padding: 2px 11px;
   color: var(--soft);
+  font-size: var(--t-sm);
   font-style: italic;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.thinking .md :is(h1, h2, h3, h4) {
+  font-size: inherit;
 }
 
 /* Images: what a tool returned, what Claude showed, and what the owner sent. */
@@ -2615,7 +2619,7 @@ textarea:disabled {
   overflow-wrap: anywhere;
 }
 
-/* Questions and permission requests. A question stays where Claude asked it, once answered with the answer alone. */
+/* Questions and permission requests. A question stands where Claude asked it, once answered with the answer alone. */
 
 .request,
 .asked {

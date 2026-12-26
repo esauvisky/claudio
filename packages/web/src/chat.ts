@@ -584,7 +584,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
           markInterim();
           // Stored transcripts keep only the signature of a thinking block, so its text is empty there.
           if (block.text.length > 0) {
-            addStep({ key, kind: 'thinking', toolUseId: null, tool: 'Thinking', name: 'Thinking', preview: block.text, args: {}, input: block.text, result: null }, item.at);
+            addStep({ key, kind: 'thinking', toolUseId: null, tool: 'Thinking', name: 'Thinking', preview: '', args: {}, input: block.text, result: null }, item.at);
           }
           return;
         case 'tool_use': {
@@ -757,13 +757,19 @@ export function groupTurns(segments: Segment[]): TurnGroup[] {
 
 type Reply = Extract<Segment, { kind: 'reply' }>;
 
-// The way to an answer, folded: the steps and what Claude said between them, in the order they came.
-export type Trail = { kind: 'trail'; key: string; parts: Array<{ kind: 'step'; step: Step } | { kind: 'said'; reply: Reply }> };
+type Asked = Extract<Segment, { kind: 'question' }>;
 
-// What each turn shows. Once Claude has answered, everything on the way to that answer folds into a trail; a question
-// stays, with a trail before it and another after it. Until then, and in a turn that ended with no answer, all of it
-// stands as it came. While `working`, what Claude said last is not an answer yet: it may go on after it. `settled`
-// holds the replies that ended a turn before: one stays an answer when a background task sets Claude to work again.
+// The way to an answer, folded: the steps, what Claude said between them and what it asked, in the order they came.
+export type Trail = {
+  kind: 'trail';
+  key: string;
+  parts: Array<{ kind: 'step'; step: Step } | { kind: 'said'; reply: Reply } | { kind: 'asked'; question: Asked }>;
+};
+
+// What each turn shows. Once Claude has answered, everything on the way to that answer folds into one trail. Until
+// then, and in a turn that ended with no answer, all of it stands as it came. While `working`, what Claude said last is
+// not an answer yet: it may go on after it. `settled` holds the replies that ended a turn before: one stays an answer
+// when a background task sets Claude to work again.
 export function foldTrails(turns: TurnGroup[], working: boolean, settled: ReadonlySet<string>): Array<Array<Segment | Trail>> {
   const answer = turns
     .flatMap((turn) => turn.segments)
@@ -774,7 +780,7 @@ export function foldTrails(turns: TurnGroup[], working: boolean, settled: Readon
     for (const segment of turn.segments) {
       const before = index < answer;
       index += 1;
-      if (!before || !(segment.kind === 'work' || (segment.kind === 'reply' && segment.interim))) {
+      if (!before || segment.kind === 'said' || segment.kind === 'note' || (segment.kind === 'reply' && !segment.interim)) {
         shown.push(segment);
         continue;
       }
@@ -784,6 +790,7 @@ export function foldTrails(turns: TurnGroup[], working: boolean, settled: Readon
         shown.push(trail);
       }
       if (segment.kind === 'reply') trail.parts.push({ kind: 'said', reply: segment });
+      else if (segment.kind === 'question') trail.parts.push({ kind: 'asked', question: segment });
       else trail.parts.push(...segment.steps.map((step) => ({ kind: 'step' as const, step })));
     }
     return shown;

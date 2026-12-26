@@ -453,7 +453,7 @@ export type Pending = 'running' | 'waiting' | null;
 // A call waiting on the user says nothing either: the request card under it does.
 // A call that started a task, such as a subagent or a background command, is as far along as its task.
 function StepStatus({ step, task, pending }: { step: Step; task: Task | undefined; pending: Pending }) {
-  if (step.kind === 'thinking' || pending === 'waiting') return null;
+  if (pending === 'waiting') return null;
   if (step.result === null) {
     return <span className={pending === 'running' ? 'tool-status running' : 'tool-status'}>{pending === null ? 'no result' : pending}</span>;
   }
@@ -477,7 +477,6 @@ export function Fields({ args }: { args: Record<string, unknown> }) {
 }
 
 function StepPreview({ step }: { step: Step }) {
-  if (step.kind === 'thinking') return <span className="tool-preview">{step.preview}</span>;
   // A path is cut at its head, one whole folder at a time, so the file name survives in a narrow column.
   if (step.preview.includes('/') && !step.preview.includes(' ')) {
     return (
@@ -525,8 +524,8 @@ function shownArgs(step: Step): Record<string, unknown> {
   return Object.fromEntries(Object.entries(step.args).filter(([name]) => !SEND_MESSAGE_ECHOES.includes(name)));
 }
 
-// One tool call, or one stretch of thinking: a row that opens to its arguments and its result. Images a
-// tool returned show under the row without opening it.
+// One tool call: a row that opens to its arguments and its result. Images a tool returned show under the row without
+// opening it.
 function ToolRow({
   step,
   task,
@@ -610,15 +609,16 @@ function inFold(step: Step): boolean {
 }
 
 function foldedParts(trail: Trail): Trail['parts'] {
-  return trail.parts.filter((part) => part.kind === 'said' || inFold(part.step));
+  return trail.parts.filter((part) => part.kind !== 'step' || inFold(part.step));
 }
 
-// A finished run of work, folded into one line: how many steps, which tools, how many messages between them, how many
-// failed, and how many tasks its steps started are still running, since those can outlast it. Opens to all of it, in order.
+// The way to an answer, folded into one line: how many steps, which tools, how many messages and questions between them,
+// how many failed, and how many tasks its steps started are still running, since those can outlast it. Opens to all of it, in order.
 function WorkGroup({
   anchor,
   steps,
   messages,
+  questions,
   tasks,
   turnMeta,
   children,
@@ -626,6 +626,7 @@ function WorkGroup({
   anchor: string;
   steps: Step[];
   messages: number;
+  questions: number;
   tasks: Map<string, Task>;
   turnMeta?: { endedAt?: number; durationMs?: number; now: number };
   children: ReactNode;
@@ -649,6 +650,12 @@ function WorkGroup({
             <span>
               {steps.length > 0 && ' · '}
               {messages} {messages === 1 ? 'message' : 'messages'}
+            </span>
+          )}
+          {questions > 0 && (
+            <span>
+              {steps.length + messages > 0 && ' · '}
+              {questions} {questions === 1 ? 'question' : 'questions'}
             </span>
           )}
           {failed > 0 && <span className="turn-failed"> · {failed} failed</span>}
@@ -902,8 +909,6 @@ export default function Conversation({
     );
   }
 
-  const lastSegmentKey = segments.at(-1)?.key;
-
   const replyRow = (segment: Extract<Segment, { kind: 'reply' }>): ReactNode => {
     if (editing === segment.key && onEditReply !== null) {
       const { messageId, block } = messageOf(segment.key);
@@ -964,6 +969,16 @@ export default function Conversation({
     );
   };
 
+  const thinkingRow = (step: Step): ReactNode => (
+    <div className="thinking" data-step={step.key} key={step.key}>
+      <Markdown text={step.input} typed writing={step.key.startsWith('writing:')} sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} />
+    </div>
+  );
+
+  const askedCard = ({ key, step }: Extract<Segment, { kind: 'question' }>): ReactNode => (
+    <AskedCard anchor={key} step={step} pending={pending} sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} key={key} />
+  );
+
   // What of a run of work stands outside its folded line, under it.
   const apartRows = (steps: Step[]): ReactNode => (
     <>
@@ -993,7 +1008,7 @@ export default function Conversation({
         // zero extra height.
         let lastWorkKey: string | null = null;
         for (const piece of shown[turnIndex]!) {
-          if (piece.kind === 'trail' ? foldedParts(piece).length > 0 : piece.kind === 'work' && piece.steps.some(inFold) && !(piece.key === lastSegmentKey && pending !== null)) {
+          if (piece.kind === 'trail' && foldedParts(piece).length > 0) {
             lastWorkKey = piece.key;
           }
         }
@@ -1136,9 +1151,7 @@ export default function Conversation({
                   if (request !== undefined) return <Fragment key={segment.key}>{request}</Fragment>;
                   // Still being written: the working line says so.
                   if (step.args.questions === undefined) return null;
-                  return (
-                    <AskedCard anchor={segment.key} step={step} pending={pending} sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} key={segment.key} />
-                  );
+                  return askedCard(segment);
                 }
                 case 'trail': {
                   const parts = foldedParts(segment);
@@ -1149,13 +1162,15 @@ export default function Conversation({
                           anchor={segment.key}
                           steps={parts.flatMap((part) => (part.kind === 'step' ? [part.step] : []))}
                           messages={parts.filter((part) => part.kind === 'said').length}
+                          questions={parts.filter((part) => part.kind === 'asked').length}
                           tasks={tasks}
                           turnMeta={segment.key === lastWorkKey ? { endedAt: turn.endedAt, durationMs: turn.durationMs, now } : undefined}
                         >
-                          {parts.map((part) =>
-                            part.kind === 'said' ? (
-                              replyRow(part.reply)
-                            ) : (
+                          {parts.map((part) => {
+                            if (part.kind === 'said') return replyRow(part.reply);
+                            if (part.kind === 'asked') return askedCard(part.question);
+                            if (part.step.kind === 'thinking') return thinkingRow(part.step);
+                            return (
                               <ToolRow
                                 step={part.step}
                                 task={taskOf(part.step, tasks)}
@@ -1164,8 +1179,8 @@ export default function Conversation({
                                 onOpenImage={onOpenImage}
                                 key={part.step.key}
                               />
-                            ),
-                          )}
+                            );
+                          })}
                         </WorkGroup>
                       )}
                       {apartRows(segment.parts.flatMap((part) => (part.kind === 'step' ? [part.step] : [])))}
@@ -1173,34 +1188,10 @@ export default function Conversation({
                   );
                 }
                 case 'work': {
-                  const own = segment.key === lastSegmentKey ? pending : null;
-                  const { steps } = segment;
-
-                  if (own === null) {
-                    const regular = steps.filter(inFold);
-                    return (
-                      <div className="work-cluster" key={segment.key}>
-                        {regular.length > 0 && (
-                          <WorkGroup
-                            anchor={segment.key}
-                            steps={regular}
-                            messages={0}
-                            tasks={tasks}
-                            turnMeta={segment.key === lastWorkKey ? { endedAt: turn.endedAt, durationMs: turn.durationMs, now } : undefined}
-                          >
-                            {regular.map((step) => (
-                              <ToolRow step={step} task={taskOf(step, tasks)} pending={null} agentPath={agentPath(step)} onOpenImage={onOpenImage} key={step.key} />
-                            ))}
-                          </WorkGroup>
-                        )}
-                        {apartRows(steps)}
-                      </div>
-                    );
-                  }
-
+                  const own = turnIndex === turns.length - 1 ? pending : null;
                   return (
                     <div className="tools" key={segment.key}>
-                      {steps.map((step) => {
+                      {segment.steps.map((step) => {
                         if (step.tool === 'Workflow') {
                           return (
                             <WorkflowCard
@@ -1213,13 +1204,7 @@ export default function Conversation({
                           );
                         }
                         if (step.kind === 'image') return <ShownImage step={step} onOpenImage={onOpenImage} key={step.key} />;
-                        if (step.kind === 'thinking') {
-                          return (
-                            <p className="thinking" key={step.key}>
-                              {step.input.trim()}
-                            </p>
-                          );
-                        }
+                        if (step.kind === 'thinking') return thinkingRow(step);
                         return <ToolRow step={step} task={taskOf(step, tasks)} pending={own} agentPath={agentPath(step)} onOpenImage={onOpenImage} key={step.key} />;
                       })}
                     </div>
