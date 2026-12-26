@@ -3231,6 +3231,12 @@ textarea:disabled {
   background: var(--hover);
 }
 
+.folder-results {
+  max-height: min(28rem, 50dvh);
+  overflow-y: auto;
+}
+
+.folder[aria-selected='true'],
 .folder[aria-pressed='true'] {
   background: var(--active);
 }
