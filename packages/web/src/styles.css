@@ -1258,9 +1258,9 @@ textarea:disabled {
   margin: -10px -4px;
 }
 
-/* On a phone the line names only what tells sessions apart; the details sheet has the rest, and the line over the
-   composer says that Claude is working. */
-.session-facts > :is(.session-time, .session-git, [data-state='idle'], [data-state='stored'], [data-state='running']),
+/* On a phone the line names what tells sessions apart, led by the state when Claude works or waits; the details sheet
+   has the rest. */
+.session-facts > :is(.session-time, .session-git, [data-state='idle'], [data-state='stored']),
 .session-held,
 .session-parent,
 .fork-relation {
@@ -1437,6 +1437,30 @@ textarea:disabled {
   padding: 10px 14px 12px;
 }
 
+/* The text of thinking and of the tool rows starts and ends on the line of the replies; their own inset hangs out. */
+.turn-card .turn-rest > .tools {
+  margin-inline: -11px;
+}
+
+.turn-card .turn-rest > .tools > :is(.wf-card, .shown, .quiet, .notice) {
+  margin-inline: 11px;
+}
+
+/* The answer stands a little apart from the work that led to it. */
+.work-cluster + .reply {
+  margin-top: 4px;
+}
+
+/* A block in the turn's card, not a card of its own. */
+.turn-rest > :is(.request, .asked) {
+  border-radius: 12px;
+}
+
+/* The card cuts what leaves its edge, so the rings of what lies along it are drawn inside. */
+.turn-card :is(.fold-turn, summary):focus-visible {
+  outline-offset: -2px;
+}
+
 /* The owner's message over the width of its card, then its actions and time. */
 .said-row {
   display: flex;
@@ -1608,7 +1632,6 @@ textarea:disabled {
   align-items: center;
   gap: 8px;
   margin-top: 4px;
-  padding-left: 12px;
 }
 
 .turn-working > .working-pulse {
@@ -1617,9 +1640,10 @@ textarea:disabled {
   font-weight: 600;
 }
 
-.turn-working + .tools {
-  margin-left: 15px;
-  padding-left: 6px;
+/* The line runs down from the middle of the dot, and the rows start under the word. */
+.turn-card .turn-rest > .turn-working + .tools {
+  margin-left: 3px;
+  padding-left: 1px;
   border-left: 1px solid var(--line);
 }
 
@@ -1739,6 +1763,12 @@ textarea:disabled {
 /* What Claude said between the steps, in line with their text. */
 .work-group .tools > .reply {
   padding: 6px 11px;
+}
+
+/* The outline around them all is enough. */
+.work-group .tools > .asked {
+  padding: 6px 11px;
+  border: 0;
 }
 
 .work-tools {
@@ -2575,7 +2605,13 @@ textarea:disabled {
   overflow-wrap: anywhere;
 }
 
-/* Right-to-left only so the overflow, and with it the ellipsis, falls on the head of the path. */
+/* A path is all there, broken between folders. */
+.tool .tool-preview.path {
+  direction: ltr;
+  white-space: normal;
+}
+
+/* In the running tray a path keeps to one line. Right-to-left only so the overflow, and with it the ellipsis, falls on the head of the path. */
 .tool-preview.path {
   direction: rtl;
   text-align: left;
@@ -2584,6 +2620,8 @@ textarea:disabled {
 /* Each folder is one unbreakable box, so the cut lands on a separator. */
 .path-part {
   display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .tool-status {
@@ -3941,7 +3979,9 @@ textarea:disabled {
   }
 
   .tool > summary,
+  .turn > summary,
   .turn-fold > summary,
+  .asked-others > summary,
   .option,
   .slash-row,
   .wf-agent {
@@ -3953,12 +3993,30 @@ textarea:disabled {
     width: 40px;
     min-height: 40px;
   }
+
+  /* Its height for a finger is not room in the card. */
+  .asked-others > summary {
+    margin-block: -9px;
+  }
+
+  /* As tall as the row it is in, and as wide a copy control as a finger, without either looking larger. */
+  .tool-open {
+    margin-block: -10px;
+    padding-block: 10px;
+  }
+
+  .code-copy::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
 }
 
 /* No hover to reveal them: a message's time and actions wait off the right edge, and take no room until it is dragged. */
 @media (hover: none) {
+  /* Whole, since it lies over the code. */
   .copy {
-    opacity: 0.7;
+    opacity: 1;
   }
 
   /* As wide as the gutters around it, so what slides leaves and enters at the edge of the screen. */

@@ -867,7 +867,8 @@ type Props = {
   loaded: boolean;
   now: number;
   turnStartedAt: number | undefined;
-  // The cards of the questions that wait for an answer here, by the tool call that asks; none where nobody can answer.
+  // The cards of the questions and permissions that wait for an answer here, by the tool call that asks; none where
+  // nobody can answer.
   requests?: ReadonlyMap<string, ReactNode>;
   // Null while a prompt cannot be edited: the computer is not connected, a terminal holds the session, or this is a
   // workflow agent's transcript.
@@ -998,9 +999,14 @@ export default function Conversation({
     <AskedCard anchor={key} step={step} pending={pending} sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} key={key} />
   );
 
+  // The permission requests of a run of work, under it.
+  const permissionCards = (steps: Step[]): ReactNode =>
+    requests !== undefined && steps.map((step) => step.toolUseId !== null && <Fragment key={step.key}>{requests.get(step.toolUseId)}</Fragment>);
+
   // What of a run of work stands outside its card, under it.
   const apartRows = (steps: Step[]): ReactNode => (
     <>
+      {permissionCards(steps)}
       {steps
         .filter((step) => step.tool === 'Workflow')
         .map((step) => (
@@ -1224,24 +1230,27 @@ export default function Conversation({
             case 'work': {
               const own = turnIndex === turns.length - 1 ? pending : null;
               return (
-                <div className="tools" key={segment.key}>
-                  {segment.steps.map((step) => {
-                    if (step.tool === 'Workflow') {
-                      return (
-                        <WorkflowCard
-                          sessionId={sessionId}
-                          step={step}
-                          task={taskOf(step, tasks)}
-                          now={now}
-                          key={step.key}
-                        />
-                      );
-                    }
-                    if (step.kind === 'image') return <ShownImage step={step} onOpenImage={onOpenImage} key={step.key} />;
-                    if (step.kind === 'thinking') return thinkingRow(step);
-                    return <ToolRow step={step} task={taskOf(step, tasks)} pending={own} agentPath={agentPath(step)} withPictures onOpenImage={onOpenImage} key={step.key} />;
-                  })}
-                </div>
+                <Fragment key={segment.key}>
+                  <div className="tools">
+                    {segment.steps.map((step) => {
+                      if (step.tool === 'Workflow') {
+                        return (
+                          <WorkflowCard
+                            sessionId={sessionId}
+                            step={step}
+                            task={taskOf(step, tasks)}
+                            now={now}
+                            key={step.key}
+                          />
+                        );
+                      }
+                      if (step.kind === 'image') return <ShownImage step={step} onOpenImage={onOpenImage} key={step.key} />;
+                      if (step.kind === 'thinking') return thinkingRow(step);
+                      return <ToolRow step={step} task={taskOf(step, tasks)} pending={own} agentPath={agentPath(step)} withPictures onOpenImage={onOpenImage} key={step.key} />;
+                    })}
+                  </div>
+                  {permissionCards(segment.steps)}
+                </Fragment>
               );
             }
           }

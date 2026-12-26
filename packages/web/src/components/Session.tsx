@@ -84,7 +84,7 @@ function placeholderFor(connected: boolean, state: SessionState, owner: SessionO
   if (!connected) return 'Reconnecting to the computer…';
   if (state === 'conflict') return 'Close the extra terminal to continue here';
   if (owner === 'terminal') return 'Take over to message Claude from here';
-  if (asked) return 'Answer above, or message Claude';
+  if (asked) return 'Answer above, or message';
   return 'Message Claude';
 }
 
@@ -746,8 +746,8 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
       onError={setError}
     />
   );
-  // The questions that stand in the conversation, each with its card in its place.
-  const asking = new Set(segments.flatMap((segment) => (segment.kind === 'question' ? [segment.step.toolUseId] : [])));
+  // The calls that stand in the conversation, where the card of one that waits on the owner is.
+  const asking = new Set(segments.flatMap(stepsOf).map((step) => step.toolUseId));
 
   return (
     <main className="session">
@@ -759,8 +759,8 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           <h1 className="session-title cut" title={title}>
             {title}
           </h1>
-          {/* A phone shows the project, the model, the effort and the fork, led by the state only when the session needs
-              the owner. The rest of the line is for a wide screen, and is in the details sheet on a phone. */}
+          {/* A phone shows the project, the model, the effort and the fork, led by the state when the session works or
+              needs the owner. The rest of the line is for a wide screen, and is in the details sheet on a phone. */}
           <div className="session-line">
             <p className="session-facts">
               <span className="session-state" data-state={state}>
@@ -966,7 +966,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
                   )}
                 </div>
                 <p className="queued-meta">
-                  {pending === 'running' ? 'Sends when this turn ends' : 'Held because the turn was stopped'}
+                  {pending === null ? 'Held because the turn was stopped' : 'Sends when this turn ends'}
                   <span className="queued-actions">
                     {pending !== 'running' && (
                       <button
