@@ -449,7 +449,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
     heldView.note();
   }, [segments, requests, pending]);
 
-  // The working line, queued prompts and notices change the height without a new segment, and so does a composer that
+  // The running tasks, queued prompts and notices change the height without a new segment, and so does a composer that
   // grows or a keyboard that opens: a view that follows the end keeps following it.
   useEffect(() => {
     const element = chat.current!;
@@ -1016,8 +1016,6 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
         <RunningTray
           segments={segments}
           tasks={tasks}
-          pending={pending}
-          turnStartedAt={summary === undefined ? undefined : summary.turnStartedAt}
           agentPath={agentPath}
           onShowStep={showStep}
         />

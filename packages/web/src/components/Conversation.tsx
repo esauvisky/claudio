@@ -3,7 +3,7 @@ import DOMPurify from 'dompurify';
 import hljs from 'highlight.js/lib/common';
 import { type Token, marked } from 'marked';
 import { postJson } from '../api.js';
-import { type Picture, type Segment, type Step, type Task, type Trail, type TurnGroup, activityName, activityWords, currentTurnSteps, foldTrails, groupTurns, stepsOf } from '../chat.js';
+import { type Picture, type Segment, type Step, type Task, type Trail, type TurnGroup, activityName, foldTrails, groupTurns, stepsOf } from '../chat.js';
 import { CheckIcon, ChevronIcon, CopyIcon, PencilIcon } from '../icons.js';
 import { Link } from '../nav.js';
 import { clock, fullTime, shortDuration, stamp, useNow } from '../time.js';
@@ -327,7 +327,7 @@ const CLICK_SLOP_PX = 4;
 const META_HALF_PX = 20;
 
 // A message with its time and its actions. Where nothing hovers they are off the screen, and dragging the message to the
-// left brings them in at the height of the finger, until a tap elsewhere. A tap on the owner's bubble does the same.
+// left brings them in at the height of the finger, until a tap elsewhere. A tap on the owner's message does the same.
 function Message({
   anchor,
   className,
@@ -449,16 +449,16 @@ export type AgentPath = (step: Step) => string | null;
 // What an unanswered tool call is doing: running, waiting on the user, or null once its turn is over.
 export type Pending = 'running' | 'waiting' | null;
 
-// A finished step says nothing: only the ones that failed, are running or never answered stand out.
-// A call waiting on the user says nothing either: the request card under it does.
+// Soft on a finished step, so the ones that failed or are running stand out.
+// A call waiting on the user says nothing: the request card under it does.
 // A call that started a task, such as a subagent or a background command, is as far along as its task.
 function StepStatus({ step, task, pending }: { step: Step; task: Task | undefined; pending: Pending }) {
-  if (pending === 'waiting') return null;
   if (step.result === null) {
+    if (pending === 'waiting') return null;
     return <span className={pending === 'running' ? 'tool-status running' : 'tool-status'}>{pending === null ? 'no result' : pending}</span>;
   }
   if (step.result.isError) return <span className="tool-status failed">failed</span>;
-  if (task === undefined || task.status === 'completed') return null;
+  if (task === undefined || task.status === 'completed') return <span className="tool-status">done</span>;
   return <span className={`tool-status ${task.status}`}>{task.status}</span>;
 }
 
@@ -548,6 +548,7 @@ function ToolRow({
     <div className="step" data-step={step.key}>
       <details className="tool">
         <summary>
+          <ChevronIcon className="tool-chevron" />
           <span className="tool-name">{step.name}</span>
           <StepPreview step={step} />
           <StepStatus step={step} task={task} pending={pending} />
@@ -556,7 +557,6 @@ function ToolRow({
               Open agent
             </Link>
           )}
-          <ChevronIcon className="tool-chevron" />
         </summary>
         {Object.keys(step.args).length > 0 ? <Fields args={shownArgs(step)} /> : step.input.length > 0 && <pre>{step.input}</pre>}
         {step.result !== null && step.result.text.length > 0 && (
@@ -700,7 +700,7 @@ function WorkGroup({
   );
 }
 
-// A turn: its prompt, then what followed it, which folds away to one line saying what it holds.
+// A turn: a card with its prompt as the header, over what followed it, which folds away to one line saying what it holds.
 function TurnBlock({
   turn,
   folding,
@@ -717,10 +717,18 @@ function TurnBlock({
   const folded = folding !== null && folding.folded.has(turn.key);
   // The prompt's wrapper is there whether or not the turn can fold now, so nothing in it is mounted again when its
   // work ends. A closed details is also what the browser opens for a search hit inside it.
-  if (folding === null || turn.segments[0]!.kind !== 'said' || children.length === 1) {
+  if (turn.segments[0]!.kind !== 'said') {
     return (
-      <section className="turn-block" data-turn={turn.key} data-folded={folded || undefined}>
-        {children}
+      <section className="turn-block" data-turn={turn.key}>
+        <div className="turn-rest">{children}</div>
+      </section>
+    );
+  }
+  if (folding === null || children.length === 1) {
+    return (
+      <section className="turn-block turn-card" data-turn={turn.key} data-folded={folded || undefined}>
+        {children[0]}
+        {children.length > 1 && <div className="turn-rest">{children.slice(1)}</div>}
       </section>
     );
   }
@@ -737,7 +745,7 @@ function TurnBlock({
     notes > 0 && `${notes} ${notes === 1 ? 'note' : 'notes'}`,
   ].filter((part) => part !== false);
   return (
-    <section className="turn-block" data-turn={turn.key} data-folded={folded || undefined}>
+    <section className="turn-block turn-card" data-turn={turn.key} data-folded={folded || undefined}>
       {children[0]}
       <details
         className="turn-fold"
@@ -776,42 +784,35 @@ function TurnBlock({
   );
 }
 
-// Ticks on its own, so the conversation above it is not re-rendered every second.
-function WorkingLine({ segments, turnStartedAt }: { segments: Segment[]; turnStartedAt: number | undefined }) {
+// Ticks on its own, so the conversation around it is not re-rendered every second.
+function WorkingLine({ turnStartedAt }: { turnStartedAt: number | undefined }) {
   const now = useNow(1000);
-  const last = currentTurnSteps(segments).at(-1);
-  const doing = last !== undefined && last.kind !== 'thinking' && last.result === null ? activityWords(last.tool, last.preview) : null;
   return (
-    <p className="working" role="status">
-      <span className="working-pulse">Claude is working</span>
-      {doing !== null && <span className="working-doing"> · {doing}</span>}
-      {turnStartedAt !== undefined && <span className="working-clock"> · {clock(turnStartedAt, now)}</span>}
+    <p className="working turn-working" role="status">
+      <span className="dot" data-state="running" />
+      <span className="working-pulse">Working</span>
+      {turnStartedAt !== undefined && <span className="working-clock">{clock(turnStartedAt, now)}</span>}
     </p>
   );
 }
 
-// What is running now, pinned over the composer so it shows wherever the chat is scrolled: the turn in progress, and
-// every task a tool call started that has not ended, since those outlast their turn. A task opens to its row.
+// The tasks tool calls started that have not ended, pinned over the composer so they show wherever the chat is scrolled:
+// they outlast their turn. A task opens to its row.
 export function RunningTray({
   segments,
   tasks,
-  pending,
-  turnStartedAt,
   agentPath,
   onShowStep,
 }: {
   segments: Segment[];
   tasks: Map<string, Task>;
-  pending: Pending;
-  turnStartedAt: number | undefined;
   agentPath: AgentPath;
   onShowStep: (key: string) => void;
 }) {
   const running = segments.flatMap(stepsOf).filter((step) => taskOf(step, tasks)?.status === 'running');
-  if (pending !== 'running' && running.length === 0) return null;
+  if (running.length === 0) return null;
   return (
     <div className="running-tray">
-      {pending === 'running' && <WorkingLine segments={segments} turnStartedAt={turnStartedAt} />}
       {running.map((step) => {
         const task = taskOf(step, tasks)!;
         const doing = task.summary ?? (task.lastTool !== null ? activityName(task.lastTool) : null);
@@ -1034,220 +1035,225 @@ export default function Conversation({
         const showDurationOnUser = !unfinished && lastWorkKey === null && turn.durationMs !== undefined;
         const canFold = folding !== null && folding.foldable.has(turn.key);
         const folded = folding !== null && folding.folded.has(turn.key);
+        const rows = shown[turnIndex]!.map((segment) => {
+          switch (segment.kind) {
+            case 'said': {
+              const titleParts: string[] = [];
+              if (segment.at !== undefined) titleParts.push(`Sent ${fullTime(segment.at)}`);
+              if (showDurationOnUser && turn.endedAt !== undefined && turn.durationMs !== undefined) {
+                titleParts.push(`Replied ${fullTime(turn.endedAt)} (${shortDuration(turn.durationMs)})`);
+              }
+              const { messageId, block } = messageOf(segment.key);
+              if (editing === segment.key && onEditPrompt !== null) {
+                return (
+                  <EditBox
+                    key={segment.key}
+                    initial={segment.text}
+                    note={`Replaces this message and drops everything after it.${pending === null ? '' : ' The turn in progress is stopped.'} Files Claude changed stay changed.`}
+                    onCancel={() => {
+                      setEditing(null);
+                      setCancelled(segment.key);
+                    }}
+                    onSave={(text) => {
+                      setEditing(null);
+                      onEditPrompt(messageId, block, text);
+                    }}
+                  />
+                );
+              }
+              return (
+                <Message
+                  key={segment.key}
+                  anchor={segment.key}
+                  className="said-row"
+                  metaClassName="said-meta"
+                  tapOpens
+                  meta={
+                    <>
+                      {segment.at !== undefined && (
+                        <time
+                          className="message-time"
+                          dateTime={new Date(segment.at).toISOString()}
+                          title={titleParts.join(' · ')}
+                        >
+                          {stamp(segment.at, now)}
+                          {showDurationOnUser && turn.durationMs !== undefined && ` · ${shortDuration(turn.durationMs)}`}
+                        </time>
+                      )}
+                      {segment.text.length > 0 && (
+                        <div className="said-actions">
+                          {onEditPrompt !== null && (
+                            <EditButton
+                              label="Edit this message"
+                              takeFocus={cancelled === segment.key}
+                              onTookFocus={() => setCancelled(null)}
+                              onClick={(event) => {
+                                // Opened, to show what the edit is about to replace.
+                                if (folded) folding!.onFold(turn.key, false, event.currentTarget.closest<HTMLElement>('.turn-block')!);
+                                setEditing(segment.key);
+                              }}
+                            />
+                          )}
+                          <CopyText text={segment.text} label="Copy your message" />
+                        </div>
+                      )}
+                    </>
+                  }
+                >
+                  <div
+                    className="said"
+                    onMouseDown={(event) => {
+                      pressed.current = { x: event.clientX, y: event.clientY };
+                    }}
+                    onClick={(event) => {
+                      // A click folds and unfolds, as the chevron does. Where nothing hovers, a tap is for the actions.
+                      if (!canFold || !window.matchMedia('(hover: hover)').matches || (event.target as Element).closest('button, a, img, .player') !== null) return;
+                      // Selecting by drag or Shift is not a click. A double click toggles twice and keeps its word, and
+                      // the third click of a triple one keeps the paragraph.
+                      const moved = Math.hypot(event.clientX - pressed.current.x, event.clientY - pressed.current.y);
+                      if (moved > CLICK_SLOP_PX || event.shiftKey || event.detail > 2) return;
+                      folding.onFold(turn.key, !folded, event.currentTarget.closest<HTMLElement>('.turn-block')!);
+                    }}
+                  >
+                    {segment.text.length > 0 && <Markdown text={segment.text} typed sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} />}
+                    {segment.attachments.length > 0 && (
+                      <div className="said-attachments">
+                        {segment.attachments.map(({ name, picture }, index) =>
+                          picture === null ? (
+                            <span className="said-file" key={index}>
+                              {name}
+                            </span>
+                          ) : (
+                            <button
+                              className="thumb"
+                              key={index}
+                              title={name}
+                              onClick={() => onOpenImage(picture.src, name)}
+                              aria-label={`Open ${name}`}
+                            >
+                              <img src={picture.src} alt="" />
+                            </button>
+                          ),
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  {canFold && (
+                    <button
+                      type="button"
+                      className="icon-button fold-turn"
+                      aria-expanded={!folded}
+                      aria-label={folded ? 'Unfold this turn' : 'Fold this turn'}
+                      title={folded ? 'Unfold this turn' : 'Fold this turn'}
+                      onClick={(event) => folding.onFold(turn.key, !folded, event.currentTarget.closest<HTMLElement>('.turn-block')!)}
+                    >
+                      <ChevronIcon className="tool-chevron" />
+                    </button>
+                  )}
+                </Message>
+              );
+            }
+            case 'reply':
+              return replyRow(segment);
+            case 'note':
+              return (
+                <p className="quiet note" key={segment.key}>
+                  {segment.label}
+                </p>
+              );
+            case 'question': {
+              const { step } = segment;
+              const request = step.toolUseId === null || requests === undefined ? undefined : requests.get(step.toolUseId);
+              if (request !== undefined) return <Fragment key={segment.key}>{request}</Fragment>;
+              // Still being written: the working line says so.
+              if (step.args.questions === undefined) return null;
+              return askedCard(segment);
+            }
+            case 'trail': {
+              const parts = foldedParts(segment);
+              const steps = parts.flatMap((part) => (part.kind === 'step' ? [part.step] : []));
+              const inResponse = responseImages(turn);
+              const repeated = steps.filter((step) => {
+                if (!readImage(step)) return false;
+                const file = step.args.file_path as string;
+                return inResponse.some((path) => file === path || file.endsWith(`/${path}`));
+              });
+              const read = steps.filter((step) => readImage(step) && !repeated.includes(step));
+              return (
+                <div className="work-cluster" key={segment.key}>
+                  {parts.length > 0 && (
+                    <div className="work-card">
+                      <WorkGroup
+                        anchor={segment.key}
+                        steps={steps}
+                        messages={parts.filter((part) => part.kind === 'said').length}
+                        questions={parts.filter((part) => part.kind === 'asked').length}
+                        tasks={tasks}
+                        turnMeta={segment.key === lastWorkKey ? { endedAt: turn.endedAt, durationMs: turn.durationMs, now } : undefined}
+                      >
+                        {parts.map((part) => {
+                          if (part.kind === 'said') return replyRow(part.reply);
+                          if (part.kind === 'asked') return askedCard(part.question);
+                          if (part.step.kind === 'thinking') return thinkingRow(part.step);
+                          return (
+                            <ToolRow
+                              step={part.step}
+                              task={taskOf(part.step, tasks)}
+                              pending={null}
+                              agentPath={agentPath(part.step)}
+                              withPictures={!repeated.includes(part.step)}
+                              onOpenImage={onOpenImage}
+                              key={part.step.key}
+                            />
+                          );
+                        })}
+                      </WorkGroup>
+                      {read.length > 0 && (
+                        <div className="read-images">
+                          {read.map((step) => (
+                            <Thumbs pictures={step.result!.pictures} name={step.preview} onOpenImage={onOpenImage} key={step.key} />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {apartRows(segment.parts.flatMap((part) => (part.kind === 'step' ? [part.step] : [])))}
+                </div>
+              );
+            }
+            case 'work': {
+              const own = turnIndex === turns.length - 1 ? pending : null;
+              return (
+                <div className="tools" key={segment.key}>
+                  {segment.steps.map((step) => {
+                    if (step.tool === 'Workflow') {
+                      return (
+                        <WorkflowCard
+                          sessionId={sessionId}
+                          step={step}
+                          task={taskOf(step, tasks)}
+                          now={now}
+                          key={step.key}
+                        />
+                      );
+                    }
+                    if (step.kind === 'image') return <ShownImage step={step} onOpenImage={onOpenImage} key={step.key} />;
+                    if (step.kind === 'thinking') return thinkingRow(step);
+                    return <ToolRow step={step} task={taskOf(step, tasks)} pending={own} agentPath={agentPath(step)} withPictures onOpenImage={onOpenImage} key={step.key} />;
+                  })}
+                </div>
+              );
+            }
+          }
+        });
+        // The working line stands over the work it is on, and under what came before that.
+        if (folding !== null && pending === 'running' && turnIndex === turns.length - 1) {
+          rows.splice(shown[turnIndex]!.at(-1)!.kind === 'work' ? -1 : rows.length, 0, <WorkingLine turnStartedAt={turnStartedAt} key="working" />);
+        }
 
         return (
           <TurnBlock turn={turn} folding={folding} tasks={tasks} now={now} key={turn.key}>
-            {shown[turnIndex]!.map((segment) => {
-              switch (segment.kind) {
-                case 'said': {
-                  const titleParts: string[] = [];
-                  if (segment.at !== undefined) titleParts.push(`Sent ${fullTime(segment.at)}`);
-                  if (showDurationOnUser && turn.endedAt !== undefined && turn.durationMs !== undefined) {
-                    titleParts.push(`Replied ${fullTime(turn.endedAt)} (${shortDuration(turn.durationMs)})`);
-                  }
-                  const { messageId, block } = messageOf(segment.key);
-                  if (editing === segment.key && onEditPrompt !== null) {
-                    return (
-                      <EditBox
-                        key={segment.key}
-                        initial={segment.text}
-                        note={`Replaces this message and drops everything after it.${pending === null ? '' : ' The turn in progress is stopped.'} Files Claude changed stay changed.`}
-                        onCancel={() => {
-                          setEditing(null);
-                          setCancelled(segment.key);
-                        }}
-                        onSave={(text) => {
-                          setEditing(null);
-                          onEditPrompt(messageId, block, text);
-                        }}
-                      />
-                    );
-                  }
-                  return (
-                    <Message
-                      key={segment.key}
-                      anchor={segment.key}
-                      className="said-row"
-                      metaClassName="said-meta"
-                      tapOpens
-                      meta={
-                        <>
-                          {segment.at !== undefined && (
-                            <time
-                              className="message-time"
-                              dateTime={new Date(segment.at).toISOString()}
-                              title={titleParts.join(' · ')}
-                            >
-                              {stamp(segment.at, now)}
-                              {showDurationOnUser && turn.durationMs !== undefined && ` · ${shortDuration(turn.durationMs)}`}
-                            </time>
-                          )}
-                          {segment.text.length > 0 && (
-                            <div className="said-actions">
-                              {onEditPrompt !== null && (
-                                <EditButton
-                                  label="Edit this message"
-                                  takeFocus={cancelled === segment.key}
-                                  onTookFocus={() => setCancelled(null)}
-                                  onClick={(event) => {
-                                    // Opened, to show what the edit is about to replace.
-                                    if (folded) folding!.onFold(turn.key, false, event.currentTarget.closest<HTMLElement>('.turn-block')!);
-                                    setEditing(segment.key);
-                                  }}
-                                />
-                              )}
-                              <CopyText text={segment.text} label="Copy your message" />
-                            </div>
-                          )}
-                        </>
-                      }
-                    >
-                      <div
-                        className="said"
-                        onMouseDown={(event) => {
-                          pressed.current = { x: event.clientX, y: event.clientY };
-                        }}
-                        onClick={(event) => {
-                          // A click folds and unfolds, as the chevron does. Where nothing hovers, a tap is for the actions.
-                          if (!canFold || !window.matchMedia('(hover: hover)').matches || (event.target as Element).closest('button, a, img, .player') !== null) return;
-                          // Selecting by drag or Shift is not a click. A double click toggles twice and keeps its word, and
-                          // the third click of a triple one keeps the paragraph.
-                          const moved = Math.hypot(event.clientX - pressed.current.x, event.clientY - pressed.current.y);
-                          if (moved > CLICK_SLOP_PX || event.shiftKey || event.detail > 2) return;
-                          folding.onFold(turn.key, !folded, event.currentTarget.closest<HTMLElement>('.turn-block')!);
-                        }}
-                      >
-                        {segment.text.length > 0 && <Markdown text={segment.text} typed sessionId={sessionId} onOpenImage={onOpenImage} onError={onError} />}
-                        {segment.attachments.length > 0 && (
-                          <div className="said-attachments">
-                            {segment.attachments.map(({ name, picture }, index) =>
-                              picture === null ? (
-                                <span className="said-file" key={index}>
-                                  {name}
-                                </span>
-                              ) : (
-                                <button
-                                  className="thumb"
-                                  key={index}
-                                  title={name}
-                                  onClick={() => onOpenImage(picture.src, name)}
-                                  aria-label={`Open ${name}`}
-                                >
-                                  <img src={picture.src} alt="" />
-                                </button>
-                              ),
-                            )}
-                          </div>
-                        )}
-                      </div>
-                      {canFold && (
-                        <button
-                          type="button"
-                          className="icon-button fold-turn"
-                          aria-expanded={!folded}
-                          aria-label={folded ? 'Unfold this turn' : 'Fold this turn'}
-                          title={folded ? 'Unfold this turn' : 'Fold this turn'}
-                          onClick={(event) => folding.onFold(turn.key, !folded, event.currentTarget.closest<HTMLElement>('.turn-block')!)}
-                        >
-                          <ChevronIcon className="tool-chevron" />
-                        </button>
-                      )}
-                    </Message>
-                  );
-                }
-                case 'reply':
-                  return replyRow(segment);
-                case 'note':
-                  return (
-                    <p className="quiet note" key={segment.key}>
-                      {segment.label}
-                    </p>
-                  );
-                case 'question': {
-                  const { step } = segment;
-                  const request = step.toolUseId === null || requests === undefined ? undefined : requests.get(step.toolUseId);
-                  if (request !== undefined) return <Fragment key={segment.key}>{request}</Fragment>;
-                  // Still being written: the working line says so.
-                  if (step.args.questions === undefined) return null;
-                  return askedCard(segment);
-                }
-                case 'trail': {
-                  const parts = foldedParts(segment);
-                  const steps = parts.flatMap((part) => (part.kind === 'step' ? [part.step] : []));
-                  const inResponse = responseImages(turn);
-                  const repeated = steps.filter((step) => {
-                    if (!readImage(step)) return false;
-                    const file = step.args.file_path as string;
-                    return inResponse.some((path) => file === path || file.endsWith(`/${path}`));
-                  });
-                  const read = steps.filter((step) => readImage(step) && !repeated.includes(step));
-                  return (
-                    <div className="work-cluster" key={segment.key}>
-                      {parts.length > 0 && (
-                        <div className="work-card">
-                          <WorkGroup
-                            anchor={segment.key}
-                            steps={steps}
-                            messages={parts.filter((part) => part.kind === 'said').length}
-                            questions={parts.filter((part) => part.kind === 'asked').length}
-                            tasks={tasks}
-                            turnMeta={segment.key === lastWorkKey ? { endedAt: turn.endedAt, durationMs: turn.durationMs, now } : undefined}
-                          >
-                            {parts.map((part) => {
-                              if (part.kind === 'said') return replyRow(part.reply);
-                              if (part.kind === 'asked') return askedCard(part.question);
-                              if (part.step.kind === 'thinking') return thinkingRow(part.step);
-                              return (
-                                <ToolRow
-                                  step={part.step}
-                                  task={taskOf(part.step, tasks)}
-                                  pending={null}
-                                  agentPath={agentPath(part.step)}
-                                  withPictures={!repeated.includes(part.step)}
-                                  onOpenImage={onOpenImage}
-                                  key={part.step.key}
-                                />
-                              );
-                            })}
-                          </WorkGroup>
-                          {read.length > 0 && (
-                            <div className="read-images">
-                              {read.map((step) => (
-                                <Thumbs pictures={step.result!.pictures} name={step.preview} onOpenImage={onOpenImage} key={step.key} />
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                      {apartRows(segment.parts.flatMap((part) => (part.kind === 'step' ? [part.step] : [])))}
-                    </div>
-                  );
-                }
-                case 'work': {
-                  const own = turnIndex === turns.length - 1 ? pending : null;
-                  return (
-                    <div className="tools" key={segment.key}>
-                      {segment.steps.map((step) => {
-                        if (step.tool === 'Workflow') {
-                          return (
-                            <WorkflowCard
-                              sessionId={sessionId}
-                              step={step}
-                              task={taskOf(step, tasks)}
-                              now={now}
-                              key={step.key}
-                            />
-                          );
-                        }
-                        if (step.kind === 'image') return <ShownImage step={step} onOpenImage={onOpenImage} key={step.key} />;
-                        if (step.kind === 'thinking') return thinkingRow(step);
-                        return <ToolRow step={step} task={taskOf(step, tasks)} pending={own} agentPath={agentPath(step)} withPictures onOpenImage={onOpenImage} key={step.key} />;
-                      })}
-                    </div>
-                  );
-                }
-              }
-            })}
+            {rows}
           </TurnBlock>
         );
       })}

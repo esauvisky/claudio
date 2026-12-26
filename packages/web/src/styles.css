@@ -1364,34 +1364,21 @@ textarea:disabled {
   flex: none;
 }
 
-/* One conversational turn (user prompt + tools + replies): separated by a quiet hairline. */
-.turn-block {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+/* One turn: a card with the prompt as its header and what followed under it. */
+.turn-card {
+  overflow: clip;
+  border: 1px solid var(--line);
+  border-radius: 16px;
 }
 
-.turn-block + .turn-block {
-  margin-top: 6px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
+.turn-card > .edit-box {
+  padding: 10px;
 }
 
-/* A turn folds to its prompt, cut to one line, over a line saying what it holds. The control is at the far left of the
-   prompt's line, out of sight until the pointer is over the turn while the turn is open. */
+/* A turn folds to its prompt, cut to one line, over a line saying what it holds. The control ends the prompt's line. */
 .fold-turn {
   order: 1;
-  /* At the top of the prompt, where it stays when the prompt is cut to a line. */
-  align-self: flex-start;
-  margin-right: auto;
-  opacity: 0;
-  transition: opacity 120ms ease-out;
-}
-
-.turn-block:hover .fold-turn,
-.turn-block[data-folded] .fold-turn,
-.fold-turn:focus-visible {
-  opacity: 1;
+  margin: -6px -6px -6px 0;
 }
 
 .fold-turn[aria-expanded='true'] .tool-chevron {
@@ -1426,10 +1413,9 @@ textarea:disabled {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 10px;
+  padding: 6px 14px;
   color: var(--soft);
   font-size: var(--t-sm);
-  border-radius: 10px;
   list-style: none;
 }
 
@@ -1447,13 +1433,21 @@ textarea:disabled {
   gap: 8px;
 }
 
-/* The owner's message at the right, its time and actions in the free space beside it. */
+.turn-card .turn-rest {
+  padding: 10px 14px 12px;
+}
+
+/* The owner's message over the width of its card, then its actions and time. */
 .said-row {
   display: flex;
-  flex-direction: row-reverse;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 8px;
-  width: 100%;
+  padding: 9px 14px;
+  background: var(--side);
+}
+
+.said-row:not(:last-child) {
+  border-bottom: 1px solid var(--line);
 }
 
 .said-meta {
@@ -1461,8 +1455,12 @@ textarea:disabled {
   flex: none;
   flex-direction: row-reverse;
   align-items: center;
-  gap: 4px;
-  padding-bottom: 5px;
+  gap: 6px;
+  min-height: 1.5em;
+}
+
+.said-meta .copy {
+  margin-block: -4px;
 }
 
 .said-actions {
@@ -1479,12 +1477,9 @@ textarea:disabled {
 }
 
 .said {
+  flex: 1;
   min-width: 0;
-  max-width: min(34rem, 84%);
-  padding: 8px 14px;
-  background: var(--side);
-  border: 1px solid var(--line);
-  border-radius: 20px;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
@@ -1518,13 +1513,12 @@ textarea:disabled {
   font-size: var(--t-xs);
 }
 
-/* The attachments of the owner's message, as boxes inside its bubble under the text. */
+/* The attachments of the owner's message, as boxes under its text. */
 .said-attachments {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 6px;
-  margin: 6px -6px 1px;
+  margin: 6px 0 1px;
   white-space: normal;
 }
 
@@ -1554,8 +1548,8 @@ textarea:disabled {
   color: var(--soft);
 }
 
-/* What runs now, over the composer: the turn's working line and one row per running task. Status, not history: no
-   frame and no ground, soft text that leaves when the work ends. */
+/* The tasks that run now, over the composer, one row each. Status, not history: no frame and no ground, soft text that
+   leaves when the work ends. */
 .running-tray {
   display: grid;
   width: min(var(--column), 100%);
@@ -1564,10 +1558,6 @@ textarea:disabled {
   overflow-y: auto;
   color: var(--soft);
   font-size: var(--t-sm);
-}
-
-.running-tray > .working {
-  padding: 3px 14px;
 }
 
 .running-item {
@@ -1612,6 +1602,27 @@ textarea:disabled {
   white-space: nowrap;
 }
 
+/* At the end of the turn in progress, over the work it is on. */
+.turn-working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding-left: 12px;
+}
+
+.turn-working > .working-pulse {
+  flex: 1;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.turn-working + .tools {
+  margin-left: 15px;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
+}
+
 .working-pulse {
   animation: pulse 1.4s ease-in-out infinite;
 }
@@ -1621,16 +1632,17 @@ textarea:disabled {
   color: var(--accent-text);
 }
 
-/* A message waiting for the running turn to end: the owner's bubble, drawn in outline until it is sent. */
+/* A message waiting for the running turn to end: the header of the next card, drawn in outline until it is sent. */
 .queued {
   display: grid;
-  justify-items: end;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 
 .queued .said {
-  background: none;
+  padding: 9px 14px;
   border: 1px dashed var(--soft);
+  border-radius: 16px;
 }
 
 .queued-meta {
@@ -2394,7 +2406,7 @@ textarea:disabled {
   font-size: inherit;
 }
 
-/* What the owner typed keeps its spaces. Its code stands on the ground colour, since the bubble has the colour code has
+/* What the owner typed keeps its spaces. Its code stands on the ground colour, since the header has the colour code has
    in a reply. */
 :is(.said, .btw-question) > .md :is(p, li) {
   white-space: pre-wrap;
@@ -2552,6 +2564,15 @@ textarea:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* What a call does can take a second line. */
+.tool .tool-preview:not(.path) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Right-to-left only so the overflow, and with it the ellipsis, falls on the head of the path. */
@@ -3951,6 +3972,20 @@ textarea:disabled {
     touch-action: pan-y pinch-zoom;
   }
 
+  .turn-card > .said-row {
+    margin-inline: 0;
+    padding-inline: 14px;
+  }
+
+  .fold-turn {
+    margin-block: -9px;
+  }
+
+  .turn-card .turn-rest > .reply {
+    margin-inline: -14px;
+    padding-inline: 14px;
+  }
+
   /* In the tool summary, as wide as its card. */
   .work-card .tools > .reply {
     margin-inline: -2px;
@@ -3965,17 +4000,11 @@ textarea:disabled {
     transition: translate 220ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  /* Nothing hovers to bring it out. */
-  .fold-turn {
-    opacity: 0.7;
-  }
-
   [data-dragging] > :is(.said, .fold-turn, .md, .player, .message-meta) {
     transition: none;
   }
 
   .said {
-    max-width: min(34rem, 88%);
     -webkit-tap-highlight-color: transparent;
   }
 

@@ -75,7 +75,6 @@ rounded:
   row: "10px"
   block: "12px"
   card: "16px"
-  bubble: "20px"
   composer: "20px"
   pill: "999px"
 spacing:
@@ -144,12 +143,11 @@ components:
     backgroundColor: "{colors.hover}"
   session-row-current:
     backgroundColor: "{colors.active}"
-  said-bubble:
+  said-header:
     backgroundColor: "{colors.side}"
     textColor: "{colors.ink}"
     typography: "{typography.body}"
-    rounded: "{rounded.bubble}"
-    padding: "6px 13px"
+    padding: "9px 14px"
   tool-row:
     textColor: "{colors.ink}"
     typography: "{typography.small}"
@@ -239,7 +237,7 @@ A neutral zinc scale with three signal hues, each tied to one meaning. Every col
 
 ### Neutral
 - **Paper** (`bg`, #ffffff; dark #18181b): the ground of the session, of cards, fields, buttons and the slash menu.
-- **Sidebar Zinc** (`side`, #f4f4f5; dark #111113): the sidebar, the owner's message bubble, notices, code blocks and inline code, attachment chips, table headers, and the fill of every disabled control. In dark mode it is darker than the ground, not lighter.
+- **Sidebar Zinc** (`side`, #f4f4f5; dark #111113): the sidebar, the owner's message, notices, code blocks and inline code, attachment chips, table headers, and the fill of every disabled control. In dark mode it is darker than the ground, not lighter.
 - **Hover Zinc** (`hover`, #ececef; dark #232327): pointer hover on rows, default buttons, pickers, options, tool rows.
 - **Selected Zinc** (`active`, #e4e4e7; dark #2e2e33): the current session row, the pressed folder, the highlighted slash command, skeleton bars, the scrollbar thumb.
 - **Hairline** (`line`, #e4e4e7; dark #2e2e33): every border and divider. Same value as `active` in both modes.
@@ -284,7 +282,7 @@ Spacing is written as literal pixel values, not custom properties, and the same 
 
 There is one layout breakpoint, and the stylesheet is written phone first: the base rules are the phone, and `width >= 760px` adds the sidebar grid. On a phone the sidebar is the home screen and a session is its own screen with a round back control. The gutter is 10px, the session's details and handoff actions move into a sheet behind a round "more" control, the composer's three pickers become one settings chip that opens them in a sheet, a session's composer folds to one line while it is empty and out of use, the Commands button is dropped (typing `/` opens the same menu), and the Start button on the new-session screen takes the full width.
 
-Spacing is tight on purpose: 10px between turns, 5px 8px inside a session row, 4px 10px inside a tool row, 6px 13px inside the owner's bubble, a 6px 8px composer.
+Spacing is tight on purpose: 10px between turns, 5px 8px inside a session row, 4px 10px inside a tool row, 9px 14px inside the owner's message, a 6px 8px composer.
 
 The home screen has two views, switched at the right end of the sidebar's foot and remembered per device. **Status** is ordered by what needs the owner: needs-you cards first (oldest waiting first), then Working, New replies, Favorites, and Held by Claudio (idle sessions Claudio holds); each session shows once, in the first section it belongs to, and a session in none of them is left to Folders unless a search or a filter is narrowing the list, when it follows under Other matches. **Folders** is every session under its folder in a collapsible group, nothing above them. One filter button inside the search field opens the filters (Favorites, New replies, Held by anyone, Claudio or a terminal); the filters that are on show as chips under the field.
 
@@ -309,7 +307,7 @@ Flat. Depth is one tonal step (the sidebar against the ground) and hairlines. Ca
 
 ## Shapes
 
-Soft, with the radius growing with the size of the thing. Controls are pills (999px): buttons, pickers, attachment chips. Rows are 10px: session rows, tool rows, fields, folder rows, slash commands. Blocks inside a card or the column are 12px: the list of options, notices, code blocks, the argument table of a permission request. Cards are 16px: request cards, panels, the slash menu. The owner's message is a 20px bubble and the composer is 20px. Dots, the back control and the attachment remove control are circles.
+Soft, with the radius growing with the size of the thing. Controls are pills (999px): buttons, pickers, attachment chips. Rows are 10px: session rows, tool rows, fields, folder rows, slash commands. Blocks inside a card or the column are 12px: the list of options, notices, code blocks, the argument table of a permission request. Cards are 16px: turns, request cards, panels, the slash menu. The composer is 20px. Dots, the back control and the attachment remove control are circles.
 
 Borders are 1px in `line`. The one place a line is heavier is the focus ring, in blue (2px, offset 2px; inside the edge on an option). Icons are three inline SVG strokes at 1.5px in the current text colour: a chevron on tool rows, a back chevron, a cross to remove an attachment.
 
@@ -366,21 +364,22 @@ Small, quiet pills; one of them per group is blue.
 - **Session row:** a 10px-radius link with 7px 10px padding: an 8px dot column, a 500 title on one line, and a 12px soft line with the folder name and the state in words. Hover Zinc on hover, Selected Zinc when current. The focus ring is inset (offset -2px) so it is not clipped by the list.
 - **State dot:** soft for idle, Action Blue for running, Needs-You Amber for waiting and for a conflict. A stored session has no dot: nothing is running it.
 - **Groups:** "Today", "This week", "Earlier" as 12px 600 soft labels with 12px above.
-- **Session header:** two lines, always. The title, cut with an ellipsis; then one 13px soft line: the project (the folder's own name), the model by its short name ("Opus 5.6"), the effort, the fork as a Link Blue link behind a branch icon ("4 forks" opens the details sheet), and the favorite star, separated by middle dots. A wide screen adds the state (amber or blue at 600 when it is waiting or running), the time, the parent folders and the branch, and has the handoff actions at the right. A phone leads the line with the state only when the session needs the owner; the working line over the composer says the rest.
+- **Session header:** two lines, always. The title, cut with an ellipsis; then one 13px soft line: the project (the folder's own name), the model by its short name ("Opus 5.6"), the effort, the fork as a Link Blue link behind a branch icon ("4 forks" opens the details sheet), and the favorite star, separated by middle dots. A wide screen adds the state (amber or blue at 600 when it is waiting or running), the time, the parent folders and the branch, and has the handoff actions at the right. A phone leads the line with the state only when the session needs the owner; the working line in the conversation says the rest.
 - **Phone:** the list is the home screen; a session shows a 34px (40px on touch) round back control at the left of its header.
 
 ### Conversation
-- **Owner's message:** a Sidebar Zinc bubble, right-aligned, 20px radius, 8px 14px padding, at most 34rem or 88% of the column. Its markdown is drawn as in a reply, with line breaks kept, `<name>` as typed and code on Paper. A queued message and a side question do the same. With a pointer its time sits beside it, and edit and copy show there on hover.
-- **Claude's reply:** plain text on the ground at the reading size, no bubble and no avatar. Code blocks are Sidebar Zinc with a 12px radius; inline code is a Sidebar Zinc chip; tables are hairline-ruled and scroll sideways; a blockquote is soft text behind a 1px soft line. What Claude said on the way, before more thinking or another tool call, is the same text in Soft Ink, so the answer that ends the turn is the one in ink. Once it has come, everything on the way to it folds into the tool summary: a card at the width of the column that recedes behind the owner's message and the answer (Sidebar Zinc at 40%, a hairline at 60%, 10px radius), with one soft `--t-xs` line ("3 steps · Read 2 · Bash · 2 messages · 1 question") that opens to the thinking, the messages, the tool rows and the question cards in order. Nothing folds before that. A turn that was stopped keeps all of it until a later answer. Folding never moves what is being read: the view holds its place, or the line it folded into.
+- **Turn:** one card per turn, 10px apart: hairline border, 16px radius, Paper. Its header is the owner's message; under a hairline comes what followed, in the order it came, inset 14px. A chevron at the end of the header folds the card to the first line of the message and a soft line saying what it holds.
+- **Owner's message:** the header of its turn's card, on Sidebar Zinc at weight 500 with 9px 14px padding, over the width of the card. Its markdown is drawn as in a reply, with line breaks kept, `<name>` as typed and code on Paper. Its time stands at the right, and with a pointer edit and copy show beside it on hover.
+- **Claude's reply:** plain text in the turn's card at the reading size, no bubble and no avatar. Code blocks are Sidebar Zinc with a 12px radius; inline code is a Sidebar Zinc chip; tables are hairline-ruled and scroll sideways; a blockquote is soft text behind a 1px soft line. What Claude said on the way, before more thinking or another tool call, is the same text in Soft Ink, so the answer that ends the turn is the one in ink. Once it has come, everything on the way to it folds into the tool summary: a card inside the turn's card that recedes behind the owner's message and the answer (Sidebar Zinc at 40%, a hairline at 60%, 10px radius), with one soft `--t-xs` line ("3 steps · Read 2 · Bash · 2 messages · 1 question") that opens to the thinking, the messages, the tool rows and the question cards in order. Nothing folds before that. A turn that was stopped keeps all of it until a later answer. Folding never moves what is being read: the view holds its place, or the line it folded into.
 - **Thinking:** small (`--t-sm`), italic, Soft Ink text, inset like the text in a tool row. It is always there in full, while Claude works and in the opened line: never a row of its own to open.
-- **Tool row:** one row per tool call, 4px apart, in Soft Ink with no ground, so it weighs less than what Claude thinks and says around it: the tool name at 600, a one-line preview, a status only when it is not a plain success ("running" in Link Blue, "failed" in Failure Red, "no result" in soft), and a chevron that turns 90 degrees in 150ms when the row is opened. Opened, it takes a hairline border with a 10px radius and shows its arguments as a key and value list and its result in 12px mono, each scrolling inside a fixed height.
+- **Tool row:** one row per tool call, 4px apart, in Soft Ink with no ground, so it weighs less than what Claude thinks and says around it: a chevron that turns 90 degrees in 150ms when the row is opened, the tool name at 600, what the call does in up to two lines (a path stays on one), and its status at the right ("done" and "no result" in soft, "running" in Link Blue, "failed" in Failure Red). Opened, it takes a hairline border with a 10px radius and shows its arguments as a key and value list and its result in 12px mono, each scrolling inside a fixed height.
 - **Turn summary:** after each finished turn, one soft 13px line ("2 files changed · 3 commands", failures in Failure Red) that opens to the files and the commands.
-- **Images:** images a tool returned show as 72px thumbnails under its row; those Claude read also show in the closed tool summary's card, under its line, unless the response shows the same image; an image Claude shows with its show-image tool sits in the column at its own size (up to 60% of the screen height) with a soft caption; images the owner sent sit on the right. Any of them opens the viewer.
+- **Images:** images a tool returned show as 72px thumbnails under its row; those Claude read also show in the closed tool summary's card, under its line, unless the response shows the same image; an image Claude shows with its show-image tool sits in the column at its own size (up to 60% of the screen height) with a soft caption; images the owner sent sit under their message. Any of them opens the viewer.
 - **Copy:** a control in the top corner of each code block, and one with the edit control on every message. Framed 28px squares on hover; on touch, bare icons with a 36px by 40px target.
-- **Drag for the time:** on touch a message shows no time and no actions, and gives them no room. Dragged to the left, it brings the time, edit and copy in from the right edge at the height of the finger; a third of the way is enough, and they stay until a tap elsewhere or a drag back. A tap on the owner's bubble does the same.
-- **Queued message:** the owner's bubble with no fill and a dashed Soft Ink outline, under it "Sends when this turn ends" (or "Held because the turn was stopped") and Send now, Edit, Cancel.
-- **Working line:** "Claude is working", then the current activity in Link Blue and the turn's clock, in soft 13px text with a slow opacity pulse (1.4s, down to 0.7). The loading skeleton and a running tool status use the same pulse. All three stop under `prefers-reduced-motion`, and the chevron turns instantly.
-- **Running tray:** the working line and one row per running task, just above the composer. It is status, not history: no border, no ground, soft 13px text aligned with the composer's content; a task row turns ink on hover and opens to its tool row.
+- **Drag for the time:** on touch a message shows no time and no actions, and gives them no room. Dragged to the left, it brings the time, edit and copy in from the right edge at the height of the finger; a third of the way is enough, and they stay until a tap elsewhere or a drag back. A tap on the owner's message does the same.
+- **Queued message:** a card's header with no fill and a dashed Soft Ink outline, under it "Sends when this turn ends" (or "Held because the turn was stopped") and Send now, Edit, Cancel.
+- **Working line:** the last thing in the card of the turn in progress: an Action Blue dot, "Working" at 600 with a slow opacity pulse (1.4s, down to 0.7), and the turn's clock at the right. The work since the last message or question stands under it, behind a hairline at the left, and goes above it when the next message comes. The loading skeleton and a running tool status use the same pulse. All three stop under `prefers-reduced-motion`, and the chevron turns instantly.
+- **Running tray:** one row per running task, just above the composer. It is status, not history: no border, no ground, soft 13px text aligned with the composer's content; a task row turns ink on hover and opens to its tool row.
 
 ## Do's and Don'ts
 
@@ -388,7 +387,7 @@ Small, quiet pills; one of them per group is blue.
 - **Do** keep every colour on its meaning: Action Blue for the primary action, selection, focus, links and running work; amber for "needs you"; red for a failure and its reason.
 - **Do** pair the amber dot with the words "needs you" (or "open in more than one place") at weight 600 in Amber Ink, in the list and in the session header.
 - **Do** give each group of actions exactly one blue button and make the rest default pills.
-- **Do** draw structure with 1px `line` borders and the radius that matches the size: 999px controls, 10px rows, 12px blocks, 16px cards, 20px bubble, 20px composer.
+- **Do** draw structure with 1px `line` borders and the radius that matches the size: 999px controls, 10px rows, 12px blocks, 16px cards, 20px composer.
 - **Do** disable with a `side` fill, a `line` border and `soft` text, and say beside the control what is missing.
 - **Do** key touch sizes to `pointer: coarse`: 40px targets, never under 16px text in a field or picker.
 - **Do** size type in rem, so the per-device text size reaches it.
