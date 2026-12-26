@@ -1038,7 +1038,7 @@ export default function Conversation({
         }
         if (unfinished) lastWorkKey = null;
         const folded = folding !== null && folding.folded.has(turn.key);
-        const rows = shown[turnIndex]!.map(function renderSegment(segment): ReactNode {
+        const rows = shown[turnIndex]!.map((segment): ReactNode => {
           switch (segment.kind) {
             case 'steer':
             case 'said': {
@@ -1194,13 +1194,12 @@ export default function Conversation({
                       <WorkGroup
                         anchor={segment.key}
                         steps={steps}
-                        messages={parts.filter((part) => part.kind === 'said' || part.kind === 'steer').length}
+                        messages={parts.filter((part) => part.kind === 'said').length}
                         questions={parts.filter((part) => part.kind === 'asked').length}
                         tasks={tasks}
                         turnMeta={segment.key === lastWorkKey ? { endedAt: turn.endedAt, durationMs: turn.durationMs, now } : undefined}
                       >
                         {parts.map((part) => {
-                          if (part.kind === 'steer') return renderSegment(part);
                           if (part.kind === 'said') return replyRow(part.reply);
                           if (part.kind === 'asked') return askedCard(part.question);
                           if (part.step.kind === 'thinking') return thinkingRow(part.step);

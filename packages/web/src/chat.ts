@@ -767,13 +767,11 @@ type Asked = Extract<Segment, { kind: 'question' }>;
 export type Trail = {
   kind: 'trail';
   key: string;
-  parts: Array<{ kind: 'step'; step: Step } | { kind: 'said'; reply: Reply } | { kind: 'asked'; question: Asked } | Extract<Segment, { kind: 'steer' }>>;
+  parts: Array<{ kind: 'step'; step: Step } | { kind: 'said'; reply: Reply } | { kind: 'asked'; question: Asked }>;
 };
 
-// What each turn shows. Once Claude has answered, everything on the way to that answer folds into one trail. Until
-// then, and in a turn that ended with no answer, all of it stands as it came. While `working`, what Claude said last is
-// not an answer yet: it may go on after it. `settled` holds the replies that ended a turn before: one stays an answer
-// when a background task sets Claude to work again.
+// Only an answer folds the work between the owner's messages. While `working`, the latest reply may still be
+// interim. `settled` keeps a previous answer in place when a background task sets Claude to work again.
 export function foldTrails(turns: TurnGroup[], working: boolean, settled: ReadonlySet<string>): Array<Array<Segment | Trail>> {
   const answer = turns
     .flatMap((turn) => turn.segments)
@@ -784,7 +782,7 @@ export function foldTrails(turns: TurnGroup[], working: boolean, settled: Readon
     for (const segment of turn.segments) {
       const before = index < answer;
       index += 1;
-      if (!before || segment.kind === 'said' || segment.kind === 'note' || (segment.kind === 'reply' && !segment.interim)) {
+      if (!before || segment.kind === 'said' || segment.kind === 'steer' || segment.kind === 'note' || (segment.kind === 'reply' && !segment.interim)) {
         shown.push(segment);
         continue;
       }
@@ -793,8 +791,7 @@ export function foldTrails(turns: TurnGroup[], working: boolean, settled: Readon
         trail = { kind: 'trail', key: `trail:${segment.key}`, parts: [] };
         shown.push(trail);
       }
-      if (segment.kind === 'steer') trail.parts.push(segment);
-      else if (segment.kind === 'reply') trail.parts.push({ kind: 'said', reply: segment });
+      if (segment.kind === 'reply') trail.parts.push({ kind: 'said', reply: segment });
       else if (segment.kind === 'question') trail.parts.push({ kind: 'asked', question: segment });
       else trail.parts.push(...segment.steps.map((step) => ({ kind: 'step' as const, step })));
     }

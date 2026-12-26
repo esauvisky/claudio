@@ -1781,7 +1781,7 @@ textarea:disabled {
 }
 
 /* Messages between steps line up with their text. */
-.work-group .tools > :is(.reply, .steering) {
+.work-group .tools > .reply {
   padding: 6px 11px;
 }
 
@@ -4065,7 +4065,7 @@ textarea:disabled {
   }
 
   /* In the tool summary, as wide as its card. */
-  .work-card .tools > :is(.reply, .steering) {
+  .work-card .tools > .reply {
     margin-inline: -2px;
     padding-inline: 13px;
   }
