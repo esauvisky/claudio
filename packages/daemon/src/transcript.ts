@@ -54,9 +54,19 @@ export type TranscriptRow = {
   message: { content: string | ContentBlock[] };
 };
 
+export const CONTINUE = '<claudio-continue>Continue the interrupted task where you left off. Check what already ran before repeating any actions.</claudio-continue>';
+
+// Stored SDK messages omit the live isSynthetic flag.
+export function isContinuation(row: { type: string; message: unknown }): boolean {
+  if (row.type !== 'user') return false;
+  const { content } = row.message as TranscriptRow['message'];
+  if (typeof content === 'string') return content === CONTINUE;
+  return content.length === 1 && content[0]!.type === 'text' && content[0]!.text === CONTINUE;
+}
+
 // A message of the main conversation, not of a subagent and not context Claude Code injected.
 export function isMainMessage(row: TranscriptRow): boolean {
-  return MESSAGE_TYPES.includes(row.type) && row.isSidechain !== true && row.isMeta !== true;
+  return MESSAGE_TYPES.includes(row.type) && row.isSidechain !== true && row.isMeta !== true && !isContinuation(row);
 }
 
 // Tool results come back as user rows too; only a row with text in it is a prompt.

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { getSessionMessages, listSessions, type SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { SessionOwner, SessionState, SessionSummary } from '@claudio/protocol';
-import { answersOf, effortsOf } from './transcript.js';
+import { answersOf, effortsOf, isContinuation } from './transcript.js';
 
 const EXIT_TIMEOUT_MS = 10_000;
 const EXIT_POLL_MS = 50;
@@ -173,7 +173,7 @@ export class Catalog {
   // The SDK leaves out the effort a reply was written with and the owner's answers to a question, so they are read from
   // the transcript.
   async history(sessionId: string): Promise<Array<SessionMessage & { effort?: string; toolUseResult?: unknown }>> {
-    const messages = await getSessionMessages(sessionId);
+    const messages = (await getSessionMessages(sessionId)).filter((message) => !isContinuation(message));
     // A session created a moment ago has no transcript yet.
     if (messages.length === 0) return messages;
     const path = this.transcriptPath(sessionId);

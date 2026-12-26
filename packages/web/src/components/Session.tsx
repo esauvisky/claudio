@@ -110,6 +110,8 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   const [requestOffScreen, setRequestOffScreen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [queued, setQueued] = useState<QueuedPrompt[]>([]);
+  const [stopped, setStopped] = useState(false);
+  const [undoId, setUndoId] = useState<string | null>(null);
   const [image, setImage] = useState<ViewedImage | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [btw, setBtw] = useState<BtwState | null>(null);
@@ -200,6 +202,8 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
         if (message.owner !== 'daemon') {
           setUnanswered(false);
           setQueued([]);
+          setStopped(false);
+          setUndoId(null);
           lastSettingsModel.current = null;
           setSettings({ model: null, effort: null, permissionMode: null });
           setModelPending(false);
@@ -224,6 +228,13 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
       case 'commands':
         setCommands(message.commands);
         setModels(message.models);
+        return;
+      case 'recovery':
+        setStopped(message.stopped);
+        setUndoId(message.undoId);
+        return;
+      case 'restoredDraft':
+        composer.current!.append(message.prompt.text, message.prompt.attachments);
         return;
       case 'queued':
         setQueued(message.prompts);
@@ -920,6 +931,31 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
             />
             {/* A request whose call the conversation does not show, such as a subagent's. */}
             {requests.filter((request) => !asking.has(request.toolUseId)).map(requestCard)}
+            {connected && loaded && owner === 'daemon' && (
+              <>
+                {stopped && state === 'idle' && (
+                  <div className="notice">
+                    Stopped
+                    <button className="button" onClick={() => send({ type: 'continue', sessionId })}>Continue</button>
+                  </div>
+                )}
+                {undoId !== null && (
+                  <div className="notice">
+                    Your last message was sent mid-turn.
+                    <button
+                      className="button"
+                      onClick={() => {
+                        if (!window.confirm('Move your last message back to the draft and continue the previous task? This stops the current turn and drops its reply. Actions already taken are not undone.')) return;
+                        stickToBottom.current = true;
+                        send({ type: 'undoAndContinue', sessionId, messageId: undoId });
+                      }}
+                    >
+                      Undo &amp; continue
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
             {queued.map((prompt) => (
               <div className="queued" key={prompt.id}>
                 <div className="said">

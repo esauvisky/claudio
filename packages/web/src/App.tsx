@@ -57,8 +57,8 @@ const SHORTCUT_GROUPS: Array<{ title: string; items: Array<{ keys: string[]; lab
   {
     title: 'Composer',
     items: [
-      { keys: [MOD, 'Enter'], label: 'Send message (Enter also sends a single line)' },
-      { keys: [MOD, 'Shift', 'Enter'], label: 'Queue message while working' },
+      { keys: [MOD, 'Enter'], label: 'Send, or queue while working (also Enter on one line)' },
+      { keys: [MOD, 'Shift', 'Enter'], label: 'Send now while working' },
       { keys: ['Shift', 'Enter'], label: 'New line (Enter also adds lines once multi-line)' },
       { keys: ['Alt', 'I'], label: 'Focus prompt' },
       { keys: ['Esc'], label: 'Close menus/dialogs, then focus prompt' },

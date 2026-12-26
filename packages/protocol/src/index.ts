@@ -134,6 +134,8 @@ export type ClientMessage =
   | { type: 'openInTerminal'; sessionId: string }
   | { type: 'answer'; sessionId: string; requestId: string; result: AnswerPayload }
   | { type: 'interrupt'; sessionId: string }
+  | { type: 'continue'; sessionId: string }
+  | { type: 'undoAndContinue'; sessionId: string; messageId: string }
   | { type: 'setModel'; sessionId: string; model: string }
   | { type: 'setEffort'; sessionId: string; effort: string }
   | { type: 'setPermissionMode'; sessionId: string; permissionMode: string }
@@ -177,6 +179,8 @@ export type DaemonMessage =
   // model changes until a non-synthetic assistant reply names the actual model the API served.
   | { type: 'settings'; sessionId: string; model: string | null; effort: string | null; permissionMode: string | null; modelPending: boolean }
   | { type: 'queued'; sessionId: string; prompts: QueuedPrompt[] }
+  | { type: 'recovery'; sessionId: string; stopped: boolean; undoId: string | null }
+  | { type: 'restoredDraft'; sessionId: string; prompt: QueuedPrompt }
   | { type: 'takeOverPending'; sessionId: string }
   | { type: 'takeOverCancelled'; sessionId: string }
   // The session's transcript was rewritten: its history has to be read again.

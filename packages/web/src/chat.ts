@@ -499,7 +499,11 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
             return;
           }
           // Claude Code's own mark of a stopped turn: what Claude had said by then is no answer.
-          if (block.text.startsWith('[Request interrupted by user')) markInterim();
+          if (block.text.startsWith('[Request interrupted by user')) {
+            markInterim();
+            segments.push({ kind: 'note', key, label: 'Interrupted' });
+            return;
+          }
           openReplies = [];
           if (item.origin !== undefined && item.origin.kind === 'task-notification') {
             addStep(taskNotificationStep(key, block.text), item.at);

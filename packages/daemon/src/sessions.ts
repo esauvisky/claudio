@@ -25,6 +25,7 @@ import { SessionChannel } from './channel.js';
 import type { Config } from './config.js';
 import type { Naming } from './naming.js';
 import { ASK_AGAIN } from './takeover.js';
+import { CONTINUE, isContinuation } from './transcript.js';
 import { type Push, cut, oneLine } from './push.js';
 
 type PendingRequest = {
@@ -52,7 +53,7 @@ type LiveSession = {
   // An interrupted turn leaves the queue alone: the user stopped Claude, so the next prompt is theirs to send.
   interrupted: boolean;
   // Set by a prompt sent into a turn, cleared by one that starts a turn.
-  midTurnPrompt: string | null;
+  midTurnPrompt: QueuedPrompt | null;
   // A resumed process absorbs the end of a task the previous one left running as a turn with no model call.
   // It is no answer, so it notifies no one.
   lastTurnEmpty: boolean;
@@ -71,6 +72,8 @@ export type SessionSnapshot = {
   permissionMode: string | null;
   queue: QueuedPrompt[];
   interrupted: boolean;
+  // Only a session whose last prompt went into a running turn has an undo candidate.
+  steered?: QueuedPrompt;
 };
 
 // A content block of a prompt, as the API takes it.
@@ -229,7 +232,7 @@ const NOT_ASKED = /^(?:\[Request interrupted by user|<local-command-|<bash-)/;
 // Whether a row of the history is something the owner asked for, as opposed to a tool's result, a notification,
 // or one of claudio's own notes to Claude.
 function isAsked(message: SessionMessage): boolean {
-  if (message.type !== 'user' || message.parent_tool_use_id !== null) return false;
+  if (message.type !== 'user' || message.parent_tool_use_id !== null || isContinuation(message)) return false;
   // The SDK's type leaves these fields out. Only some rows carry an origin.
   const { isCompactSummary, origin } = message as SessionMessage & { isCompactSummary?: boolean; origin?: { kind: string } };
   if (isCompactSummary === true || (origin !== undefined && origin.kind !== 'human')) return false;
@@ -238,6 +241,15 @@ function isAsked(message: SessionMessage): boolean {
   const first = typeof content === 'string' ? content : content.find((block) => block.type === 'text')?.text;
   // undefined: a row with no text at all.
   return first !== undefined && !NOT_ASKED.test(first) && first !== CUT_SHORT && first !== ASK_AGAIN;
+}
+
+export function undoIndex(messages: SessionMessage[], messageId: string): number {
+  const index = messages.findLastIndex(isAsked);
+  if (index < 0 || messages[index]!.uuid !== messageId) {
+    throw new Error('The interruption is not the latest saved message. If Claude has not read it yet, wait for the next step.');
+  }
+  if (!messages.slice(0, index).some(isAsked)) throw new Error('There is no earlier task to continue.');
+  return index;
 }
 
 // What /retry sends and where: the last prompt of a history as it was, or with `newText` as its text and the same
@@ -314,7 +326,7 @@ export class Sessions {
     const session = this.live.get(sessionId);
     // A session the daemon does not hold has no turn of its own.
     if (session === undefined || session.state === 'idle') return null;
-    return session.midTurnPrompt;
+    return session.midTurnPrompt === null ? null : session.midTurnPrompt.id;
   }
 
   waitingFor(sessionId: string): string | undefined {
@@ -369,12 +381,14 @@ export class Sessions {
       permissionMode: session.settings.permissionMode,
       queue: session.queue,
       interrupted: session.interrupted,
+      ...(session.midTurnPrompt !== null && { steered: session.midTurnPrompt }),
     };
   }
 
   async restore(snapshot: SessionSnapshot): Promise<void> {
     await this.open(snapshot.sessionId);
     await this.adopt(snapshot);
+    if (snapshot.steered !== undefined) this.get(snapshot.sessionId).midTurnPrompt = snapshot.steered;
     if (snapshot.cut) this.deliver(this.get(snapshot.sessionId), [{ type: 'text', text: CUT_SHORT }], [{ type: 'text', text: CUT_SHORT }]);
   }
 
@@ -392,27 +406,48 @@ export class Sessions {
 
   send(sessionId: string, text: string, attachments: Attachment[]): void {
     const { content, echo } = promptBlocks(text, attachments);
-    this.prompt(sessionId, text, content, echo);
+    this.prompt(sessionId, text, content, echo, attachments);
   }
 
   // Sends a prompt whose content is already built: an edited one, which keeps the images of the original.
   sendContent(sessionId: string, text: string, content: Block[]): void {
-    this.prompt(sessionId, text, content, content);
+    this.prompt(sessionId, text, content, content, []);
   }
 
-  private prompt(sessionId: string, text: string, content: Block[], echo: Block[]): void {
+  continueTask(sessionId: string): void {
+    const session = this.get(sessionId);
+    if (session.state !== 'idle') throw new Error('This session is already working.');
+    session.interrupted = false;
+    session.midTurnPrompt = null;
+    session.input.push({
+      type: 'user', uuid: randomUUID(), parent_tool_use_id: null, isSynthetic: true,
+      message: { role: 'user', content: CONTINUE },
+    });
+    session.channel.notify(this.recovery(session));
+  }
+
+  private recovery(session: LiveSession): DaemonMessage {
+    return {
+      type: 'recovery', sessionId: session.sessionId, stopped: session.interrupted,
+      undoId: session.midTurnPrompt === null ? null : session.midTurnPrompt.id,
+    };
+  }
+
+  private prompt(sessionId: string, text: string, content: Block[], echo: Block[], attachments: Attachment[]): void {
     const session = this.get(sessionId);
     // Not awaited: the prompt goes out at once, and a failed naming call is reported on the settings screen.
     if (session.created) void this.naming.created(sessionId, session.cwd, text);
     else void this.naming.prompted(sessionId, session.cwd, text);
     session.created = false;
-    this.deliver(session, content, echo);
+    this.deliver(session, content, echo, { text, attachments });
   }
 
-  private deliver(session: LiveSession, content: Block[], echo: Block[]): void {
+  private deliver(session: LiveSession, content: Block[], echo: Block[], draft?: Omit<QueuedPrompt, 'id'>): void {
     session.interrupted = false;
     const uuid = randomUUID();
-    session.midTurnPrompt = session.state === 'idle' ? null : uuid;
+    // Restart notices have no draft to restore.
+    session.midTurnPrompt = session.state !== 'idle' && draft !== undefined ? { id: uuid, ...draft } : null;
+    session.channel.notify(this.recovery(session));
     const message = {
       type: 'user',
       message: { role: 'user', content },
@@ -475,6 +510,7 @@ export class Sessions {
     const session = this.get(sessionId);
     session.interrupted = true;
     await session.query.interrupt();
+    session.channel.notify(this.recovery(session));
   }
 
   async setModel(sessionId: string, model: string): Promise<void> {
@@ -514,6 +550,7 @@ export class Sessions {
     send({ type: 'sessionState', sessionId, state: session.state, owner: 'daemon' });
     if (session.commands !== null) send(session.commands);
     send(session.settings);
+    send(this.recovery(session));
     send({ type: 'queued', sessionId, prompts: session.queue });
     for (const pending of session.pending.values()) send(pending.message);
   }

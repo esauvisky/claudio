@@ -1,6 +1,7 @@
 import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it } from 'vitest';
-import { retryOf } from '../src/sessions.js';
+import { retryOf, undoIndex } from '../src/sessions.js';
+import { CONTINUE, isContinuation } from '../src/transcript.js';
 import { ASK_AGAIN } from '../src/takeover.js';
 
 const row = (type: 'user' | 'assistant', content: unknown, extra: object = {}): SessionMessage =>
@@ -8,6 +9,32 @@ const row = (type: 'user' | 'assistant', content: unknown, extra: object = {}): 
 const text = (value: string) => ({ type: 'text', text: value });
 const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } };
 const reply = row('assistant', [text('done')]);
+
+describe('interruption recovery', () => {
+  const original = row('user', 'keep working');
+  const accidental = row('user', [text('oops')], { uuid: 'sent' });
+
+  it('cuts at the interruption, keeping the answers that preceded it', () => {
+    const answer = row('user', [{ type: 'tool_result', tool_use_id: 'q', content: 'yes' }]);
+    expect(undoIndex([original, reply, answer, accidental, reply], 'sent')).toBe(3);
+  });
+
+  it('cannot drop a newer message, an unread prompt or the initial task', () => {
+    expect(() => undoIndex([original, accidental, row('user', 'later')], 'sent')).toThrow();
+    expect(() => undoIndex([original, reply], 'sent')).toThrow();
+    expect(() => undoIndex([accidental], 'sent')).toThrow();
+  });
+
+  it('hides only internal continuations and retries the original prompt', () => {
+    for (const content of [CONTINUE, [text(CONTINUE)]]) {
+      const continuation = row('user', content);
+      expect(isContinuation(continuation)).toBe(true);
+      expect(isContinuation(row('assistant', content))).toBe(false);
+      expect(retryOf([original, continuation, reply], '')!.text).toBe('keep working');
+    }
+    expect(isContinuation(row('user', 'continue'))).toBe(false);
+  });
+});
 
 describe('retryOf', () => {
   it('takes the last prompt of the owner as it was', () => {

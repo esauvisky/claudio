@@ -3669,6 +3669,10 @@ textarea:disabled {
     flex-wrap: nowrap;
   }
 
+  .composer-row > .button {
+    padding-inline: 8px;
+  }
+
   /* Empty and out of use: attach, the field and send on one line. While a turn runs, stop takes the place of send. */
   .composer[data-folded] {
     display: flex;
@@ -3692,7 +3696,7 @@ textarea:disabled {
     white-space: nowrap;
   }
 
-  .composer[data-folded] :is(.settings-chip, .composer-space, .button.plain),
+  .composer[data-folded] .composer-row > :is(.settings-chip, .composer-space, .button),
   .composer[data-folded]:has(.stop) .send {
     display: none;
   }

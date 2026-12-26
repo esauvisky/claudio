@@ -11,6 +11,7 @@ const FOLD_MS = 200;
 export type ComposerHandle = {
   // Puts a message back in the field, as when a queued message is taken back to be edited.
   fill: (text: string, attachments: Attachment[]) => void;
+  append: (text: string, attachments: Attachment[]) => void;
   focus: () => void;
 };
 
@@ -66,22 +67,46 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
       numbered.current = lastNumber(attachments);
       input.current!.focus();
     },
+    append: (text, attachments) => {
+      // Uploads already in progress have reserved numbers but are not yet in the tray.
+      const reserved = numbered.current;
+      numbered.current = Math.max(reserved, lastNumber(attachments));
+      const restored = attachments.map((attachment) => {
+        const name = attachment.kind === 'file' ? attachment.name : null;
+        const number = attachment.number <= reserved ? ++numbered.current : attachment.number;
+        const label = token(number, name);
+        if (number !== attachment.number) text = text.replaceAll(token(attachment.number, name), label);
+        return { attachment: { ...attachment, number }, label };
+      });
+      setDraft((current) => [current, text].filter((part) => part.length > 0).join('\n'));
+      setAttached((current) => [...current, ...restored]);
+      input.current!.focus();
+    },
     focus: () => {
       if (!input.current!.disabled) input.current!.focus();
     },
   }));
 
-  // The menu is for a draft that is only a command name being typed.
-  const slash = /^\/(\S*)$/.exec(draft);
-  const word = slash === null ? null : slash[1]!.toLowerCase();
-  const matches =
-    word === null || menuClosed
-      ? []
-      : commands.filter((command) => [command.name, ...(command.aliases ?? [])].some((name) => name.toLowerCase().startsWith(word)));
+  const slash = /^\/(\S*)/.exec(draft.trimStart());
+  const matches: SlashCommand[] = [];
+  let isCommand = false;
+  if (slash !== null) {
+    const word = slash[1]!.toLowerCase();
+    for (const command of commands) {
+      // A command need not have aliases. Only a bare name opens the menu, but arguments still go straight to the command.
+      const names = [command.name, ...(command.aliases ?? [])].map((name) => name.toLowerCase());
+      if (names.includes(word)) isCommand = true;
+      if (!menuClosed && slash[0] === draft && names.some((name) => name.startsWith(word))) matches.push(command);
+    }
+  }
   const activeIndex = Math.min(menuIndex, matches.length - 1);
+  const queueByDefault = onQueue !== null && !isCommand;
+  const primary = queueByDefault ? onQueue : onSend;
 
   const folded = foldsAtRest && !inUse && !settingsOpen && draft.length === 0 && attached.length === 0 && uploading === 0;
-  const canSend = canPrompt && uploading === 0 && (draft.trim().length > 0 || attached.length > 0);
+  // Restoring an undone message into another draft can exceed the limit for one send.
+  const withinLimits = fits(attached, []);
+  const canSend = canPrompt && withinLimits && uploading === 0 && (draft.trim().length > 0 || attached.length > 0);
 
   const write = (text: string): void => {
     setDraft(text);
@@ -193,6 +218,7 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
         </div>
       )}
 
+      {!withinLimits && <div role="alert">{LIMITS_NOTICE}</div>}
       {(attached.length > 0 || uploading > 0) && (
         <ul className="attachments" aria-label="Attachments">
           {attached.map((entry) => {
@@ -244,7 +270,7 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
           }
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey) {
             event.preventDefault();
-            if (canSend) submit(event.shiftKey && onQueue !== null ? onQueue : onSend);
+            if (canSend) submit(event.shiftKey ? onSend : primary);
             return;
           }
           // On a touch keyboard commands are picked by tapping them.
@@ -272,7 +298,7 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
             !draft.includes('\n')
           ) {
             event.preventDefault();
-            if (canSend) submit(onSend);
+            if (canSend) submit(primary);
             return;
           }
         }}
@@ -328,14 +354,14 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
           </>
         )}
         <span className="composer-space" />
-        {onQueue !== null && (
+        {queueByDefault && (
           <button
             className="button plain"
             disabled={!canSend}
-            onClick={() => submit(onQueue)}
-            title={`Holds the message and sends it when this turn ends (${MOD}+Shift+Enter)`}
+            onClick={() => submit(onSend)}
+            title={`Claude reads it at the next step in this turn (${MOD}+Shift+Enter)`}
           >
-            Queue
+            Send now
           </button>
         )}
         {canStop && (
@@ -344,17 +370,13 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
           </button>
         )}
         <button
-          className="send"
+          className={queueByDefault ? 'button accent' : 'send'}
           disabled={!canSend}
-          onClick={() => submit(onSend)}
-          aria-label="Send"
-          title={
-            onQueue === null
-              ? `Send (Enter on one line, or ${MOD}+Enter)`
-              : `Send now: Claude reads it at its next step in this turn (Enter on one line, or ${MOD}+Enter)`
-          }
+          onClick={() => submit(primary)}
+          aria-label={queueByDefault ? 'Queue' : 'Send'}
+          title={`${queueByDefault ? 'Queue for when this turn ends' : 'Send'} (Enter on one line, or ${MOD}+Enter)`}
         >
-          <ArrowUpIcon />
+          {queueByDefault ? 'Queue' : <ArrowUpIcon />}
         </button>
       </div>
     </footer>

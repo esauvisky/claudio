@@ -12,7 +12,7 @@ import type { Naming } from './naming.js';
 import type { Push } from './push.js';
 import type { DeepSearch } from './search.js';
 import type { Seen } from './seen.js';
-import { type Block, retryOf, type Sessions } from './sessions.js';
+import { type Block, retryOf, type Sessions, undoIndex } from './sessions.js';
 import type { Takeover } from './takeover.js';
 import { openTerminalWindow, type TerminalMonitor } from './terminal.js';
 import { agentTranscriptPath } from './agents.js';
@@ -115,6 +115,16 @@ export class ProtocolServer {
       case 'interrupt':
         await this.sessions.interrupt(message.sessionId);
         return;
+      case 'continue':
+        if (!this.sessions.snapshotOf(message.sessionId).interrupted) throw new Error('This turn is no longer stopped.');
+        this.sessions.continueTask(message.sessionId);
+        return;
+      case 'undoAndContinue': {
+        const messages = await this.catalog.history(message.sessionId);
+        const index = undoIndex(messages, message.messageId);
+        await this.replacePrompt(message.sessionId, messages, index, { kind: 'continue', client });
+        return;
+      }
       case 'setModel':
         await this.sessions.setModel(message.sessionId, message.model);
         return;
@@ -230,7 +240,7 @@ export class ProtocolServer {
     if (typeof original === 'string' && block !== 0) throw new Error(`message ${messageId} has a single text block, not ${block}`);
     if (typeof original !== 'string' && original[block]!.type !== 'text') throw new Error(`block ${block} of message ${messageId} is not text`);
     const content: Block[] = typeof original === 'string' ? [{ type: 'text', text }] : original.with(block, { type: 'text', text });
-    await this.replacePrompt(sessionId, messages, index, text, content);
+    await this.replacePrompt(sessionId, messages, index, { kind: 'prompt', text, content });
   }
 
   // Runs the last prompt again, or `text` in its place, the way editing that prompt does.
@@ -243,12 +253,14 @@ export class ProtocolServer {
     }
     const retried = retryOf(messages, text);
     if (retried === undefined) throw new Error('There is no prompt to retry.');
-    await this.replacePrompt(sessionId, messages, retried.index, retried.text, retried.content);
+    await this.replacePrompt(sessionId, messages, retried.index, { kind: 'prompt', text: retried.text, content: retried.content });
   }
 
-  // Cuts the conversation right before the prompt at `index` of its history and sends `content` in its place.
   // A turn in progress ends with the process that runs it; the queue is kept.
-  private async replacePrompt(sessionId: string, messages: SessionMessage[], index: number, text: string, content: Block[]): Promise<void> {
+  private async replacePrompt(
+    sessionId: string, messages: SessionMessage[], index: number,
+    next: { kind: 'prompt'; text: string; content: Block[] } | { kind: 'continue'; client: Client },
+  ): Promise<void> {
     if (this.catalog.holder(sessionId, this.sessions.state(sessionId)).owner === 'terminal') {
       throw new Error('A terminal holds this session. Take it over to edit or retry its prompts.');
     }
@@ -258,6 +270,13 @@ export class ProtocolServer {
     const path = this.catalog.transcriptPath(sessionId);
     const resumeAt = index === 0 ? null : rowBefore(path, messages[index]!.uuid);
     const snapshot = this.sessions.has(sessionId) ? this.sessions.snapshotOf(sessionId) : null;
+    if (next.kind === 'continue') {
+      // A newer prompt may already be in the SDK input queue but not in the transcript yet.
+      if (snapshot === null || snapshot.steered === undefined || snapshot.steered.id !== messages[index]!.uuid) {
+        throw new Error('That message is no longer the latest interruption.');
+      }
+      this.send(next.client, { type: 'restoredDraft', sessionId, prompt: snapshot.steered });
+    }
     if (snapshot !== null) {
       const processes = this.catalog.liveEntries(sessionId);
       this.sessions.release(sessionId);
@@ -275,7 +294,8 @@ export class ProtocolServer {
     this.monitor.stop(sessionId);
     this.attachWatchers(sessionId);
     this.broadcast(sessionId, { type: 'cut', sessionId, messages: messages.slice(0, index) });
-    this.sessions.sendContent(sessionId, text, content);
+    if (next.kind === 'continue') this.sessions.continueTask(sessionId);
+    else this.sessions.sendContent(sessionId, next.text, next.content);
   }
 
   // Copies the session as it is now into a new one, which works with the same settings, and sends it the prompt.
