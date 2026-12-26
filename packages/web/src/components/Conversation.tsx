@@ -1023,8 +1023,7 @@ export default function Conversation({
   return (
     <>
       {turns.map((turn, turnIndex) => {
-        // A turn is still going while the session works on it: the last one, or one with a call that has not
-        // answered, since prompts sent during a turn start turns of their own after it. It has no finish time yet.
+        // The last turn and any earlier one with an outstanding call have no finish time yet.
         const unfinished =
           pending !== null &&
           (turnIndex === turns.length - 1 ||
@@ -1038,12 +1037,14 @@ export default function Conversation({
           }
         }
         if (unfinished) lastWorkKey = null;
-        const showDurationOnUser = !unfinished && lastWorkKey === null && turn.durationMs !== undefined;
-        const canFold = folding !== null && folding.foldable.has(turn.key);
         const folded = folding !== null && folding.folded.has(turn.key);
-        const rows = shown[turnIndex]!.map((segment) => {
+        const rows = shown[turnIndex]!.map(function renderSegment(segment): ReactNode {
           switch (segment.kind) {
+            case 'steer':
             case 'said': {
+              const header = segment.kind === 'said';
+              const showDurationOnUser = header && !unfinished && lastWorkKey === null && turn.durationMs !== undefined;
+              const canFold = header && folding !== null && folding.foldable.has(turn.key);
               const titleParts: string[] = [];
               if (segment.at !== undefined) titleParts.push(`Sent ${fullTime(segment.at)}`);
               if (showDurationOnUser && turn.endedAt !== undefined && turn.durationMs !== undefined) {
@@ -1071,7 +1072,7 @@ export default function Conversation({
                 <Message
                   key={segment.key}
                   anchor={segment.key}
-                  className="said-row"
+                  className={header ? 'said-row' : 'said-row steering'}
                   metaClassName="said-meta"
                   tapOpens
                   meta={
@@ -1106,6 +1107,7 @@ export default function Conversation({
                     </>
                   }
                 >
+                  {!header && <strong>You</strong>}
                   <div
                     className="said"
                     onMouseDown={(event) => {
@@ -1192,12 +1194,13 @@ export default function Conversation({
                       <WorkGroup
                         anchor={segment.key}
                         steps={steps}
-                        messages={parts.filter((part) => part.kind === 'said').length}
+                        messages={parts.filter((part) => part.kind === 'said' || part.kind === 'steer').length}
                         questions={parts.filter((part) => part.kind === 'asked').length}
                         tasks={tasks}
                         turnMeta={segment.key === lastWorkKey ? { endedAt: turn.endedAt, durationMs: turn.durationMs, now } : undefined}
                       >
                         {parts.map((part) => {
+                          if (part.kind === 'steer') return renderSegment(part);
                           if (part.kind === 'said') return replyRow(part.reply);
                           if (part.kind === 'asked') return askedCard(part.question);
                           if (part.step.kind === 'thinking') return thinkingRow(part.step);

@@ -459,6 +459,8 @@ export class Sessions {
     // The SDK does not echo prompts back, and every client has to see what another one sent.
     session.channel.emit('sdk', {
       ...message,
+      // Match the SDK's history marker for prompts delivered inside a running turn.
+      isQueuedCommand: session.midTurnPrompt !== null,
       timestamp: new Date().toISOString(),
       message: { role: 'user', content: echo },
     });

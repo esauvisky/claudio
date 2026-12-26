@@ -1470,8 +1470,18 @@ textarea:disabled {
   background: var(--side);
 }
 
-.said-row:not(:last-child) {
+.said-row:not(.steering):not(:last-child) {
   border-bottom: 1px solid var(--line);
+}
+
+.said-row.steering {
+  padding: 0;
+  background: none;
+  font-size: var(--t-sm);
+}
+
+.steering > strong {
+  color: var(--accent-text);
 }
 
 .said-meta {
@@ -1760,8 +1770,8 @@ textarea:disabled {
   color: var(--ink);
 }
 
-/* What Claude said between the steps, in line with their text. */
-.work-group .tools > .reply {
+/* Messages between steps line up with their text. */
+.work-group .tools > :is(.reply, .steering) {
   padding: 6px 11px;
 }
 
@@ -4039,13 +4049,13 @@ textarea:disabled {
     margin-block: -9px;
   }
 
-  .turn-card .turn-rest > .reply {
+  .turn-card .turn-rest > :is(.reply, .steering) {
     margin-inline: -14px;
     padding-inline: 14px;
   }
 
   /* In the tool summary, as wide as its card. */
-  .work-card .tools > .reply {
+  .work-card .tools > :is(.reply, .steering) {
     margin-inline: -2px;
     padding-inline: 13px;
   }

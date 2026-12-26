@@ -22,6 +22,7 @@ export type ChatItem = {
   role: 'user' | 'assistant';
   blocks: ChatBlock[];
   origin?: MessageOrigin;
+  steering?: boolean;
   at?: number;
   // The model that wrote a reply, as the API reports it: what a requested alias such as "fable" was served by.
   model?: string;
@@ -58,6 +59,7 @@ type RawMessage = {
   isSynthetic?: boolean;
   parent_tool_use_id?: string | null;
   origin?: MessageOrigin;
+  isQueuedCommand?: boolean;
   local_command_source?: string;
   // The result of a tool call as Claude Code keeps it, under one name on the live stream and another in a transcript.
   tool_use_result?: unknown;
@@ -244,6 +246,7 @@ export function toChatItem(raw: unknown, receivedAt?: number): ChatItem | null {
     role: message.type,
     blocks,
     origin: message.origin,
+    steering: message.isQueuedCommand === true && (message.origin === undefined || message.origin.kind === 'human'),
     at,
     model: message.message.model,
     ...(message.effort !== undefined && { effort: message.effort }),
@@ -374,8 +377,11 @@ export type Step = {
 // An attachment of the user's message: the name it goes by, and the image itself when it is one.
 export type SaidAttachment = { name: string; picture: Picture | null };
 
+type Prompt = { key: string; text: string; attachments: SaidAttachment[]; at?: number };
+
 export type Segment =
-  | { kind: 'said'; key: string; text: string; attachments: SaidAttachment[]; at?: number }
+  | ({ kind: 'said' } & Prompt)
+  | ({ kind: 'steer' } & Prompt)
   // `interim` is set on what Claude said on the way: it went on to think or to call a tool after it. `newest` is set
   // on what it said last, with nothing after it: the answer, once the turn is over.
   | { kind: 'reply'; key: string; text: string; interim: boolean; newest: boolean; at?: number }
@@ -475,14 +481,15 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
   for (const item of items) {
     // The user's message the attachments of this item go into. The daemon writes them after its text, each
     // under the token the composer wrote for it, an image's token right before the image.
-    let said: Extract<Segment, { kind: 'said' }> | null = null;
-    const saidFor = (key: string): Extract<Segment, { kind: 'said' }> => {
-      if (said === null) {
-        said = { kind: 'said', key, text: '', attachments: [], at: item.at };
-        segments.push(said);
-      }
-      return said;
+    let said: Prompt | null = null;
+    const saidFor = (key: string, text = ''): Prompt => {
+      if (said !== null && text.length === 0) return said;
+      const prompt = { kind: item.steering ? 'steer' : 'said', key, text, attachments: [], at: item.at } satisfies Segment;
+      segments.push(prompt);
+      said = prompt;
+      return prompt;
     };
+    if (item.steering) markInterim();
     item.blocks.forEach((block, index) => {
       const key = `${item.id}:${index}`;
       switch (block.type) {
@@ -558,8 +565,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
             if (command !== null) {
               const args = xmlTag(block.text, 'command-args');
               const text = args !== null && args.length > 0 ? `${command} ${args}` : command;
-              said = { kind: 'said', key, text, attachments: [], at: item.at };
-              segments.push(said);
+              saidFor(key, text);
               return;
             }
           }
@@ -569,8 +575,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
             saidFor(key).attachments.push({ name: label[1] ?? label[2]!, picture: null });
             return;
           }
-          said = { kind: 'said', key, text: block.text, attachments: [], at: item.at };
-          segments.push(said);
+          saidFor(key, block.text);
           return;
         }
         case 'image': {
@@ -706,8 +711,7 @@ export function extractWorkflowMeta(args: Record<string, unknown>): { name: stri
   };
 }
 
-// One conversational turn: starts with a user message (or holds leading non-user segments) and runs through
-// all work and assistant replies until the next user message.
+// A prompt starts a turn. Steering belongs to its work, even when it arrives between two tool calls.
 export type TurnGroup = {
   key: string;
   startedAt?: number;
@@ -763,7 +767,7 @@ type Asked = Extract<Segment, { kind: 'question' }>;
 export type Trail = {
   kind: 'trail';
   key: string;
-  parts: Array<{ kind: 'step'; step: Step } | { kind: 'said'; reply: Reply } | { kind: 'asked'; question: Asked }>;
+  parts: Array<{ kind: 'step'; step: Step } | { kind: 'said'; reply: Reply } | { kind: 'asked'; question: Asked } | Extract<Segment, { kind: 'steer' }>>;
 };
 
 // What each turn shows. Once Claude has answered, everything on the way to that answer folds into one trail. Until
@@ -789,7 +793,8 @@ export function foldTrails(turns: TurnGroup[], working: boolean, settled: Readon
         trail = { kind: 'trail', key: `trail:${segment.key}`, parts: [] };
         shown.push(trail);
       }
-      if (segment.kind === 'reply') trail.parts.push({ kind: 'said', reply: segment });
+      if (segment.kind === 'steer') trail.parts.push(segment);
+      else if (segment.kind === 'reply') trail.parts.push({ kind: 'said', reply: segment });
       else if (segment.kind === 'question') trail.parts.push({ kind: 'asked', question: segment });
       else trail.parts.push(...segment.steps.map((step) => ({ kind: 'step' as const, step })));
     }
