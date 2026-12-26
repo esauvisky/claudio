@@ -1,7 +1,8 @@
 import { execSync } from 'node:child_process';
-import { closeSync, existsSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, type FSWatcher, openSync, readdirSync, readFileSync, readSync, statSync, watch, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
-import { listSessions, query, type SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
+import { getSessionInfo, listSessions, query, type SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { DaemonSettings } from '@claudio/protocol';
 import type { Catalog } from './catalog.js';
 import { withoutForkNotice } from './clones.js';
@@ -87,14 +88,14 @@ export function scanTranscript(path: string, scan: TranscriptScan): void {
   }
 }
 
-// Names a session with a model the user picked: as claudio sends each prompt, and when claudio takes it over from
-// a terminal. The model keeps the current name while it still fits.
+// The model keeps the current name while it still fits.
 export class Naming {
   private settingsPath = join(stateDir(), 'settings.json');
   private namesPath = join(stateDir(), 'names.json');
   private stored: StoredSettings;
   private names: Names;
   private scans = new Map<string, TranscriptScan>();
+  private pending = new Map<string, Due>();
   private lastRun: number | null = null;
   private lastError: string | null = null;
   private claudePath = execSync('which claude').toString().trim();
@@ -122,6 +123,59 @@ export class Naming {
     return this.names[sessionId]?.title;
   }
 
+  awaitingTitle(sessionId: string): boolean {
+    return this.pending.has(sessionId) && this.title(sessionId) === undefined;
+  }
+
+  // External sessions need not run Claudio's hooks. Watch just the two directory levels containing main transcripts,
+  // not every subagent, tool result and working file beneath them.
+  watchNewSessions(owned: (sessionId: string) => boolean): () => void {
+    const root = join(homedir(), '.claude', 'projects');
+    const known = new Set(this.catalog.transcriptPaths().keys());
+    const projects = new Map<string, FSWatcher>();
+    const changed = (file: string): void => {
+      if (!file.endsWith('.jsonl')) return;
+      const id = basename(file, '.jsonl');
+      if (known.has(id)) return;
+      if (owned(id)) {
+        known.add(id);
+        return;
+      }
+      // Creation and appends can overlap. A metadata-only transcript has no first prompt yet.
+      void getSessionInfo(id).then((session) => {
+        if (session === undefined || session.firstPrompt === undefined || known.has(id)) return;
+        known.add(id);
+        if (session.customTitle !== undefined || owned(id)) return;
+        return this.created(id, session.cwd!, session.firstPrompt);
+      }).catch((error: unknown) => this.failed(error));
+    };
+    const syncProjects = (): void => {
+      const dirs = new Set(readdirSync(root));
+      for (const [dir, watcher] of projects) {
+        if (dirs.has(dir)) continue;
+        watcher.close();
+        projects.delete(dir);
+      }
+      for (const dir of dirs) {
+        if (projects.has(dir)) continue;
+        const path = join(root, dir);
+        projects.set(dir, watch(path, (_, file) => {
+          // Some filesystems report a directory change without a filename.
+          if (file === null) readdirSync(path).forEach(changed);
+          else changed(file);
+        }));
+        // The first prompt may already be on disk by the time the directory watch starts.
+        readdirSync(path).forEach(changed);
+      }
+    };
+    const rootWatcher = watch(root, syncProjects);
+    syncProjects();
+    return () => {
+      rootWatcher.close();
+      for (const watcher of projects.values()) watcher.close();
+    };
+  }
+
   // The first prompt of a session claudio just created or started over, which has no transcript yet.
   async created(sessionId: string, cwd: string, text: string): Promise<void> {
     // The scan of a session that starts over is of the transcript it had.
@@ -142,11 +196,7 @@ export class Naming {
     const words = withoutCode(withoutForkNotice(text));
     if (words.length === 0) return;
     const recent = [...scan.recent, words.slice(0, PROMPT_CHARS)].slice(-RECENT_PROMPTS);
-    try {
-      await this.name(namingModel, { sessionId, cwd, recent, reply: scan.lastReply, current: this.names[sessionId]?.title });
-    } catch (error) {
-      this.failed(error);
-    }
+    await this.name(namingModel, { sessionId, cwd, recent, reply: scan.lastReply, current: this.title(sessionId) });
   }
 
   // Names one session now. Asked for when a session is taken over from a terminal:
@@ -190,6 +240,24 @@ export class Naming {
   }
 
   private async name(namingModel: string, due: Due): Promise<void> {
+    const { sessionId } = due;
+    this.pending.set(sessionId, due);
+    try {
+      const title = await this.generate(namingModel, due);
+      // A newer prompt may already have requested a different title.
+      if (this.pending.get(sessionId) !== due) return;
+      this.names[sessionId] = { title };
+      writeFileSync(this.namesPath, JSON.stringify(this.names, null, 2));
+      this.lastRun = Date.now();
+      this.lastError = null;
+    } catch (error) {
+      this.failed(error);
+    } finally {
+      if (this.pending.get(sessionId) === due) this.pending.delete(sessionId);
+    }
+  }
+
+  private async generate(namingModel: string, due: Due): Promise<string> {
     // current is left out of the JSON for a session that was never named.
     const input = {
       folder: basename(due.cwd),
@@ -220,9 +288,6 @@ export class Naming {
     if (result === undefined) throw new Error('the naming call ended without a result');
     if (result.subtype !== 'success') throw new Error(`the naming call failed (${result.subtype}): ${result.errors.join('; ')}`);
     if (result.is_error) throw new Error(`the naming call failed: ${result.result}`);
-    this.names[due.sessionId] = { title: result.result.trim() };
-    writeFileSync(this.namesPath, JSON.stringify(this.names, null, 2));
-    this.lastRun = Date.now();
-    this.lastError = null;
+    return result.result.trim();
   }
 }

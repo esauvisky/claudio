@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { forkSession, getSessionInfo, type SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { WebSocket } from 'ws';
@@ -88,11 +87,7 @@ export class ProtocolServer {
         await this.open(message.sessionId);
         return;
       case 'create': {
-        const sessionId = this.sessions.create(message.cwd === null ? homedir() : message.cwd, message.permissionMode);
-        if (message.model !== null) await this.sessions.setModel(sessionId, message.model);
-        if (message.effort !== null) await this.sessions.setEffort(sessionId, message.effort);
-        // Sent before the client hears of the session: the channel replays the prompt once the client watches it.
-        this.sessions.send(sessionId, message.text, message.attachments);
+        const sessionId = await this.sessions.create(message);
         this.send(client, { type: 'sessionCreated', sessionId });
         return;
       }

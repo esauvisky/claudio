@@ -199,7 +199,7 @@ function Row({ session, active, favorite, now, snippet }: { session: SessionSumm
         title={new Date(session.lastModified).toLocaleString()}
       >
         <span className="dot" />
-        <span className="row-title">
+        <span className={session.naming ? 'row-title cut' : 'row-title'}>
           {session.cloneOf !== undefined && (
             <span className="row-clone" title="Fork of another session">
               <BranchIcon />
@@ -387,7 +387,7 @@ function NeedsYouCard({ session, active, favorite, now, snippet, onChanged }: Ca
       <div className="card-top">
         <Link to={open} className="card-head" aria-current={active ? 'page' : undefined}>
           <span className="dot" data-state={session.state} />
-          <span className="card-title" id={`card-${session.sessionId}`}>
+          <span className={session.naming ? 'card-title cut' : 'card-title'} id={`card-${session.sessionId}`}>
             {titleOf(session)}
           </span>
           <RowMeta session={session} now={now} />

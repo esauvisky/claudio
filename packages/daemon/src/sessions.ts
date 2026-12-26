@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { extname, resolve } from 'node:path';
 import {
   createSdkMcpServer,
@@ -19,7 +20,7 @@ import {
   type SessionMessage,
   type SlashCommand as SdkSlashCommand,
 } from '@anthropic-ai/claude-agent-sdk';
-import type { AnswerPayload, Attachment, DaemonMessage, QueuedPrompt, SessionState, SlashCommand } from '@claudio/protocol';
+import type { AnswerPayload, Attachment, ClientMessage, DaemonMessage, QueuedPrompt, SessionState, SlashCommand } from '@claudio/protocol';
 import { z } from 'zod';
 import { SessionChannel } from './channel.js';
 import type { Config } from './config.js';
@@ -343,9 +344,15 @@ export class Sessions {
     return new Map([...this.live].map(([sessionId, session]) => [sessionId, session.state]));
   }
 
-  create(cwd: string, permissionMode: string | null): string {
+  async create(message: Extract<ClientMessage, { type: 'create' }>): Promise<string> {
     const sessionId = randomUUID();
-    this.start(sessionId, cwd, { sessionId }, permissionMode);
+    this.start(sessionId, message.cwd === null ? homedir() : message.cwd, { sessionId }, message.permissionMode);
+    const { text, attachments, model, effort } = message;
+    const session = this.preparePrompt(sessionId, text);
+    if (model !== null) await this.setModel(sessionId, model);
+    if (effort !== null) await this.setEffort(sessionId, effort);
+    const { content, echo } = promptBlocks(text, attachments);
+    this.deliver(session, content, echo, { text, attachments });
     return sessionId;
   }
 
@@ -406,12 +413,12 @@ export class Sessions {
 
   send(sessionId: string, text: string, attachments: Attachment[]): void {
     const { content, echo } = promptBlocks(text, attachments);
-    this.prompt(sessionId, text, content, echo, attachments);
+    this.deliver(this.preparePrompt(sessionId, text), content, echo, { text, attachments });
   }
 
   // Sends a prompt whose content is already built: an edited one, which keeps the images of the original.
   sendContent(sessionId: string, text: string, content: Block[]): void {
-    this.prompt(sessionId, text, content, content, []);
+    this.deliver(this.preparePrompt(sessionId, text), content, content, { text, attachments: [] });
   }
 
   continueTask(sessionId: string): void {
@@ -433,13 +440,13 @@ export class Sessions {
     };
   }
 
-  private prompt(sessionId: string, text: string, content: Block[], echo: Block[], attachments: Attachment[]): void {
+  private preparePrompt(sessionId: string, text: string): LiveSession {
     const session = this.get(sessionId);
-    // Not awaited: the prompt goes out at once, and a failed naming call is reported on the settings screen.
+    // Naming can run in parallel with the initial model and effort changes.
     if (session.created) void this.naming.created(sessionId, session.cwd, text);
     else void this.naming.prompted(sessionId, session.cwd, text);
     session.created = false;
-    this.deliver(session, content, echo, { text, attachments });
+    return session;
   }
 
   private deliver(session: LiveSession, content: Block[], echo: Block[], draft?: Omit<QueuedPrompt, 'id'>): void {

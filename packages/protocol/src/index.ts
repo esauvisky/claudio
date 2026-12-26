@@ -29,6 +29,8 @@ export type SessionSummary = {
   unread?: boolean;
   // A name the naming model gave the session; absent until it has been named.
   autoTitle?: string;
+  // Only while the first title is being generated, not during later renames.
+  naming?: boolean;
   // Set on a session claudio forked from another.
   cloneOf?: CloneOf;
   // The subagents and workflow runs that are running, or were touched since the session's last prompt. Absent

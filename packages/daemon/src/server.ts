@@ -105,6 +105,9 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
   const naming = new Naming(catalog);
   const push = new Push(config, naming);
   const sessions = new Sessions(config, push, naming);
+  // No transcript watchers while automatic naming is off.
+  const watchNames = () => naming.watchNewSessions((id) => sessions.has(id));
+  let stopNaming = naming.settings().namingModel === null ? null : watchNames();
   const monitor = new TerminalMonitor(catalog);
   const seen = new Seen();
   const listPrefs = new ListPrefsStore();
@@ -191,6 +194,7 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
       waitingFor: sessions.waitingFor(summary.sessionId),
       request: sessions.request(summary.sessionId),
       autoTitle: naming.title(summary.sessionId),
+      naming: naming.awaitingTitle(summary.sessionId),
       cloneOf: clones.of(summary.sessionId),
       ...(children.agents.length > 0 && { agents: children.agents }),
       ...(children.workflows.length > 0 && { workflows: children.workflows }),
@@ -328,6 +332,12 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
     const model = request.body.namingModel;
     if (model !== null && !(await search.models()).some((listed) => listed.value === model)) throw new Error(`unknown naming model: ${model}`);
     naming.setModel(model);
+    if (model === null) {
+      stopNaming?.();
+      stopNaming = null;
+    } else if (stopNaming === null) {
+      stopNaming = watchNames();
+    }
     return settings();
   });
 
@@ -372,6 +382,7 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
   await app.listen({ host: config.bind, port: config.port });
   return async () => {
     writeFileSync(reopenPath, JSON.stringify(sessions.snapshot()));
+    stopNaming?.();
     hooks.stop();
     await app.close();
   };

@@ -13,7 +13,7 @@ function NamingStatus({ settings }: { settings: DaemonSettings }) {
   if (settings.namingModel === null) return null;
   return (
     <p className="quiet panel-note">
-      Names a session as claudio sends each prompt or takes it over from a terminal, and renames it when its topic moved.{' '}
+      Names new sessions on the first prompt, including those started outside Claudio. Checks for a new topic on takeover and each prompt sent here.{' '}
       {settings.lastNamingRun === null ? 'No naming call yet.' : `Last call ${ago(settings.lastNamingRun, now)}.`}
     </p>
   );
