@@ -1448,7 +1448,7 @@ textarea:disabled {
 
 /* The answer stands a little apart from the work that led to it. */
 .work-cluster + .reply {
-  margin-top: 4px;
+  margin-top: 10px;
 }
 
 /* A block in the turn's card, not a card of its own. */
@@ -1576,10 +1576,24 @@ textarea:disabled {
   line-height: 1.5;
 }
 
-/* What Claude said on the way to its answer. Only the colour differs: a reply turns interim while it is being read, and
-   another size would rewrap it. */
+/* A reply can turn interim while it is being read. Keep the dot in the gutter so the text never rewraps. */
 .reply.interim .md {
-  color: var(--soft);
+  color: color-mix(in srgb, var(--ink) 60%, var(--soft));
+}
+
+.reply.interim > .md:first-child {
+  position: relative;
+}
+
+.reply.interim > .md:first-child::before {
+  content: '';
+  position: absolute;
+  left: -10px;
+  top: calc(.5lh - 3px);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 /* The tasks that run now, over the composer, one row each. Status, not history: no frame and no ground, soft text that
@@ -1793,8 +1807,8 @@ textarea:disabled {
 
 /* Thinking, always in full: small and italic, so it reads as thinking and not as a reply. */
 .thinking {
-  /* Inset like the text inside a tool row: its border and padding. */
-  padding: 2px 11px;
+  border-left: 2px solid color-mix(in srgb, var(--soft) 35%, var(--line));
+  padding: 2px 11px 2px 9px;
   color: var(--soft);
   font-size: var(--t-sm);
   font-style: italic;
