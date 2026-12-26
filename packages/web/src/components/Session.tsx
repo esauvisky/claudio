@@ -470,6 +470,12 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
     connection.current!.send(message);
   }, []);
 
+  const lastQueued = queued.at(-1);
+  const editQueued = (prompt: QueuedPrompt): void => {
+    send({ type: 'dequeue', sessionId, queueId: prompt.id });
+    composer.current!.fill(prompt.text, prompt.attachments);
+  };
+
   const closeBtw = (): void => {
     if (btw !== null && btw.running && connection.current!.isOpen()) {
       send({ type: 'btwCancel', btwId: btw.id });
@@ -979,13 +985,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
                         Send now
                       </button>
                     )}
-                    <button
-                      className="text-button"
-                      onClick={() => {
-                        send({ type: 'dequeue', sessionId, queueId: prompt.id });
-                        composer.current!.fill(prompt.text, prompt.attachments);
-                      }}
-                    >
+                    <button className="text-button" onClick={() => editQueued(prompt)}>
                       Edit
                     </button>
                     <button className="text-button" onClick={() => send({ type: 'dequeue', sessionId, queueId: prompt.id })}>
@@ -1045,6 +1045,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           placeholder={placeholderFor(connected, state, owner, requests.length > 0)}
           canStop={owner === 'daemon' && pending !== null}
           onQueue={working ? (text, attachments) => say('enqueue', text, attachments) : null}
+          onEditLastQueued={lastQueued === undefined ? undefined : () => editQueued(lastQueued)}
           settings={
             owner === 'daemon'
               ? {

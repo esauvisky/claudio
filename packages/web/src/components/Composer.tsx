@@ -26,6 +26,8 @@ type Props = {
   canStop: boolean;
   // Set while a turn runs: holds the message until that turn ends, instead of sending it into the turn.
   onQueue: ((text: string, attachments: Attachment[]) => void) | null;
+  // A stopped turn can still have queued messages even when new ones cannot be queued.
+  onEditLastQueued?: () => void;
   // The session's model, effort and permission pickers with a one-line summary of them, or null for a
   // session the daemon does not hold.
   settings: { pickers: ReactNode; summary: string } | null;
@@ -34,7 +36,7 @@ type Props = {
   onError: (message: string) => void;
 };
 
-export default function Composer({ ref, sessionId, foldsAtRest = false, commands, canPrompt, placeholder, canStop, onQueue, settings, onSend, onStop, onError }: Props) {
+export default function Composer({ ref, sessionId, foldsAtRest = false, commands, canPrompt, placeholder, canStop, onQueue, onEditLastQueued, settings, onSend, onStop, onError }: Props) {
   const [saved] = useState(() => loadDraft(sessionId));
   const [draft, setDraft] = useState(saved.text);
   const [attached, setAttached] = useState(saved.attached);
@@ -103,7 +105,8 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
   const queueByDefault = onQueue !== null && !isCommand;
   const primary = queueByDefault ? onQueue : onSend;
 
-  const folded = foldsAtRest && !inUse && !settingsOpen && draft.length === 0 && attached.length === 0 && uploading === 0;
+  const empty = draft.length === 0 && attached.length === 0 && uploading === 0;
+  const folded = foldsAtRest && !inUse && !settingsOpen && empty;
   // Restoring an undone message into another draft can exceed the limit for one send.
   const withinLimits = fits(attached, []);
   const canSend = canPrompt && withinLimits && uploading === 0 && (draft.trim().length > 0 || attached.length > 0);
@@ -262,7 +265,13 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
           attachAndReport(files);
         }}
         onKeyDown={(event) => {
-          if (event.key === 'Escape' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+          const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+          if (event.key === 'ArrowUp' && plain && !event.repeat && !event.nativeEvent.isComposing && empty && onEditLastQueued !== undefined) {
+            event.preventDefault();
+            onEditLastQueued();
+            return;
+          }
+          if (event.key === 'Escape' && plain) {
             event.preventDefault();
             event.stopPropagation();
             if (matches.length > 0) setMenuClosed(true);
