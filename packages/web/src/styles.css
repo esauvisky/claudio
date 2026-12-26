@@ -1660,9 +1660,10 @@ textarea:disabled {
   gap: 6px;
 }
 
-/* The tool summary and all it holds: a faint outline with no ground, the least of what a turn shows. */
+/* The tool summary and all it holds: a faint outline and a trace of ground, the least of what a turn shows. */
 .work-card {
   padding: 1px;
+  background: color-mix(in srgb, var(--side) 40%, transparent);
   border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
   border-radius: 10px;
 }
