@@ -384,8 +384,8 @@ type Prompt = { key: string; text: string; attachments: SaidAttachment[]; at?: n
 export type Segment =
   | ({ kind: 'said' } & Prompt)
   | ({ kind: 'steer' } & Prompt)
-  // `interim` is set on what Claude said on the way: it went on to think or to call a tool after it. `newest` is set
-  // on what it said last, with nothing after it: the answer, once the turn is over.
+  // `interim` is set on what Claude said on the way: it went on to call a tool after it. `newest` is set on all it said
+  // since, which can be several blocks with thinking between them: the answer, once the turn is over.
   | { kind: 'reply'; key: string; text: string; interim: boolean; newest: boolean; at?: number }
   | { kind: 'note'; key: string; label: string }
   // `at` is when the run last moved: its latest call or result.
@@ -461,7 +461,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
   const stepsById = new Map<string, Step>();
   // The run or question each tool call is in, so its result moves that one's time.
   const holderById = new Map<string, Extract<Segment, { kind: 'work' | 'question' }>>();
-  // The replies since Claude was last prompted or last did something. A task notification or a peer's message prompts
+  // The replies since Claude was last prompted or last called a tool. A task notification or a peer's message prompts
   // it too, so the answer it had finished before one stays an answer.
   let openReplies: Array<Extract<Segment, { kind: 'reply' }>> = [];
   const markInterim = (): void => {
@@ -588,7 +588,6 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
           return;
         }
         case 'thinking':
-          markInterim();
           // Stored transcripts keep only the signature of a thinking block, so its text is empty there.
           if (block.text.length > 0) {
             addStep({ key, kind: 'thinking', toolUseId: null, tool: 'Thinking', name: 'Thinking', preview: '', args: {}, input: block.text, result: null }, item.at);
