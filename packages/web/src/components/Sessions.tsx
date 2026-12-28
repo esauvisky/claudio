@@ -77,6 +77,7 @@ function RowMeta({ session, now }: { session: SessionSummary; now: number }) {
   return (
     <span className="row-sub">
       {folder}
+      {session.state === 'background' && <span className="meta-background">in the background</span>}
       {session.state === 'idle' && <span className="meta-plain">idle{terminal ? ' in a terminal' : ''}</span>}
       <span className="meta-time">{ago(session.lastModified, now)}</span>
     </span>
@@ -640,8 +641,10 @@ export default function Sessions({ sessions, activeId, activePath, searchModel, 
   // Sessions arrive with the working ones first, each in the place it keeps while it works, then the others newest first.
   // In the Status view a session shows once, in the first section it belongs to.
   const waiting = visible.filter(needsYou).sort((a, b) => a.lastModified - b.lastModified);
-  const working = visible.filter((session) => session.state === 'running');
-  const settled = visible.filter((session) => !needsYou(session) && session.state !== 'running');
+  const isWorking = (session: SessionSummary): boolean =>
+    session.state === 'running' || (session.state === 'background' && !isUnread(session));
+  const working = visible.filter(isWorking);
+  const settled = visible.filter((session) => !needsYou(session) && !isWorking(session));
   const replies = settled.filter(isUnread);
   const starred = settled.filter((session) => !isUnread(session) && favorites.has(session.sessionId));
   const quiet = settled.filter((session) => !isUnread(session) && !favorites.has(session.sessionId));

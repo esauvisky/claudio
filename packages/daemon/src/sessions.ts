@@ -43,7 +43,9 @@ type LiveSession = {
   query: Query;
   input: InputQueue;
   channel: SessionChannel;
-  state: SessionState;
+  // The turn's own state; clients get shownState, which adds the background tasks.
+  state: 'running' | 'waiting' | 'idle';
+  hasBackgroundTasks: boolean;
   pending: Map<string, PendingRequest>;
   commands: (DaemonMessage & { type: 'commands' }) | null;
   settings: DaemonMessage & { type: 'settings' };
@@ -300,6 +302,10 @@ function permissionLine(toolName: string, input: Record<string, unknown>): strin
   }
 }
 
+function shownState(session: LiveSession): SessionState {
+  return session.state === 'idle' && session.hasBackgroundTasks ? 'background' : session.state;
+}
+
 export class Sessions {
   private live = new Map<string, LiveSession>();
   private claudePath = execSync('which claude').toString().trim();
@@ -318,7 +324,8 @@ export class Sessions {
   }
 
   state(sessionId: string): SessionState | undefined {
-    return this.live.get(sessionId)?.state;
+    const session = this.live.get(sessionId);
+    return session === undefined ? undefined : shownState(session);
   }
 
   // The id of the last prompt sent into the turn in progress, which reaches the transcript only once Claude reads it.
@@ -341,7 +348,7 @@ export class Sessions {
   }
 
   states(): Map<string, SessionState> {
-    return new Map([...this.live].map(([sessionId, session]) => [sessionId, session.state]));
+    return new Map([...this.live].map(([sessionId, session]) => [sessionId, shownState(session)]));
   }
 
   async create(message: Extract<ClientMessage, { type: 'create' }>): Promise<string> {
@@ -556,7 +563,7 @@ export class Sessions {
   subscribe(sessionId: string, clientId: string, send: (message: DaemonMessage) => void): void {
     const session = this.get(sessionId);
     if (!session.channel.subscribe(clientId, send)) return;
-    send({ type: 'sessionState', sessionId, state: session.state, owner: 'daemon' });
+    send({ type: 'sessionState', sessionId, state: shownState(session), owner: 'daemon' });
     if (session.commands !== null) send(session.commands);
     send(session.settings);
     send(this.recovery(session));
@@ -707,6 +714,7 @@ export class Sessions {
       input,
       channel: new SessionChannel(sessionId),
       state: 'idle',
+      hasBackgroundTasks: false,
       pending: new Map(),
       commands: null,
       settings: { type: 'settings', sessionId, model: null, effort: null, permissionMode: null, modelPending: false },
@@ -813,6 +821,13 @@ export class Sessions {
       this.setState(session, message.state === 'requires_action' ? 'waiting' : message.state);
       return;
     }
+    if (message.type === 'system' && message.subtype === 'background_tasks_changed') {
+      const before = shownState(session);
+      // Ambient tasks, such as live-update watchers, are not work.
+      session.hasBackgroundTasks = message.tasks.some((task) => task.ambient !== true);
+      if (shownState(session) !== before) this.notifyState(session);
+      return;
+    }
     if (message.type === 'system' && message.subtype === 'init') {
       const changed = message.model !== session.settings.model;
       this.setSettings(session, {
@@ -845,10 +860,14 @@ export class Sessions {
     }
   }
 
-  private setState(session: LiveSession, state: SessionState): void {
+  private notifyState(session: LiveSession): void {
+    session.channel.notify({ type: 'sessionState', sessionId: session.sessionId, state: shownState(session), owner: 'daemon' });
+  }
+
+  private setState(session: LiveSession, state: LiveSession['state']): void {
     const finishedTurn = state === 'idle' && session.state !== 'idle';
     session.state = state;
-    session.channel.notify({ type: 'sessionState', sessionId: session.sessionId, state, owner: 'daemon' });
+    this.notifyState(session);
     if (state === 'idle') this.scheduleIdleRelease(session);
     else this.clearIdleTimer(session);
     if (!finishedTurn) return;

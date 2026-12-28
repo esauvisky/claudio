@@ -1,4 +1,5 @@
-export type SessionState = 'stored' | 'running' | 'waiting' | 'idle' | 'conflict';
+// background: between turns, with a task such as a shell command or a subagent still running.
+export type SessionState = 'stored' | 'running' | 'waiting' | 'background' | 'idle' | 'conflict';
 
 export type SessionOwner = 'none' | 'daemon' | 'terminal';
 

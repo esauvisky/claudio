@@ -201,7 +201,7 @@ export async function startServer(config: Config): Promise<() => Promise<void>> 
       // Only a session between turns has an answer waiting to be read. A Claude Code process left open touches
       // its transcript about hourly without writing to it, so a newer mtime only makes the last row worth reading.
       unread:
-        (summary.state === 'idle' || summary.state === 'stored') &&
+        (summary.state === 'idle' || summary.state === 'background' || summary.state === 'stored') &&
         seen.isUnread(summary.sessionId, summary.lastModified) &&
         isAnswerUnread(summary.sessionId),
       ...(summary.state === 'running' || summary.state === 'waiting'

@@ -11,6 +11,7 @@
   --accent: #2563eb;
   --on-accent: #ffffff;
   --accent-text: #1d4ed8;
+  --violet: #7c3aed;
   --amber: #d97706;
   --green: #16a34a;
   --amber-text: #a14a00;
@@ -52,6 +53,7 @@
   --ink: #f4f4f5;
   --soft: #a1a1aa;
   --accent-text: #93c5fd;
+  --violet: #a78bfa;
   --amber: #f59e0b;
   --green: #4ade80;
   --amber-text: #fbbf24;
@@ -853,6 +855,11 @@ textarea:disabled {
   border-radius: 50%;
 }
 
+/* Between turns with a background task running. Before the unread rule, so a new reply still shows green. */
+.row[data-state='background'] .dot {
+  background: var(--violet);
+}
+
 /* Unread: it answered since it was last opened. A green dot, and a heavier title. */
 .row[data-unread] .dot,
 .unread-dot {
@@ -1327,6 +1334,15 @@ textarea:disabled {
 .session-state[data-state='waiting'],
 .session-state[data-state='conflict'] {
   color: var(--amber-text);
+  font-weight: 600;
+}
+
+.session-state[data-state='background'],
+.meta-background {
+  color: var(--violet);
+}
+
+.session-state[data-state='background'] {
   font-weight: 600;
 }
 

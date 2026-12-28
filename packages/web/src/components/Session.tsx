@@ -46,6 +46,7 @@ const STATE_WORDS: Record<SessionState, string> = {
   stored: 'stored',
   running: 'working',
   waiting: 'needs you',
+  background: 'working in the background',
   idle: 'idle',
   conflict: 'open in more than one place',
 };
@@ -210,7 +211,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           setStreamingModel(null);
           setTasks((current) => new Map([...current].map(([id, task]) => [id, task.status === 'running' ? { ...task, status: 'stopped' } : task])));
         }
-        if (message.state === 'idle' || message.state === 'stored') {
+        if (message.state === 'idle' || message.state === 'background' || message.state === 'stored') {
           setWriting([]);
           setStreamingModel(null);
           streamAt.current = null;
@@ -937,7 +938,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
             {requests.filter((request) => !asking.has(request.toolUseId)).map(requestCard)}
             {connected && loaded && owner === 'daemon' && (
               <>
-                {stopped && state === 'idle' && (
+                {stopped && (state === 'idle' || state === 'background') && (
                   <div className="notice">
                     Stopped
                     <button className="button" onClick={() => send({ type: 'continue', sessionId })}>Continue</button>
