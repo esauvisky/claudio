@@ -85,7 +85,17 @@ export function readSessionAgents(transcriptPath: string, liveSince: number | nu
     const metaStopped = meta.finished === true || meta.stoppedByUser === true || meta.sweptByStop === true;
     const running = liveSince !== null && lastModified >= liveSince && !metaStopped && !endedInterrupted(transcript);
     if (!running && lastModified < since) continue;
-    agents.push({ agentId, label: meta.description, agentType: meta.agentType, model: meta.model, running, lastModified, toolUseId: meta.toolUseId });
+    agents.push({
+      agentId,
+      label: meta.description,
+      agentType: meta.agentType,
+      model: meta.model,
+      running,
+      // Claude Code writes the meta file when it starts or resumes the agent, and not again until the agent ends.
+      ...(running && { startedAt: statSync(join(subagents, name)).mtimeMs }),
+      lastModified,
+      toolUseId: meta.toolUseId,
+    });
   }
 
   const workflows: WorkflowSummary[] = [];
@@ -99,16 +109,22 @@ export function readSessionAgents(transcriptPath: string, liveSince: number | nu
       runId,
       ...(run.workflowName !== null && { name: run.workflowName }),
       running,
+      ...(running && { startedAt: statSync(join(runs, runId)).birthtimeMs }),
       lastModified,
       agents: run.agents
         .filter((agent) => agent.agentId !== undefined && agent.hasTranscript)
-        .map((agent) => ({
-          agentId: agent.agentId!,
-          label: agent.label,
-          model: agent.model,
-          running: running && agent.state === 'running',
-          lastModified: statSync(join(runs, runId, `agent-${agent.agentId}.jsonl`)).mtimeMs,
-        })),
+        .map((agent) => {
+          const file = statSync(join(runs, runId, `agent-${agent.agentId}.jsonl`));
+          const agentRunning = running && agent.state === 'running';
+          return {
+            agentId: agent.agentId!,
+            label: agent.label,
+            model: agent.model,
+            running: agentRunning,
+            ...(agentRunning && { startedAt: file.birthtimeMs }),
+            lastModified: file.mtimeMs,
+          };
+        }),
     });
   }
 

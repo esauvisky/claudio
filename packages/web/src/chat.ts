@@ -371,6 +371,8 @@ export type Step = {
   // null while the tool has not answered, and for thinking, which has no result.
   // `answers` is set on the result of a question the owner was asked, empty when none came in time.
   result: { text: string; pictures: Picture[]; isError: boolean; answers?: Answers } | null;
+  // When a tool was called. Absent on other steps, and while the call is still being written.
+  startedAt?: number;
 };
 
 // The conversation as it is read: what the user said, what Claude said, and the work in between as one run.
@@ -604,6 +606,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
             args: block.args,
             input: block.input,
             result: null,
+            startedAt: item.at,
           };
           stepsById.set(block.id, step);
           if (block.name === 'AskUserQuestion') {

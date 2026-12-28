@@ -449,16 +449,24 @@ export type AgentPath = (step: Step) => string | null;
 // What an unanswered tool call is doing: running, waiting on the user, or null once its turn is over.
 export type Pending = 'running' | 'waiting' | null;
 
+// The status of a running step and for how long it has run. Ticks on its own, like WorkingLine.
+function RunningStatus({ startedAt }: { startedAt: number | undefined }) {
+  const now = useNow(1000);
+  return <span className="tool-status running">running{startedAt !== undefined && ` ${clock(startedAt, now)}`}</span>;
+}
+
 // Soft on a finished step, so the ones that failed or are running stand out.
 // A call waiting on the user says nothing: the request card under it does.
 // A call that started a task, such as a subagent or a background command, is as far along as its task.
 function StepStatus({ step, task, pending }: { step: Step; task: Task | undefined; pending: Pending }) {
   if (step.result === null) {
     if (pending === 'waiting') return null;
-    return <span className={pending === 'running' ? 'tool-status running' : 'tool-status'}>{pending === null ? 'no result' : pending}</span>;
+    if (pending === 'running') return <RunningStatus startedAt={step.startedAt} />;
+    return <span className="tool-status">no result</span>;
   }
   if (step.result.isError) return <span className="tool-status failed">failed</span>;
   if (task === undefined || task.status === 'completed') return <span className="tool-status">done</span>;
+  if (task.status === 'running') return <RunningStatus startedAt={step.startedAt} />;
   return <span className={`tool-status ${task.status}`}>{task.status}</span>;
 }
 
@@ -821,7 +829,7 @@ export function RunningTray({
             <span className="tool-name">{step.name}</span>
             <StepPreview step={step} />
             {doing !== null && <span className="running-doing">{doing}</span>}
-            <span className="tool-status running">running</span>
+            <RunningStatus startedAt={step.startedAt} />
             <ChevronIcon className="tool-chevron" />
           </>
         );

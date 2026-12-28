@@ -49,6 +49,8 @@ export type AgentSummary = {
   // Absent when Claude Code did not record it.
   model?: string;
   running: boolean;
+  // When it was started, or last resumed. Only while it runs.
+  startedAt?: number;
   lastModified: number;
   // The Agent tool call that started it. Absent for a workflow's agents, and on transcripts from Claude Code
   // versions that did not record it.
@@ -60,6 +62,8 @@ export type WorkflowSummary = {
   // Absent until the run has finished and written its summary.
   name?: string;
   running: boolean;
+  // Only while it runs.
+  startedAt?: number;
   lastModified: number;
   agents: AgentSummary[];
 };

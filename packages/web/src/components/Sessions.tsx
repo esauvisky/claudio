@@ -104,7 +104,25 @@ function Children<T>({ items, render }: { items: T[]; render: (item: T) => React
 }
 
 // A subagent or a workflow run under its session: running ones pulse, finished ones are greyed out.
-function ChildRow({ to, label, meta, running, active, depth }: { to: string; label: string; meta: string; running: boolean; active: boolean; depth: number }) {
+function ChildRow({
+  to,
+  label,
+  meta,
+  running,
+  startedAt,
+  now,
+  active,
+  depth,
+}: {
+  to: string;
+  label: string;
+  meta: string;
+  running: boolean;
+  startedAt: number | undefined;
+  now: number;
+  active: boolean;
+  depth: number;
+}) {
   return (
     <div className="row child-row" data-running={running ? '' : undefined} style={{ '--depth': depth } as CSSProperties}>
       <Link to={to} className="row-link" aria-current={active ? 'page' : undefined}>
@@ -112,6 +130,7 @@ function ChildRow({ to, label, meta, running, active, depth }: { to: string; lab
         <span className="row-title">{label}</span>
         <span className="row-sub">
           <span>{running ? 'working' : 'finished'}</span>
+          {startedAt !== undefined && <span>{clock(startedAt, now)}</span>}
           {meta.length > 0 && <span>{meta}</span>}
         </span>
       </Link>
@@ -145,6 +164,8 @@ function SessionChildren({ session, activePath, now }: { session: SessionSummary
               label={child.agent.label}
               meta={agentMeta(child.agent, now)}
               running={child.agent.running}
+              startedAt={child.agent.startedAt}
+              now={now}
               active={activePath === to}
               depth={1}
             />
@@ -158,6 +179,8 @@ function SessionChildren({ session, activePath, now }: { session: SessionSummary
               label={workflow.name === undefined ? 'Workflow' : `Workflow ${workflow.name}`}
               meta={`${workflow.agents.length} ${workflow.agents.length === 1 ? 'agent' : 'agents'}${workflow.running ? '' : ` · ${ago(workflow.lastModified, now)}`}`}
               running={workflow.running}
+              startedAt={workflow.startedAt}
+              now={now}
               active={false}
               depth={1}
             />
@@ -172,6 +195,8 @@ function SessionChildren({ session, activePath, now }: { session: SessionSummary
                     label={agent.label}
                     meta={agentMeta(agent, now)}
                     running={agent.running}
+                    startedAt={agent.startedAt}
+                    now={now}
                     active={activePath === to}
                     depth={2}
                   />
