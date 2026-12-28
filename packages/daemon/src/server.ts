@@ -33,13 +33,14 @@ import { isValidAgentId, isValidRunId, readAgentMessages, readWorkflow, readWork
 const COOKIE = 'claudio_token';
 const YEAR_SECONDS = 365 * 24 * 60 * 60;
 const UPLOADS_DIR = join(homedir(), '.cache', 'claudio', 'uploads');
-const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../web/dist');
 // The protocol types this daemon started with, hashed the same way the web build hashes the ones it was built with.
-// Every response carries it, so a page from another build says so instead of waiting on messages that never come.
+// Every response carries it, so a page from another build reloads instead of waiting on messages that never come.
 const PROTOCOL_HASH = createHash('sha256')
   .update(readFileSync(join(dirname(fileURLToPath(import.meta.resolve('@claudio/protocol'))), 'index.d.ts')))
   .digest('hex')
   .slice(0, 12);
+// The web build made with the same protocol (packages/web/vite.config.ts).
+const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../web/dist', PROTOCOL_HASH);
 const IMAGE_TYPES: Record<string, string> = {
   png: 'image/png',
   jpg: 'image/jpeg',

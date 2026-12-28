@@ -125,7 +125,7 @@ The daemon runs Claude Code with the user's permissions, so whoever holds the pa
 
 ```sh
 pnpm test                      # daemon unit tests
-pnpm build                     # builds every package; the daemon serves packages/web/dist
+pnpm build                     # builds every package; the daemon serves the web build of its own protocol
 scripts/screenshots/run.sh     # retakes the pictures above from the build, with invented sessions
 ```
 

@@ -7,12 +7,24 @@ export class ApiError extends Error {
   }
 }
 
+// The daemon serves the page built with its own protocol, so a page left open over a restart only has to reload. The
+// protocol it last reloaded for is kept, read once per page load, so a reload that does not help is not repeated.
+const RELOADED_FOR = 'claudio.reloadedFor';
+const reloadedFor = sessionStorage.getItem(RELOADED_FOR);
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init);
   const daemonProtocol = response.headers.get('x-claudio-protocol');
+  // Every answer of the daemon names its protocol, so this one came from the proxy in front of it.
+  if (daemonProtocol === null) throw new Error(`The daemon is not answering (${response.status} from the proxy). It may be restarting.`);
   if (daemonProtocol !== __PROTOCOL_HASH__) {
+    if (reloadedFor !== daemonProtocol) {
+      sessionStorage.setItem(RELOADED_FOR, daemonProtocol);
+      window.location.reload();
+      return new Promise<T>(() => {});
+    }
     throw new Error(
-      `The daemon and this page come from different builds (protocol ${daemonProtocol}, page ${__PROTOCOL_HASH__}). Run claudio restart on the computer if it was not restarted after the last build, otherwise reload the page.`,
+      `The daemon and this page still come from different builds after a reload (protocol ${daemonProtocol}, page ${__PROTOCOL_HASH__}). Run pnpm build and claudio restart on the computer.`,
     );
   }
   if (!response.ok) throw new ApiError(response.status, await response.text());
