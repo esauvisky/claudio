@@ -1,3 +1,5 @@
+import { stamp } from './time.js';
+
 export type Picture = { src: string };
 
 // What the owner answered to each question of an AskUserQuestion call, by the question's text.
@@ -19,7 +21,8 @@ export type MessageOrigin =
 
 export type ChatItem = {
   id: string;
-  role: 'user' | 'assistant';
+  // system: a line about the session that nobody said, such as that it was compacted.
+  role: 'user' | 'assistant' | 'system';
   blocks: ChatBlock[];
   origin?: MessageOrigin;
   steering?: boolean;
@@ -252,6 +255,72 @@ export function toChatItem(raw: unknown, receivedAt?: number): ChatItem | null {
     ...(message.effort !== undefined && { effort: message.effort }),
     ...(localCommand && { localCommand }),
   };
+}
+
+type SystemEvent =
+  | { subtype: 'compact_boundary'; compact_metadata: { pre_tokens: number; post_tokens?: number } }
+  | { subtype: 'permission_denied'; tool_name: string; agent_id?: string; decision_reason?: string; message: string }
+  | { subtype: 'model_refusal_fallback'; content: string };
+
+function tokens(count: number): string {
+  return count < 1000 ? String(count) : `${Math.round(count / 1000)}k`;
+}
+
+// What the conversation says about an event of the session; null for the ones it leaves out.
+function systemNote(event: SystemEvent): string | null {
+  switch (event.subtype) {
+    case 'compact_boundary': {
+      const { pre_tokens: before, post_tokens: after } = event.compact_metadata;
+      return after === undefined ? `Conversation compacted at ${tokens(before)} tokens` : `Conversation compacted from ${tokens(before)} to ${tokens(after)} tokens`;
+    }
+    case 'permission_denied': {
+      // Only some deciders give a reason; the message is what Claude was told.
+      const reason = event.decision_reason === undefined ? event.message : event.decision_reason;
+      return `${toolLabel(event.tool_name)} denied automatically${event.agent_id === undefined ? '' : ' in a subagent'}: ${reason}`;
+    }
+    case 'model_refusal_fallback':
+      return event.content;
+    default:
+      return null;
+  }
+}
+
+// The line a system event of the live stream puts in the conversation, if it puts one. Transcripts keep these events
+// under other names, so this is not for their rows.
+export function toSystemItem(raw: unknown): ChatItem | null {
+  const label = systemNote(raw as SystemEvent);
+  return label === null ? null : { id: (raw as RawMessage).uuid, role: 'system', blocks: [{ type: 'text', text: label }] };
+}
+
+// A request to the API failed and is about to be sent again.
+export type RetryEvent = { attempt: number; max_retries: number; error_status: number | null; usage_limit?: { resets_at: number } };
+
+export function retryText(retry: RetryEvent, now: number): string {
+  if (retry.usage_limit !== undefined) return `Waiting for the usage limit to reset at ${stamp(retry.usage_limit.resets_at * 1000, now)}`;
+  const cause = retry.error_status === null ? 'no connection' : `error ${retry.error_status}`;
+  return `Retrying, attempt ${retry.attempt} of ${retry.max_retries} (${cause})`;
+}
+
+export type RateLimit = { status: 'allowed' | 'allowed_warning' | 'rejected'; resetsAt?: number; rateLimitType?: string; isUsingOverage?: boolean };
+
+const LIMIT_NAMES = new Map([
+  ['five_hour', '5-hour'],
+  ['seven_day', 'weekly'],
+  ['seven_day_opus', 'weekly Opus'],
+  ['seven_day_sonnet', 'weekly Sonnet'],
+  ['overage', 'extra usage'],
+]);
+
+// What to say about the plan's limits; null while there is nothing to warn about, or once the limit has reset.
+export function limitText(limit: RateLimit, now: number): string | null {
+  if (limit.status === 'allowed') return null;
+  if (limit.resetsAt !== undefined && limit.resetsAt * 1000 <= now) return null;
+  // Claude Code does not always name the limit, and can name new ones.
+  const known = limit.rateLimitType === undefined ? undefined : LIMIT_NAMES.get(limit.rateLimitType);
+  const name = known === undefined ? 'usage limit' : `${known} limit`;
+  const resets = limit.resetsAt === undefined ? '' : ` It resets at ${stamp(limit.resetsAt * 1000, now)}.`;
+  if (limit.status === 'allowed_warning') return `You are close to your ${name}.${resets}`;
+  return `You have reached your ${name}${limit.isUsingOverage === true ? ' and are on extra usage' : ''}.${resets}`;
 }
 
 // History, the replayed buffer and the live stream overlap, so an item that is already shown is replaced.
@@ -497,7 +566,7 @@ export function toSegments(items: ChatItem[], folder: string | null): Segment[] 
       switch (block.type) {
         case 'text': {
           if (item.role !== 'user') {
-            if (item.localCommand === true) {
+            if (item.role === 'system' || item.localCommand === true) {
               const clean = stripAnsi(block.text).trim();
               if (clean.length > 0) segments.push({ kind: 'note', key, label: clean });
               return;

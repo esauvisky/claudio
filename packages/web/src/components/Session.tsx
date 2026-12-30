@@ -12,7 +12,7 @@ import type {
   SlashCommand,
 } from '@claudio/protocol';
 import { api } from '../api.js';
-import { type ChatItem, type Step, type StreamEvent, type Task, type WritingBlock, agentOf, answeringEffort, answeringModel, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, foldableTurns, groupTurns, orderItems, stepsOf, toChatItem, toSegments, upsertItem } from '../chat.js';
+import { type ChatItem, type Step, type RateLimit, type RetryEvent, type StreamEvent, type Task, type WritingBlock, agentOf, answeringEffort, answeringModel, applyStreamEvent, applyTaskEvent, isTaskEvent, dropFinished, foldableTurns, groupTurns, limitText, orderItems, retryText, stepsOf, toChatItem, toSegments, toSystemItem, upsertItem } from '../chat.js';
 import { ArrowDownIcon, BackIcon, BranchIcon, FoldIcon, MoreIcon, TerminalIcon, UnfoldIcon } from '../icons.js';
 import { Link, navigate } from '../nav.js';
 import { useFavorites } from '../prefs.js';
@@ -121,6 +121,9 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   const [folds, setFolds] = useState<ReadonlyMap<string, number>>(new Map());
   // A prompt is with Claude and no result has ended its turn. The CLI says it is running only a moment later.
   const [unanswered, setUnanswered] = useState(false);
+  // The failed request Claude Code is about to send again; null once Claude answers.
+  const [retry, setRetry] = useState<RetryEvent | null>(null);
+  const [limit, setLimit] = useState<RateLimit | null>(null);
   const favorites = useFavorites();
   const now = useNow(30_000);
 
@@ -162,10 +165,24 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           setTasks((current) => applyTaskEvent(current, payload));
           return;
         }
+        if (payload.type === 'system' && payload.subtype === 'api_retry') {
+          setRetry(message.message as RetryEvent);
+          return;
+        }
+        if (payload.type === 'rate_limit_event') {
+          setLimit((message.message as { rate_limit_info: RateLimit }).rate_limit_info);
+          return;
+        }
+        if (payload.type === 'system' && payload.subtype === 'model_refusal_fallback') {
+          // What the refusing model had written is gone from the conversation. Older Claude Code versions do not name it.
+          const { retracted_message_uuids: retracted } = message.message as { retracted_message_uuids?: string[] };
+          if (retracted !== undefined) setItems((current) => current.filter((item) => !retracted.includes(item.id)));
+        }
         if (payload.type === 'stream_event') {
           // A subagent streams its own replies; only the main thread's reply is shown being written.
           if (payload.parent_tool_use_id !== null) return;
           if (payload.event!.type === 'message_start') {
+            setRetry(null);
             streamAt.current = arrivals.current;
             streamed.current = 0;
             const started = payload.event!.message!.model;
@@ -175,9 +192,13 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           setWriting((blocks) => applyStreamEvent(blocks, payload.event!));
           return;
         }
-        if (payload.type === 'result') setUnanswered(false);
-        const item = toChatItem(payload, Date.now());
+        if (payload.type === 'result') {
+          setUnanswered(false);
+          setRetry(null);
+        }
+        const item = message.source === 'sdk' && payload.type === 'system' ? toSystemItem(payload) : toChatItem(payload, Date.now());
         if (item === null) return;
+        if (item.role === 'assistant') setRetry(null);
         // The daemon's echo of a prompt it gave Claude.
         if (message.source === 'sdk' && item.origin !== undefined && item.origin.kind === 'human') setUnanswered(true);
         if (!livePlaces.current.has(item.id)) {
@@ -215,6 +236,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
         if (message.state === 'idle' || message.state === 'background' || message.state === 'stored') {
           setWriting([]);
           setStreamingModel(null);
+          setRetry(null);
           streamAt.current = null;
           // No question outlives the turn that asked it.
           dropAnswers(sessionId);
@@ -688,6 +710,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
       </button>,
     );
   }
+  const limitNotice = limit === null ? null : limitText(limit, now);
   const title = summary === undefined ? 'New session' : titleOf(summary);
   // The model answering now, or the picked model until the next reply arrives, or the last reply's actual API model.
   const lastModel = answeringModel(ordered);
@@ -924,6 +947,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
               tasks={tasks}
               taskControls={taskControls}
               pending={pending}
+              retry={retry === null ? undefined : retryText(retry, now)}
               loaded={loaded}
               now={now}
               turnStartedAt={summary === undefined ? undefined : summary.turnStartedAt}
@@ -1035,6 +1059,14 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           <div className="notice" role="status">
             <span>{retryNote}</span>
             <button className="button" onClick={() => setRetryNote('')}>
+              Dismiss
+            </button>
+          </div>
+        )}
+        {limitNotice !== null && (
+          <div className="notice" role="status">
+            <span>{limitNotice}</span>
+            <button className="button" onClick={() => setLimit(null)}>
               Dismiss
             </button>
           </div>

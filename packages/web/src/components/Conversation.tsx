@@ -797,12 +797,12 @@ function TurnBlock({
 }
 
 // Ticks on its own, so the conversation around it is not re-rendered every second.
-function WorkingLine({ turnStartedAt }: { turnStartedAt: number | undefined }) {
+function WorkingLine({ turnStartedAt, retry }: { turnStartedAt: number | undefined; retry: string | undefined }) {
   const now = useNow(1000);
   return (
     <p className="working turn-working" role="status">
       <span className="dot" data-state="running" />
-      <span className="working-pulse">Working</span>
+      <span className="working-pulse">{retry === undefined ? 'Working' : retry}</span>
       {turnStartedAt !== undefined && <span className="working-clock">{clock(turnStartedAt, now)}</span>}
     </p>
   );
@@ -882,6 +882,8 @@ type Props = {
   taskControls: TaskControls | null;
   // The state of the turn in progress, here or in the terminal that holds the session.
   pending: Pending;
+  // What the working line says while a failed request waits to be sent again.
+  retry?: string;
   loaded: boolean;
   now: number;
   turnStartedAt: number | undefined;
@@ -906,6 +908,7 @@ export default function Conversation({
   tasks,
   taskControls,
   pending,
+  retry,
   loaded,
   now,
   turnStartedAt,
@@ -1280,7 +1283,7 @@ export default function Conversation({
         });
         // The working line stands over the work it is on, and under what came before that.
         if (folding !== null && pending === 'running' && turnIndex === turns.length - 1) {
-          rows.splice(shown[turnIndex]!.at(-1)!.kind === 'work' ? -1 : rows.length, 0, <WorkingLine turnStartedAt={turnStartedAt} key="working" />);
+          rows.splice(shown[turnIndex]!.at(-1)!.kind === 'work' ? -1 : rows.length, 0, <WorkingLine turnStartedAt={turnStartedAt} retry={retry} key="working" />);
         }
 
         return (
