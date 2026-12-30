@@ -1609,8 +1609,19 @@ textarea:disabled {
   font-size: var(--t-sm);
 }
 
+.running-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.running-row > .task-actions {
+  padding-right: 14px;
+}
+
 .running-item {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -2684,6 +2695,20 @@ textarea:disabled {
 
 .tool-open:hover {
   text-decoration: underline;
+}
+
+.task-actions {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  font-size: var(--t-sm);
+}
+
+.task-actions > button {
+  padding-inline: 0;
+  background: none;
+  border: 0;
+  font: inherit;
 }
 
 .tool-chevron {
@@ -4040,6 +4065,11 @@ textarea:disabled {
   .tool-open {
     margin-block: -10px;
     padding-block: 10px;
+  }
+
+  /* The rows of the tray touch, so there the height is the row's own: over the next row it would stop the wrong task. */
+  .running-row .tool-open {
+    margin-block: 0;
   }
 
   .code-copy::after {

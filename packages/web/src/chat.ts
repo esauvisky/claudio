@@ -821,6 +821,7 @@ export function foldableTurns(turns: TurnGroup[], working: boolean): Map<string,
 
 // A task a tool call started, such as a subagent or a background command, as the SDK reports its progress.
 export type Task = {
+  taskId: string;
   description: string;
   status: 'running' | 'completed' | 'failed' | 'stopped';
   toolUses: number;
@@ -856,9 +857,10 @@ type RawWorkflowProgressRow = {
 };
 
 type TaskEvent =
-  | { subtype: 'task_started'; tool_use_id?: string; description: string; task_type?: string; workflow_name?: string }
+  | { subtype: 'task_started'; task_id: string; tool_use_id?: string; description: string; task_type?: string; workflow_name?: string }
   | {
       subtype: 'task_progress';
+      task_id: string;
       tool_use_id?: string;
       description: string;
       usage: { tool_uses: number; duration_ms: number };
@@ -868,6 +870,7 @@ type TaskEvent =
     }
   | {
       subtype: 'task_notification';
+      task_id: string;
       tool_use_id?: string;
       status: 'completed' | 'failed' | 'stopped';
       summary: string;
@@ -925,6 +928,7 @@ export function applyTaskEvent(tasks: Map<string, Task>, raw: unknown): Map<stri
   const next = new Map(tasks);
   if (event.subtype === 'task_started') {
     next.set(id, {
+      taskId: event.task_id,
       description: event.description,
       status: 'running',
       toolUses: 0,
@@ -936,7 +940,7 @@ export function applyTaskEvent(tasks: Map<string, Task>, raw: unknown): Map<stri
     return next;
   }
   // A client that joined after the task started has missed its start event.
-  const known = tasks.get(id) ?? { description: '', status: 'running', toolUses: 0, durationMs: 0, lastTool: null, summary: null };
+  const known = tasks.get(id) ?? { taskId: event.task_id, description: '', status: 'running', toolUses: 0, durationMs: 0, lastTool: null, summary: null };
   if (event.subtype === 'task_progress') {
     const parsed = Array.isArray(event.workflow_progress) ? parseWorkflowProgress(event.workflow_progress) : null;
     next.set(id, {

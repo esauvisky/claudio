@@ -110,6 +110,12 @@ export class ProtocolServer {
       case 'interrupt':
         await this.sessions.interrupt(message.sessionId);
         return;
+      case 'stopTask':
+        await this.sessions.stopTask(message.sessionId, message.taskId);
+        return;
+      case 'backgroundTask':
+        await this.sessions.backgroundTask(message.sessionId, message.toolUseId);
+        return;
       case 'continue':
         if (!this.sessions.snapshotOf(message.sessionId).interrupted) throw new Error('This turn is no longer stopped.');
         this.sessions.continueTask(message.sessionId);

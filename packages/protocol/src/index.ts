@@ -141,6 +141,10 @@ export type ClientMessage =
   | { type: 'openInTerminal'; sessionId: string }
   | { type: 'answer'; sessionId: string; requestId: string; result: AnswerPayload }
   | { type: 'interrupt'; sessionId: string }
+  // Ends one running task, such as a shell command, a monitor or a subagent. The turn goes on.
+  | { type: 'stopTask'; sessionId: string; taskId: string }
+  // Lets a shell command or subagent the turn is waiting on run on in the background. `toolUseId` is the call that started it.
+  | { type: 'backgroundTask'; sessionId: string; toolUseId: string }
   | { type: 'continue'; sessionId: string }
   | { type: 'undoAndContinue'; sessionId: string; messageId: string }
   | { type: 'setModel'; sessionId: string; model: string }

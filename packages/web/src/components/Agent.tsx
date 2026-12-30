@@ -165,6 +165,7 @@ export default function Agent({ sessionId, agentId, runId, parent }: Props) {
               folder={folder}
               segments={segments}
               tasks={NO_TASKS}
+              taskControls={null}
               pending={running ? 'running' : null}
               loaded={loaded}
               now={now}

@@ -12,11 +12,13 @@ import {
 import { ChevronIcon, RefreshIcon } from '../icons.js';
 import { navigate } from '../nav.js';
 import { shortDuration } from '../time.js';
+import TaskActions, { type TaskControls } from './TaskActions.js';
 
 type Props = {
   sessionId: string;
   step: Step;
   task: Task | undefined;
+  taskControls: TaskControls | null;
   now: number;
 };
 
@@ -55,7 +57,7 @@ function mergeAgents(stored: WorkflowAgentProgress[] | undefined, live: Workflow
 
 // A Workflow tool call rendered as a phase-grouped card showing every individual agent.
 // Clicking any agent opens its own page with its conversation.
-export default function WorkflowCard({ sessionId, step, task, now }: Props) {
+export default function WorkflowCard({ sessionId, step, task, taskControls, now }: Props) {
   const runId = step.result === null ? null : extractWorkflowRunId(step.result.text);
   const scriptMeta = useMemo(() => extractWorkflowMeta(step.args), [step.args]);
 
@@ -146,6 +148,7 @@ export default function WorkflowCard({ sessionId, step, task, now }: Props) {
             {totalTools !== null && ` · ${totalTools} ${totalTools === 1 ? 'tool' : 'tools'}`}
             {durationMs !== null && ` · ${shortDuration(durationMs)}`}
           </span>
+          <TaskActions step={step} task={task} controls={taskControls} />
           {runId !== null && (
             <button
               type="button"

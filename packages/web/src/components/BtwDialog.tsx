@@ -139,6 +139,7 @@ export default function BtwDialog({
                   folder={folder}
                   segments={segments}
                   tasks={NO_TASKS}
+                  taskControls={null}
                   pending={btw.running ? 'running' : null}
                   loaded
                   now={now}

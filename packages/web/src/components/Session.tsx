@@ -22,6 +22,7 @@ import { Connection } from '../ws.js';
 import BtwDialog, { type BtwState } from './BtwDialog.js';
 import Composer, { type ComposerHandle } from './Composer.js';
 import Conversation, { Markdown, type Pending, RunningTray } from './Conversation.js';
+import type { TaskControls } from './TaskActions.js';
 import ImageViewer, { type ViewedImage } from './ImageViewer.js';
 import RequestCard, { type Request, dropAnswers } from './Requests.js';
 import SessionControls, { type Settings, SessionControlShortcuts, modelName, resolvedModelId, settingsSummary } from './SessionControls.js';
@@ -730,6 +731,15 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
     );
   }
 
+  // The tasks run in the daemon's process for the session, so only a session it holds can control them.
+  const taskControls: TaskControls | null =
+    connected && owner === 'daemon'
+      ? {
+          onStop: (taskId) => send({ type: 'stopTask', sessionId, taskId }),
+          onBackground: (toolUseId) => send({ type: 'backgroundTask', sessionId, toolUseId }),
+        }
+      : null;
+
   const agentPath = (step: Step): string | null => {
     const named = agentOf(step);
     if (named !== null) return `/s/${sessionId}/agent/${named}`;
@@ -912,6 +922,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
                 },
               }}
               tasks={tasks}
+              taskControls={taskControls}
               pending={pending}
               loaded={loaded}
               now={now}
@@ -1016,6 +1027,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           segments={segments}
           tasks={tasks}
           agentPath={agentPath}
+          taskControls={taskControls}
           onShowStep={showStep}
         />
         {/* By the composer, not in the conversation, so they show however far it is scrolled. */}

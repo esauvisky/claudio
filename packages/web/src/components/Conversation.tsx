@@ -8,6 +8,7 @@ import { CheckIcon, ChevronIcon, CopyIcon, PencilIcon } from '../icons.js';
 import { Link } from '../nav.js';
 import { clock, fullTime, shortDuration, stamp, useNow } from '../time.js';
 import AskedCard from './AskedCard.js';
+import TaskActions, { type TaskControls } from './TaskActions.js';
 import WorkflowCard from './WorkflowCard.js';
 
 const COPIED_MS = 2000;
@@ -540,6 +541,7 @@ function ToolRow({
   pending,
   agentPath,
   withPictures,
+  taskControls,
   onOpenImage,
 }: {
   step: Step;
@@ -549,6 +551,7 @@ function ToolRow({
   agentPath: string | null;
   // False when the response shows the same images.
   withPictures: boolean;
+  taskControls: TaskControls | null;
   onOpenImage: OpenImage;
 }) {
   const doing = task === undefined ? null : (task.summary ?? (task.status === 'running' && task.lastTool !== null ? activityName(task.lastTool) : null));
@@ -565,6 +568,7 @@ function ToolRow({
               Open agent
             </Link>
           )}
+          <TaskActions step={step} task={task} controls={taskControls} />
         </summary>
         {Object.keys(step.args).length > 0 ? <Fields args={shownArgs(step)} /> : step.input.length > 0 && <pre>{step.input}</pre>}
         {step.result !== null && step.result.text.length > 0 && (
@@ -810,11 +814,13 @@ export function RunningTray({
   segments,
   tasks,
   agentPath,
+  taskControls,
   onShowStep,
 }: {
   segments: Segment[];
   tasks: Map<string, Task>;
   agentPath: AgentPath;
+  taskControls: TaskControls | null;
   onShowStep: (key: string) => void;
 }) {
   const running = segments.flatMap(stepsOf).filter((step) => taskOf(step, tasks)?.status === 'running');
@@ -835,17 +841,19 @@ export function RunningTray({
         );
         // A subagent opens to its own conversation, anything else to its row in this one.
         const path = agentPath(step);
-        if (path !== null) {
-          return (
-            <Link to={path} className="running-item" key={step.key}>
-              {content}
-            </Link>
-          );
-        }
         return (
-          <button type="button" className="running-item" key={step.key} onClick={() => onShowStep(step.key)}>
-            {content}
-          </button>
+          <div className="running-row" key={step.key}>
+            {path !== null ? (
+              <Link to={path} className="running-item">
+                {content}
+              </Link>
+            ) : (
+              <button type="button" className="running-item" onClick={() => onShowStep(step.key)}>
+                {content}
+              </button>
+            )}
+            <TaskActions step={step} task={task} controls={taskControls} />
+          </div>
         );
       })}
     </div>
@@ -870,6 +878,8 @@ type Props = {
   segments: Segment[];
   // The tasks tool calls started, keyed by the id of the call.
   tasks: Map<string, Task>;
+  // Null where a task cannot be stopped or sent to the background from here.
+  taskControls: TaskControls | null;
   // The state of the turn in progress, here or in the terminal that holds the session.
   pending: Pending;
   loaded: boolean;
@@ -894,6 +904,7 @@ export default function Conversation({
   folder = null,
   segments,
   tasks,
+  taskControls,
   pending,
   loaded,
   now,
@@ -1018,7 +1029,7 @@ export default function Conversation({
       {steps
         .filter((step) => step.tool === 'Workflow')
         .map((step) => (
-          <WorkflowCard sessionId={sessionId} step={step} task={taskOf(step, tasks)} now={now} key={step.key} />
+          <WorkflowCard sessionId={sessionId} step={step} task={taskOf(step, tasks)} taskControls={taskControls} now={now} key={step.key} />
         ))}
       {steps
         .filter((step) => step.kind === 'image')
@@ -1218,6 +1229,7 @@ export default function Conversation({
                               pending={null}
                               agentPath={agentPath(part.step)}
                               withPictures={!repeated.includes(part.step)}
+                              taskControls={taskControls}
                               onOpenImage={onOpenImage}
                               key={part.step.key}
                             />
@@ -1249,6 +1261,7 @@ export default function Conversation({
                             sessionId={sessionId}
                             step={step}
                             task={taskOf(step, tasks)}
+                            taskControls={taskControls}
                             now={now}
                             key={step.key}
                           />
@@ -1256,7 +1269,7 @@ export default function Conversation({
                       }
                       if (step.kind === 'image') return <ShownImage step={step} onOpenImage={onOpenImage} key={step.key} />;
                       if (step.kind === 'thinking') return thinkingRow(step);
-                      return <ToolRow step={step} task={taskOf(step, tasks)} pending={own} agentPath={agentPath(step)} withPictures onOpenImage={onOpenImage} key={step.key} />;
+                      return <ToolRow step={step} task={taskOf(step, tasks)} pending={own} agentPath={agentPath(step)} withPictures taskControls={taskControls} onOpenImage={onOpenImage} key={step.key} />;
                     })}
                   </div>
                   {permissionCards(segment.steps)}

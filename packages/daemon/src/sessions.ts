@@ -529,6 +529,15 @@ export class Sessions {
     session.channel.notify(this.recovery(session));
   }
 
+  async stopTask(sessionId: string, taskId: string): Promise<void> {
+    await this.get(sessionId).query.stopTask(taskId);
+  }
+
+  async backgroundTask(sessionId: string, toolUseId: string): Promise<void> {
+    const moved = await this.get(sessionId).query.backgroundTasks(toolUseId);
+    if (!moved) throw new Error('Claude is no longer waiting on this task: it has ended or is already in the background.');
+  }
+
   async setModel(sessionId: string, model: string): Promise<void> {
     const session = this.get(sessionId);
     // Not query.setModel: Claude Code confirms a model outside its aliases with a 1-token request, and the
@@ -825,7 +834,9 @@ export class Sessions {
       const before = shownState(session);
       // Ambient tasks, such as live-update watchers, are not work.
       session.hasBackgroundTasks = message.tasks.some((task) => task.ambient !== true);
-      if (shownState(session) !== before) this.notifyState(session);
+      if (shownState(session) === before) return;
+      this.notifyState(session);
+      this.scheduleIdleRelease(session);
       return;
     }
     if (message.type === 'system' && message.subtype === 'init') {
@@ -916,6 +927,8 @@ export class Sessions {
 
   private scheduleIdleRelease(session: LiveSession): void {
     this.clearIdleTimer(session);
+    // Releasing ends the process and its tasks with it. The time counts from when the last one ends.
+    if (session.hasBackgroundTasks) return;
     session.idleTimer = setTimeout(() => {
       // Someone still has the session on screen, so the process stays; look again after another interval.
       if (session.channel.subscriberCount() > 0) this.scheduleIdleRelease(session);
