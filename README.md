@@ -50,7 +50,7 @@ A web and phone UI for the Claude Code sessions on your computer. claudio runs a
 - **In the list.** Subagents and workflow runs show under the session that started them, with the ones still running marked.
 - **Workflow card.** A workflow shows its phases and every agent in them: what it is doing now, what it returned, how many tools it used and how long it took.
 - **Their own page.** Any agent opens to its full conversation, live while it runs.
-- **Always in view.** What is running stays pinned above the composer: the current step, subagents, workflows and background commands. Each can be stopped on its own, and a command or subagent Claude is waiting on can be sent to the background.
+- **Always in view.** What is running stays pinned above the composer: the current step, subagents, workflows and background commands. Each can be stopped on its own, stopping Claude leaves the background ones running, and a command or subagent Claude is waiting on can be sent to the background.
 
 ![A workflow and a subagent running in a session](.github/screenshots/desktop-agents.png)
 

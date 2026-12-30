@@ -748,6 +748,8 @@ export class Sessions {
           allowDangerouslySkipPermissions: true,
           includePartialMessages: true,
           agentProgressSummaries: true,
+          // Stopping a turn leaves its background agents and workflows running: each has its own Stop.
+          perTaskStopAffordance: true,
           canUseTool: this.canUseTool(sessionId),
           mcpServers: { claudio: imageServer },
           env: { ...process.env, CLAUDIO_SESSION_ID: sessionId, CLAUDE_CODE_ENTRYPOINT: 'claudio' },
@@ -869,6 +871,8 @@ export class Sessions {
     if (message.type === 'result' && message.subtype !== 'success') {
       this.push.send(session.sessionId, session.cwd, `Turn failed: ${oneLine(message.errors.join('; '))}`);
     }
+    // Claude Code calls the session running until its background agents end, and a stopped turn leaves them running.
+    if (message.type === 'result' && session.interrupted) this.setState(session, 'idle');
   }
 
   private notifyState(session: LiveSession): void {
