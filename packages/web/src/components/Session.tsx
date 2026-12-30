@@ -124,6 +124,8 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
   // The failed request Claude Code is about to send again; null once Claude answers.
   const [retry, setRetry] = useState<RetryEvent | null>(null);
   const [limit, setLimit] = useState<RateLimit | null>(null);
+  // The prompt Claude Code expects next; empty when it has none.
+  const [suggestion, setSuggestion] = useState('');
   const favorites = useFavorites();
   const now = useNow(30_000);
 
@@ -173,6 +175,10 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           setLimit((message.message as { rate_limit_info: RateLimit }).rate_limit_info);
           return;
         }
+        if (payload.type === 'prompt_suggestion') {
+          setSuggestion((message.message as { suggestion: string }).suggestion);
+          return;
+        }
         if (payload.type === 'system' && payload.subtype === 'model_refusal_fallback') {
           // What the refusing model had written is gone from the conversation. Older Claude Code versions do not name it.
           const { retracted_message_uuids: retracted } = message.message as { retracted_message_uuids?: string[] };
@@ -198,6 +204,8 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
         }
         const item = message.source === 'sdk' && payload.type === 'system' ? toSystemItem(payload) : toChatItem(payload, Date.now());
         if (item === null) return;
+        // The conversation went on, so what it expected next is past.
+        if (item.role !== 'system') setSuggestion('');
         if (item.role === 'assistant') setRetry(null);
         // The daemon's echo of a prompt it gave Claude.
         if (message.source === 'sdk' && item.origin !== undefined && item.origin.kind === 'human') setUnanswered(true);
@@ -293,6 +301,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
             const stored = history.map((entry) => toChatItem(entry)).filter((item) => item !== null);
             placeHistory(stored, true);
             setItems(stored);
+            setSuggestion('');
           },
           (caught: unknown) => setError(`The edited conversation could not be loaded. ${String(caught)}`),
         );
@@ -314,6 +323,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
         setItems(stored);
         setRequests([]);
         setStreamingModel(null);
+        setSuggestion('');
         return;
       }
       case 'btwEvent': {
@@ -1086,6 +1096,7 @@ export default function Session({ sessionId, summary, parent, clones, onStateCha
           commands={[FORK, BTW, RETRY, ...commands.filter((command) => !['fork', 'btw', 'retry'].includes(command.name))]}
           canPrompt={connected && owner !== 'terminal' && state !== 'conflict'}
           placeholder={placeholderFor(connected, state, owner, requests.length > 0)}
+          suggestion={pending === null && suggestion.length > 0 ? suggestion : undefined}
           waiting={pending === 'waiting'}
           onQueue={owner === 'daemon' && pending !== null ? (text, attachments) => say('enqueue', text, attachments) : null}
           onEditLastQueued={lastQueued === undefined ? undefined : () => editQueued(lastQueued)}

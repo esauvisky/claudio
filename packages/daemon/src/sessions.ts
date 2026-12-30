@@ -736,8 +736,8 @@ export class Sessions {
       lastTurnEmpty: false,
       chosen: { model: null, effort: null },
       created: identity.sessionId !== undefined,
-      // Settings, permission mode, plugins, agents and hooks are left out on purpose: the CLI then loads them
-      // exactly as it does in a terminal. The user's own MCP servers still load; claudio adds one of its own.
+      // Permission mode, plugins, agents, hooks and all settings but one are left out on purpose: the CLI then loads
+      // them exactly as it does in a terminal. The user's own MCP servers still load; claudio adds one of its own.
       // The env is the daemon's own plus the session's id, which `claudio restart` run in the session reads.
       query: query({
         prompt: input,
@@ -750,6 +750,10 @@ export class Sessions {
           agentProgressSummaries: true,
           // Stopping a turn leaves its background agents and workflows running: each has its own Stop.
           perTaskStopAffordance: true,
+          promptSuggestions: true,
+          // The user's settings can turn suggestions off for the terminal, and there the variable wins over the setting.
+          settings: { env: { CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'true' } },
+          settingsDelivery: 'initialize',
           canUseTool: this.canUseTool(sessionId),
           mcpServers: { claudio: imageServer },
           env: { ...process.env, CLAUDIO_SESSION_ID: sessionId, CLAUDE_CODE_ENTRYPOINT: 'claudio' },

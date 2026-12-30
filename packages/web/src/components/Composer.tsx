@@ -23,6 +23,9 @@ type Props = {
   commands: SlashCommand[];
   canPrompt: boolean;
   placeholder: string;
+  // The prompt Claude Code expects next: shown in the empty field instead of the placeholder, and taken into it with
+  // Tab or a tap.
+  suggestion?: string;
   waiting: boolean;
   // Set throughout a live turn, including while a question is open.
   onQueue: ((text: string, attachments: Attachment[]) => void) | null;
@@ -36,7 +39,7 @@ type Props = {
   onError: (message: string) => void;
 };
 
-export default function Composer({ ref, sessionId, foldsAtRest = false, commands, canPrompt, placeholder, waiting, onQueue, onEditLastQueued, settings, onSend, onStop, onError }: Props) {
+export default function Composer({ ref, sessionId, foldsAtRest = false, commands, canPrompt, placeholder, suggestion, waiting, onQueue, onEditLastQueued, settings, onSend, onStop, onError }: Props) {
   const [saved] = useState(() => loadDraft(sessionId));
   const [draft, setDraft] = useState(saved.text);
   const [attached, setAttached] = useState(saved.attached);
@@ -119,6 +122,12 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
 
   const pick = (command: SlashCommand): void => {
     write(`/${command.name} `);
+    input.current!.focus();
+  };
+
+  const suggested = empty && canPrompt ? suggestion : undefined;
+  const takeSuggestion = (): void => {
+    write(suggested!);
     input.current!.focus();
   };
 
@@ -271,6 +280,11 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
             onEditLastQueued();
             return;
           }
+          if (event.key === 'Tab' && plain && suggested !== undefined) {
+            event.preventDefault();
+            takeSuggestion();
+            return;
+          }
           if (event.key === 'Escape' && plain) {
             event.preventDefault();
             event.stopPropagation();
@@ -311,7 +325,7 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
             return;
           }
         }}
-        placeholder={placeholder}
+        placeholder={suggested === undefined ? placeholder : suggested}
         aria-label="Message"
         role="combobox"
         aria-expanded={matches.length > 0}
@@ -363,6 +377,18 @@ export default function Composer({ ref, sessionId, foldsAtRest = false, commands
           </>
         )}
         <span className="composer-space" />
+        {suggested !== undefined && (
+          <button
+            className="button plain use-suggestion"
+            // Keeps the composer as it is until the tap lands.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={takeSuggestion}
+            aria-label={`Use the suggested prompt: ${suggested}`}
+            title="Write the suggested prompt in the field (Tab)"
+          >
+            Use
+          </button>
+        )}
         {queueByDefault && (
           <button
             className="button plain"

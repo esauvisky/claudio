@@ -343,6 +343,7 @@ Small, quiet pills; one of them per group is blue.
 - **Style:** paper fill, hairline border, 10px radius, 6px 12px padding, 36px tall (40px and at least 16px text on touch), soft placeholder.
 - **Focus:** the border turns Action Blue and the 2px ring sits on it (offset -1px).
 - **Composer:** the message field has no border of its own; it sits inside a 20px-radius hairline container with 6px 8px padding, above one row of controls (Attach, Commands, the pickers, a spacer, Stop, Send or Queue while a turn runs). It grows with its content up to 40dvh. On a phone it has a 25px radius around 4px of padding, so its corner follows the round 40px controls inside it; in a session it rests as one line (attach, the field, send, or Stop while a turn runs) and opens to the text over the row of controls when the field has focus or holds a draft. It folds again 200ms after losing focus, so a tap elsewhere lands before anything moves. When the field has focus the container's border darkens to Soft Ink; this is the one focus state that does not use the blue ring.
+- **Suggested prompt:** stands in the empty field in the placeholder's place and colour, with a plain "Use" button by Send, also on the folded phone composer. It goes as soon as something is typed or attached.
 - **Slash menu:** opens above the composer at its full width: paper, hairline, 16px radius, 6px padding, the floating-menu shadow. Each command is a 10px-radius row with a mono name over a soft description clamped to two lines; the highlighted one is Selected Zinc.
 
 ### Sheets
